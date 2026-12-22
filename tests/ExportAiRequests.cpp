@@ -5,7 +5,8 @@
 // first_id is the id of the chunk's first unit among all units of the text
 // (LossyGbkTool's ids: cuts preserve repair-unit boundaries).
 //
-//   ExportAiRequests <damaged> [language]     language defaults to Simplified Chinese
+//   ExportAiRequests <damaged> [language] [--sections]     language defaults to Simplified Chinese
+// --sections: the app's default whole-section requests instead of the marked units.
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -16,10 +17,11 @@
 using namespace mojibake;
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
-    const auto args = app.arguments();
+    auto args = app.arguments();
+    const bool sections = args.removeAll(QStringLiteral("--sections")) > 0;
     QTextStream out(stdout);
     out.setEncoding(QStringConverter::Utf8);
-    if (args.size() < 2) { out << "usage: ExportAiRequests <damaged> [language]" << Qt::endl; return 2; }
+    if (args.size() < 2) { out << "usage: ExportAiRequests <damaged> [language] [--sections]" << Qt::endl; return 2; }
     QFile file(args[1]);
     if (!file.open(QIODevice::ReadOnly)) { out << "cannot read " << args[1] << Qt::endl; return 2; }
     auto damaged = QString::fromUtf8(file.readAll());
@@ -28,6 +30,20 @@ int main(int argc, char* argv[]) {
     const auto local = LossyGbkRecovery::recover(damaged);
     if (!local.success) { out << "local recovery failed" << Qt::endl; return 2; }
     const auto glossary = LossyGbkRecovery::glossary(local, MojibakeAi::GlossaryCharacters);
+    if (sections) {
+        const auto spans = MojibakeAi::sectionChunks(local);
+        for (int k = 0; k < static_cast<int>(spans.size()); ++k) {
+            const auto& c = spans[k];
+            const auto marks = local.evidence.mid(c.textBegin, c.textEnd - c.textBegin);
+            if (!marks.contains(static_cast<char>(CharEvidence::Partial)) && !marks.contains(static_cast<char>(CharEvidence::Unknown))) continue;
+            const auto context = MojibakeAi::sectionRequest(local, c.damagedBegin, c.damagedEnd, c.textBegin, c.textEnd, k + 1, static_cast<int>(spans.size()), glossary);
+            const QJsonObject line{{"chunk", k + 1}, {"chunks", static_cast<int>(spans.size())}, {"text_begin", static_cast<int>(c.textBegin)},
+                                   {"text_end", static_cast<int>(c.textEnd)}, {"messages", MojibakeAi::requestMessages(context, language)}};
+            out << QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact)) << '\n';
+        }
+        out.flush();
+        return 0;
+    }
     // Use the same workload and byte-safe boundaries as the app.
     const auto chunks = MojibakeAi::refinementChunks(local);
     int firstId = 1;
