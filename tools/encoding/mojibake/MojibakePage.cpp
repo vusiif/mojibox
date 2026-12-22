@@ -121,7 +121,7 @@ QStringList MojibakePage::processLines(const Candidate& candidate, const int exa
     path << tr("Quality score: %1 / 100 (not a probability).").arg(candidate.score, 0, 'f', 1);
     if (lossy(candidate)) {
         const auto& e = candidate.evidence;
-        path << tr("The original bytes were GBK. They were read as UTF-8, which replaced every invalid byte sequence with U+FFFD and lost those bytes; the file was then saved again.");
+        path << tr("The original bytes were GBK. They were read as UTF-8, which replaced every invalid byte sequence with U+FFFD, so those bytes are missing from this text.");
         path << tr("Every byte that formed valid UTF-8 survived. The tool searched GBK byte sequences that reproduce the damaged text exactly and ranked them with a character frequency model (jieba dictionary).");
         path << tr("Certain characters: %1 (both bytes survived). Guessed: %2 (one byte survived; the model chose the other). Lost: %3 (no byte survived), shown as □.")
                     .arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial))).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
@@ -371,9 +371,10 @@ void MojibakePage::showResult() {
     else if (m_result.cancelled) m_status->setText(tr("Analysis cancelled."));
     else if (m_result.candidates.isEmpty()) m_status->setText(tr("Paste text, then analyze. Scores rank possibilities; they are not probabilities."));
     else if (const auto& top = m_result.candidates.first(); lossy(top))
-        m_status->setText(top.lossy && !MojibakeAi::heavyDamageWarning(*top.lossy).isEmpty()
+        m_status->setText((top.lossy && !MojibakeAi::heavyDamageWarning(*top.lossy).isEmpty()
             ? tr("Damaged GBK text detected. Characters whose bytes were lost are marked; too many were lost for AI to restore them reliably.")
-            : tr("Damaged GBK text detected. Characters whose bytes were lost are marked; AI refinement can fill them from context."));
+            : tr("Damaged GBK text detected. Characters whose bytes were lost are marked; AI refinement can fill them from context."))
+            + '\n' + tr("Look for the original first: if the file itself is still intact, open it under “Text file” and it can be restored completely without AI."));
     else if (m_result.possibleLoss) m_status->setText(tr("Possible missing information: replacement characters or repeated question marks. Recovery is uncertain."));
     else if (!m_result.likelyMojibake) m_status->setText(tr("No reliable improvement found. The original text is retained; alternatives may be incorrect."));
     else if (m_result.confidence == Confidence::High) m_status->setText(tr("High confidence candidate. Check the meaning before using it."));

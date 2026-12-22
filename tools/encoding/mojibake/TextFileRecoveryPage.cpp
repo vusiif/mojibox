@@ -236,7 +236,8 @@ void TextFileRecoveryPage::refresh() {
     else if (m_result.invalidBom) m_status->setText(tr("The BOM conflicts with the selected encoding or the content cannot be decoded strictly. Try automatic detection."));
     else if (m_result.probablyBinary) m_status->setText(tr("This appears to be a binary file. Text recovery is not applicable."));
     else if (m_result.candidates.isEmpty()) m_status->setText(m_path.isEmpty() ? tr("Choose one text file. Analysis does not modify or upload it.") : tr("No valid text candidate for this encoding. Try automatic detection or another source encoding."));
-    else if (lossyTop()) m_status->setText(tr("This file is GBK text that was once opened as UTF-8 and saved again; some bytes are gone. Certain and guessed characters are shown, lost ones are marked."));
+    else if (lossyTop()) m_status->setText(tr("This file is GBK text that was once opened as UTF-8 and saved again; some bytes are gone. Certain and guessed characters are shown, lost ones are marked.")
+        + '\n' + tr("Look for a backup, an earlier version or the original download first: an undamaged copy can be restored completely without AI."));
     else m_status->setText(tr("Compare the candidates before exporting. No existing file will be overwritten."));
     showSelection();
 }

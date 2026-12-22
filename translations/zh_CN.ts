@@ -2080,6 +2080,10 @@ Unavailable</source>
             <translation>分析后，修复结果会显示在这里。</translation>
         </message>
         <message>
+            <source>Look for the original first: if the file itself is still intact, open it under “Text file” and it can be restored completely without AI.</source>
+            <translation>请先找找原文件：如果文件本身没有损坏，在“文本文件”里打开它就能完整还原，不需要 AI。</translation>
+        </message>
+        <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="341" />
             <source>Damaged GBK text detected. Characters whose bytes were lost are marked; AI refinement can fill them from context.</source>
             <translation>检测到受损的 GBK 文本：丢失字节的字已标出，可用 AI 精修根据上下文补全。</translation>
@@ -2136,8 +2140,8 @@ Unavailable</source>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="115" />
-            <source>The original bytes were GBK. They were read as UTF-8, which replaced every invalid byte sequence with U+FFFD and lost those bytes; the file was then saved again.</source>
-            <translation>原始字节是 GBK。它们曾被当作 UTF-8 读取，所有无效的字节序列都被替换成 U+FFFD 而丢失，之后文件又被重新保存。</translation>
+            <source>The original bytes were GBK. They were read as UTF-8, which replaced every invalid byte sequence with U+FFFD, so those bytes are missing from this text.</source>
+            <translation>原始字节是 GBK。它们曾被当作 UTF-8 读取，所有无效的字节序列都被替换成 U+FFFD，因此这段文本里已经没有那些字节。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="116" />
@@ -2736,6 +2740,10 @@ Unavailable</source>
             <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="211" />
             <source>Recommended</source>
             <translation>推荐</translation>
+        </message>
+        <message>
+            <source>Look for a backup, an earlier version or the original download first: an undamaged copy can be restored completely without AI.</source>
+            <translation>请先找找备份、旧版本或原始下载：没有损坏的副本可以完整还原，不需要 AI。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="249" />

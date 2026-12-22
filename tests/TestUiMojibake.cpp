@@ -264,6 +264,12 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(review && !review->isVisible());
     QVERIFY(page.findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("受损的 GBK")));
     QVERIFY(page.findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("无法可靠")));  // heavy damage: no AI promise
+    // An undamaged original beats any repair of what was pasted.
+    {
+        const auto* status = page.findChild<QLabel*>("mojibakeStatus");
+        QVERIFY(status->text().contains(QString::fromUtf8("请先找找原文件")));
+        QTRY_VERIFY(status->height() >= status->heightForWidth(status->width()));  // not cut off
+    }
     QVERIFY(output->toPlainText().contains(QChar(0x25a1)));
     QVERIFY(page.findChild<QLabel*>("mojibakeEvidenceStats")->text().contains(QString::fromUtf8("丢失")));
     QVERIFY(aiAnalyze->text().contains(QString::fromUtf8("AI 精修")));
@@ -453,6 +459,8 @@ void TestUi::lossyRecoveryWorkflow()
     filePage->openFile(source);
     QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
     QVERIFY(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText().contains(QChar(0x25a1)));
+    QVERIFY(page.findChild<QLabel*>("fileRecoveryStatus")->text().contains(QString::fromUtf8("请先找找备份")));
+    QVERIFY(testui::saveUiShot(&page, "file-recovery-lossy-reminder.png"));
     auto* fileAi = page.findChild<ElaPushButton*>("fileRecoveryAiAnalyze");
     auto* fileReview = page.findChild<ElaPushButton*>("fileRecoveryAiReview");
     QVERIFY(fileReview && !fileReview->isVisible());
