@@ -56,6 +56,11 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     m_hint->setObjectName(objectPrefix + QLatin1String("AiHint"));
     m_status = ui::label({}, 10, ui::Tone::Secondary, hostCard);
     m_status->setObjectName(objectPrefix + QLatin1String("AiStatus"));
+    m_live = ui::label({}, 9, ui::Tone::Secondary, hostCard);
+    m_live->setObjectName(objectPrefix + QLatin1String("AiLive"));
+    m_live->setTextFormat(Qt::PlainText); m_live->setWordWrap(true); m_live->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    m_live->setMinimumHeight(2 * m_live->fontMetrics().lineSpacing());  // the page must not jump as the note grows
+    m_live->hide();
     m_progress = new ui::FunProgressBar(hostCard);
     m_progress->setObjectName(objectPrefix + QLatin1String("AiProgress"));
     m_progress->setTextVisible(false);
@@ -80,7 +85,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     connect(m_review, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(m_dialogParent, m_ai); });
     connect(m_polish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
     connect(m_cancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
-    connect(m_received, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai->receivedText()); });
+    connect(m_received, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai); });
     if (m_settings) {
         connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_ai->reset(); });
     }
@@ -108,6 +113,7 @@ void MojibakeAiPanel::addFeedback(QVBoxLayout* layout) {
     layout->addWidget(m_hint);
     layout->addWidget(m_status);
     layout->addWidget(m_progress);
+    layout->addWidget(m_live);
 }
 
 WorkspaceCandidate MojibakeAiPanel::card() const {
@@ -115,21 +121,22 @@ WorkspaceCandidate MojibakeAiPanel::card() const {
     if (m_ai->hasResult()) {
         ai.title = m_ai->refined() ? MojibakePage::tr("AI refined text") : MojibakePage::tr("AI suggestion");
         ai.badge = "AI";
-        ai.text = m_ai->text();
-        ai.evidence = m_ai->evidence();
-        ai.subtitle = m_ai->refined() ? MojibakePage::tr("Checked against the surviving bytes")
+        ai.text = m_ai->displayText();
+        ai.evidence = m_ai->displayEvidence();
+        ai.subtitle = m_ai->hasDraft() ? MojibakePage::tr("Being written; not checked yet")
+                    : m_ai->refined() ? MojibakePage::tr("Checked against the surviving bytes")
                                       : MojibakePage::tr("Semantic guess, not byte-verified");
     }
     return ai;
 }
 
-void MojibakeAiPanel::syncReasoningCombo(const QStringList& options, const QString& selected) {
+void MojibakeAiPanel::syncReasoningCombo(const QStringList& options, const QString& selected, const QString& recommended) {
     const QSignalBlocker blocker(m_reasoning);
-    if (m_reasoningOptions != options) {
-        m_reasoningOptions = options;
+    if (m_reasoningOptions != options || m_recommended != recommended) {
+        m_reasoningOptions = options; m_recommended = recommended;
         m_reasoning->clear();
         for (const auto& option : options) {
-            m_reasoning->addItem(tr("Reasoning: %1").arg(ai::AiService::reasoningOptionLabel(option)), option);
+            m_reasoning->addItem((option == recommended ? tr("Reasoning: %1 (recommended)") : tr("Reasoning: %1")).arg(ai::AiService::reasoningOptionLabel(option)), option);
         }
     }
     if (!options.isEmpty()) {
@@ -158,7 +165,7 @@ void MojibakeAiPanel::update(const State& state) {
     m_attempts->setVisible(lossyTop && !state.analyzing && m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection);
     m_attempts->setEnabled(!busy && !state.analyzing);
 
-    syncReasoningCombo(reasoningOptions, selectedReasoning);
+    syncReasoningCombo(reasoningOptions, selectedReasoning, configured ? MojibakeAi::recommendedReasoning(config) : QString());
     m_reasoning->setVisible(configured && !state.analyzing && !reasoningOptions.isEmpty());
     m_reasoning->setEnabled(!busy && !state.analyzing);
     m_reasoning->setToolTip(reasoningNote);
@@ -193,6 +200,8 @@ void MojibakeAiPanel::update(const State& state) {
 
     m_status->setText(m_ai->status());
     m_status->setVisible(!m_ai->status().isEmpty());
+    m_live->setText(m_ai->liveNote());
+    m_live->setVisible(busy);
     m_progress->setVisible(busy && m_ai->refined());
     m_progress->setRange(0, std::max(1, m_ai->progressMaximum()));
     m_progress->setValue(m_ai->progress());

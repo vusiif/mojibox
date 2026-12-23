@@ -38,6 +38,9 @@ private slots:
     void aiWorkflow();
     void lossyRecoveryWorkflow();
     void lossyVoteColours();
+    void aiDraftPreview();
+    void detailsOpenInOneStep();
+    void mojibakeDialogsAreThemed();
     void foundSourceWorkflow();
     void modelListingWorkflow();
     void fileRecoveryWorkflow();

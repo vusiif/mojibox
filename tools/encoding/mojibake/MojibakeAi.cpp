@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <tuple>
 using namespace mojibake;
 namespace {
 std::pair<int, int> workload(const LossyRecovery& local, const qsizetype begin, const qsizetype end) {
@@ -322,7 +323,7 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
         });
     }
     m_ticker.setInterval(1000);
-    connect(&m_ticker, &QTimer::timeout, this, [this] { updateStatus(); emit changed(); });
+    connect(&m_ticker, &QTimer::timeout, this, [this] { updateStatus(); updateDrafts(); emit changed(); });
     if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] {
         m_reasoningOption.clear();
         m_estimateCache = {};
@@ -550,8 +551,17 @@ QString MojibakeAi::reasoningHint(const ai::Configuration& config) {
     if (option == QLatin1String("on")) {
         return tr("Bounded thinking is enabled: may improve accuracy with higher latency and token usage; if reasoning stalls or hits the output cap, the request retries once without thinking.");
     }
-    return tr("Reasoning effort: %1. Higher reasoning may improve accuracy on damaged text, but increases waiting time and token usage.")
+    if (const auto best = recommendedReasoning(config); !best.isEmpty()) {
+        if (option == best) return tr("Reasoning effort: %1 (recommended). In our tests each section took about 2–6 minutes.").arg(ai::AiService::reasoningOptionLabel(option));
+        return tr("“%1” is recommended instead of “%2”: in our tests each section took about 2–6 minutes with it. “%2” may use up the output limit without finishing an answer; the section is then split and sent again, which is slower and costs more. Whether it restores more has not been measured.")
+            .arg(ai::AiService::reasoningOptionLabel(best), ai::AiService::reasoningOptionLabel(option));
+    }
+    return tr("Reasoning effort: %1. More reasoning takes longer and uses more tokens; whether it restores more has not been measured.")
         .arg(ai::AiService::reasoningOptionLabel(option));
+}
+QString MojibakeAi::recommendedReasoning(const ai::Configuration& config) {
+    const auto low = QStringLiteral("low");
+    return config.model.trimmed().compare(QLatin1String("deepseek-flash"), Qt::CaseInsensitive) == 0 && ai::AiService::reasoningEfforts(config).contains(low) ? low : QString();
 }
 void MojibakeAi::reset() {
     ++m_generation;
@@ -1150,7 +1160,7 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
 void MojibakeAi::suspendChunk(Chunk& chunk) {
     chunk.state = Chunk::Pending;
     chunk.sent = static_cast<int>(chunk.replies.size());
-    chunk.active = 0; chunk.truncated = false;
+    chunk.active = 0; chunk.truncated = false; chunk.draft.reset();
 }
 void MojibakeAi::settleIdleChunks() {
     for (int k = 0; k < static_cast<int>(m_chunks.size()); ++k)
@@ -1303,7 +1313,7 @@ bool MojibakeAi::splitChunk(const int index) {
     for (auto* child : {&left, &right}) {
         child->state = Chunk::Pending; child->result.reset(); child->answered = child->wrongLength = 0;
         child->outputLimited = child->truncated = false;
-        child->replies.clear(); child->sent = child->active = 0;
+        child->replies.clear(); child->sent = child->active = 0; child->draft.reset();
         child->splitDepth = parent.splitDepth + 1;
         child->units = LossyGbkRecovery::repairUnits(*m_local, child->textBegin, child->textEnd, UnitCharacters);
     }
@@ -1313,19 +1323,130 @@ bool MojibakeAi::splitChunk(const int index) {
     return true;
 }
 void MojibakeAi::rebuild() {
-    m_text.clear(); m_evidence.clear(); ++m_revision;
-    if (!m_local) return;
+    std::tie(m_text, m_evidence) = assemble(false); ++m_revision;
+}
+std::pair<QString, QByteArray> MojibakeAi::assemble(const bool drafts) const {
+    QString text; QByteArray evidence;
+    if (!m_local) return {};
     std::vector<const Chunk*> ordered;
     for (const auto& chunk : m_chunks) ordered.push_back(&chunk);
     std::ranges::sort(ordered, {}, [](const Chunk* chunk) { return chunk->textBegin; });
     for (const auto* item : ordered) {
         const auto& chunk = *item;
-        if (chunk.state == Chunk::Done && chunk.result) { m_text += chunk.result->text; m_evidence += chunk.result->evidence; }
+        if (chunk.state == Chunk::Done && chunk.result) { text += chunk.result->text; evidence += chunk.result->evidence; }
+        else if (drafts && chunk.state == Chunk::Running && chunk.draft) { text += chunk.draft->text; evidence += chunk.draft->evidence; }
         else {
-            m_text += m_local->text.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
-            m_evidence += m_local->evidence.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
+            text += m_local->text.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
+            evidence += m_local->evidence.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
         }
     }
+    return {text, evidence};
+}
+bool MojibakeAi::hasDraft() const {
+    return m_busy && m_refining && !m_reviewing && !m_polishing
+        && std::ranges::any_of(m_chunks, [](const Chunk& c) { return c.state == Chunk::Running && c.draft; });
+}
+QString MojibakeAi::partialSectionText(const QString& reply) {
+    const auto thought = reply.lastIndexOf(QLatin1String("</think>"));
+    auto at = reply.indexOf(QLatin1String("\"recovered_text\""), std::max<qsizetype>(0, thought));
+    if (at < 0) return {};
+    at += 16;
+    while (at < reply.size() && (reply[at].isSpace() || reply[at] == u':')) ++at;
+    if (at >= reply.size() || reply[at] != u'"') return {};
+    QString text;
+    for (++at; at < reply.size() && reply[at] != u'"'; ++at) {
+        if (reply[at] != u'\\') { text += reply[at]; continue; }
+        if (++at >= reply.size()) break;
+        if (reply[at] == u'u') {
+            if (at + 4 >= reply.size()) break;  // not all of it has arrived
+            text += QChar(reply.mid(at + 1, 4).toUShort(nullptr, 16)); at += 4;
+        } else text += reply[at] == u'n' ? QChar(u'\n') : reply[at] == u'r' ? QChar(u'\r') : reply[at] == u't' ? QChar(u'\t') : reply[at];
+    }
+    return text;
+}
+MojibakeAi::Draft MojibakeAi::draftSection(const LossyRecovery& local, const qsizetype textBegin, const qsizetype textEnd, const QString& answer) {
+    Draft draft{.text = local.text.mid(textBegin, textEnd - textBegin), .evidence = local.evidence.mid(textBegin, textEnd - textBegin), .answered = answer.size()};
+    const auto lossy = [&](const qsizetype i) { return static_cast<CharEvidence>(local.evidence.at(i)) != CharEvidence::Exact; };
+    qsizetype at = textBegin;
+    const auto lines = answer.split(u'\n');
+    for (qsizetype n = 0; n < lines.size(); ++n) {
+        auto line = lines[n]; line.remove(u'\r');
+        if (line.trimmed().isEmpty()) continue;
+        // The next paragraph with text. The last line may still be growing: only that much of its paragraph is compared.
+        qsizetype end = at;
+        while (at < textEnd) {
+            end = local.text.indexOf(u'\n', at);
+            if (end < 0 || end > textEnd) end = textEnd;
+            if (!QStringView(local.text).mid(at, end - at).trimmed().isEmpty()) break;
+            at = end + 1;
+        }
+        if (at >= textEnd) break;
+        const auto stop = n + 1 == lines.size() ? std::min(end, at + line.size()) : end;
+        // Trimmed like the paragraphs of a complete answer, so the checked result agrees with what was shown.
+        const auto aligned = LossyGbkRecovery::alignGuide(local, at, stop, line.trimmed());
+        if (aligned.size() == stop - at) {
+            const auto put = [&](const qsizetype i, const QChar c) { draft.text[i - textBegin] = c; draft.evidence[i - textBegin] = DraftMark; };
+            for (qsizetype i = at; i < stop; ++i) {
+                if (!lossy(i)) continue;
+                qsizetype next = i + 1;
+                while (next < stop && lossy(next)) ++next;
+                // Show only what the surviving bytes allow: the whole run, or else single characters of it.
+                const bool whole = LossyGbkRecovery::fits(local, i, next, aligned.mid(i - at, next - i));
+                for (; i < next; ++i)
+                    if (const QChar c = aligned[i - at]; c != QChar(LossyGbkRecovery::UnknownMark) && (whole || LossyGbkRecovery::fits(local, i, i + 1, QString(c)))) put(i, c);
+            }
+        }
+        at = end + 1;
+    }
+    return draft;
+}
+void MojibakeAi::updateDrafts() {
+    if (m_drafting || !m_busy || !m_refining || m_reviewing || m_polishing || m_mode != RefinementMode::WholeSection || !m_local) return;
+    struct Job { int index; qsizetype begin, end; QString answer; };
+    std::vector<Job> jobs;
+    for (int i = 0; i < Parallel; ++i) {
+        if (m_running[i] < 0) continue;
+        const auto& chunk = m_chunks[m_running[i]];
+        const auto answer = partialSectionText(m_services[i]->streamedAnswer());
+        // With several replies for one section, show the one that has come furthest.
+        if (chunk.state != Chunk::Running || answer.size() <= (chunk.draft ? chunk.draft->answered : 0)) continue;
+        jobs.push_back({m_running[i], chunk.textBegin, chunk.textEnd, answer});
+    }
+    if (jobs.empty()) return;
+    m_drafting = true;
+    using Drafts = std::vector<std::pair<Job, Draft>>;
+    auto* watcher = new QFutureWatcher<Drafts>(this);
+    connect(watcher, &QFutureWatcher<Drafts>::finished, this, [this, watcher, generation = m_generation] {
+        watcher->deleteLater(); m_drafting = false;
+        if (generation != m_generation) return;
+        bool shown = false;
+        for (const auto& [job, draft] : watcher->result()) {
+            auto& chunk = m_chunks[job.index];
+            // The section may have been finished or split meanwhile.
+            if (chunk.state != Chunk::Running || chunk.textBegin != job.begin || chunk.textEnd != job.end) continue;
+            if (chunk.draft && chunk.draft->answered >= draft.answered) continue;
+            chunk.draft = draft; shown = true;
+        }
+        if (shown) { ++m_draftRevision; emit changed(); }
+    });
+    watcher->setFuture(QtConcurrent::run([local = m_local, jobs = std::move(jobs)] {
+        Drafts drafts;
+        for (const auto& job : jobs) drafts.emplace_back(job, draftSection(*local, job.begin, job.end, job.answer));
+        return drafts;
+    }));
+}
+QString MojibakeAi::liveNote() const {
+    if (!m_busy) return {};
+    qsizetype written = 0;
+    QString thought;
+    for (int i = 0; i < Parallel; ++i) {
+        if (!m_services[i]->isBusy()) continue;
+        if (const auto answer = m_services[i]->streamedAnswer(); !answer.isEmpty()) written += answer.size();
+        else if (thought.isEmpty()) thought = m_services[i]->streamedReasoning().right(600).simplified().right(200);
+    }
+    if (written) return hasDraft() ? tr("The answer is arriving: %1 characters so far. The coloured provisional characters are not checked yet and may change; copying and saving wait until they are.").arg(written)
+                                   : tr("The answer is arriving: %1 characters so far.").arg(written);
+    return thought.isEmpty() ? QString() : tr("The model is thinking; this is not the answer yet: …%1").arg(thought);
 }
 std::shared_ptr<const LossyRecovery> MojibakeAi::recovery() const {
     if (!m_refining || !m_local || !hasResult()) return nullptr;
@@ -1379,11 +1500,14 @@ void MojibakeAi::updateStatus() {
             m_status = m_lastError + '\n' + tr("Finishing %1 active tasks; queued requests are paused. Cancel AI stops all remaining work.").arg(running + m_verifying);
             return;
         }
-        if (attempts() > 1) {
-            m_status = tr("AI refinement by vote: %1 of %2 replies processed, %3 in progress, %4 s elapsed.").arg(progress()).arg(progressMaximum()).arg(running + m_verifying).arg(seconds);
-            return;
+        if (attempts() > 1) m_status = tr("AI refinement by vote: %1 of %2 replies processed, %3 in progress, %4 s elapsed.").arg(progress()).arg(progressMaximum()).arg(running + m_verifying).arg(seconds);
+        else m_status = tr("AI refinement: %1 of %2 chunks done, %3 in progress, %4 s elapsed.").arg(m_done + m_failed).arg(m_needed).arg(running + m_verifying).arg(seconds);
+        if (m_splits) {
+            m_status += '\n' + tr("A reply reached the output limit before it was finished. That section was split in two and is being sent again, so the total went up and more requests are used.");
+            const auto config = effectiveConfiguration();
+            if (const auto best = recommendedReasoning(config); !best.isEmpty() && ai::AiService::effectiveReasoningOption(config) != best)
+                m_status += ' ' + tr("With “%1” reasoning this did not happen in our tests.").arg(ai::AiService::reasoningOptionLabel(best));
         }
-        m_status = tr("AI refinement: %1 of %2 chunks done, %3 in progress, %4 s elapsed.").arg(m_done + m_failed).arg(m_needed).arg(running + m_verifying).arg(seconds);
         return;
     }
     if (!m_characters) m_status = tr("Waiting for the service to start responding… %1 s elapsed.").arg(seconds);

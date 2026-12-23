@@ -1,9 +1,12 @@
 #include "FoundSourceDialog.h"
+#include "DialogButtons.h"
 #include "MojibakeAi.h"
 #include "RecoveryWorkspace.h"
 #include <QComboBox>
 #include <QDesktopServices>
-#include <QDialogButtonBox>
+#include <ElaComboBox.h>
+#include <ElaLineEdit.h>
+#include <ElaPlainTextEdit.h>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -31,15 +34,12 @@ FoundSourceDialog::FoundSourceDialog(std::shared_ptr<const LossyRecovery> base, 
     label(tr("Paste the original, or any text that contains part of it, such as a web page. Extra text does no harm. It is compared on this computer and not sent anywhere."));
     label(overAi ? tr("Matching parts go into the AI result; the rest of it stays as it is.")
                  : tr("Matching parts go into the local result. To keep AI fills as well, select the AI result first."));
-    m_text = new QPlainTextEdit(this); m_text->setObjectName("foundSourceText"); layout->addWidget(m_text, 1);
+    m_text = new ElaPlainTextEdit(this); m_text->setObjectName("foundSourceText"); layout->addWidget(m_text, 1);
     m_status = label({}); m_status->setObjectName("foundSourceStatus");
     m_status->setMinimumHeight(m_status->fontMetrics().lineSpacing() * 4);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    m_use = buttons->button(QDialogButtonBox::Ok); m_use->setText(tr("Use matching parts")); m_use->setObjectName("foundSourceUse"); m_use->setEnabled(false);
-    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto* use = new ElaPushButton(tr("Use matching parts"), this);
+    m_use = use; m_use->setObjectName("foundSourceUse"); m_use->setEnabled(false);
+    layout->addLayout(dialogButtons(this, use, tr("Cancel")));
     m_delay.setSingleShot(true); m_delay.setInterval(300);
     connect(&m_delay, &QTimer::timeout, this, &FoundSourceDialog::check);
     connect(m_text, &QPlainTextEdit::textChanged, this, [this] {
@@ -64,14 +64,14 @@ FoundSourceDialog::~FoundSourceDialog() {
 QWidget* FoundSourceDialog::searchRow() {
     auto* row = new QWidget(this);
     auto* layout = new QHBoxLayout(row); layout->setContentsMargins(0, 0, 0, 0);
-    m_query = new QLineEdit(row); m_query->setObjectName("foundSourceQuery"); m_query->setMaxLength(100);
+    m_query = new ElaLineEdit(row); m_query->setObjectName("foundSourceQuery"); m_query->setMaxLength(100);
     m_query->setPlaceholderText(tr("Words to search for")); m_query->setAccessibleName(m_query->placeholderText());
-    auto* other = new QPushButton(tr("Other phrases"), row); other->setObjectName("foundSourceOtherPhrases");
-    m_engine = new QComboBox(row); m_engine->setObjectName("foundSourceEngine"); m_engine->setAccessibleName(tr("Search engine"));
+    auto* other = new ElaPushButton(tr("Other phrases"), row); other->setObjectName("foundSourceOtherPhrases");
+    m_engine = new ElaComboBox(row); m_engine->setObjectName("foundSourceEngine"); m_engine->setAccessibleName(tr("Search engine"));
     m_engine->addItem(tr("Bing"), QStringLiteral("https://www.bing.com/search?q="));
     m_engine->addItem(tr("Baidu"), QStringLiteral("https://www.baidu.com/s?wd="));
     m_engine->addItem(tr("Google"), QStringLiteral("https://www.google.com/search?q="));
-    auto* go = new QPushButton(tr("Search in the browser"), row); go->setObjectName("foundSourceSearch");
+    auto* go = new ElaPushButton(tr("Search in the browser"), row); go->setObjectName("foundSourceSearch");
     layout->addWidget(m_query, 1); layout->addWidget(other); layout->addWidget(m_engine); layout->addWidget(go);
     go->setDefault(true);  // Enter in the line searches; it must not accept the dialog
     connect(m_query, &QLineEdit::textChanged, go, [go](const QString& text) { go->setEnabled(!text.trimmed().isEmpty()); });

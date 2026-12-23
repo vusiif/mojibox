@@ -35,7 +35,7 @@ public:
     // Words for a candidate card; shared with the file page.
     static WorkspaceCandidate describe(const mojibake::Candidate& candidate, bool recommended);
     static QStringList processLines(const mojibake::Candidate& candidate, int examined, bool limited);
-    static void showReceivedOutput(QWidget* parent, const QString& text);
+    static void showReceivedOutput(QWidget* parent, MojibakeAi* ai);
     static void requestReadableContext(QWidget* parent, MojibakeAi* ai);
     bool eventFilter(QObject* watched, QEvent* event) override;
 protected:
@@ -45,6 +45,7 @@ private:
     void retranslate();
     void showResult();
     void showSelection();
+    void updateCopy();
     void invalidate();
     void requestAi();
     void requestFoundSource();
@@ -79,7 +80,7 @@ private:
     QString m_submitted;
     std::optional<FoundSource> m_found;
     bool m_stale = false, m_copied = false;
-    quint64 m_aiRevision = 0;
+    quint64 m_aiRevision = 0, m_aiDraftRevision = 0;
     std::function<bool(const QString&)> m_clipboardWriter;
     AppSettings* m_settings;
 };

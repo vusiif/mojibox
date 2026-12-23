@@ -809,3 +809,19 @@ void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)
         });
     }
 }
+
+void ui::setVisibleInPage(QWidget* box, const bool visible)
+{
+    if (!box || box->isHidden() == !visible) return;
+    QWidget* page = nullptr;
+    for (auto* w = box->parentWidget(); w && !page; w = w->parentWidget())
+        if (auto* area = qobject_cast<QScrollArea*>(w)) page = area->widget();
+    const bool updates = page && page->updatesEnabled();
+    if (updates) page->setUpdatesEnabled(false);
+    box->setVisible(visible);
+    if (!page) return;
+    // Each level asks its parent for a new layout with a posted event, and the
+    // page's new height moves its children once more: a few rounds settle it.
+    for (int round = 0; round < 4; ++round) QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    if (updates) page->setUpdatesEnabled(true);
+}

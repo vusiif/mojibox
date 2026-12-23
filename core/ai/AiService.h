@@ -54,6 +54,9 @@ public:
     bool wasReasoningRepeated() const { return m_reasoningRepeated; }
     bool usedThinkingFallback() const { return m_usedThinkingFallback; }
     QString receivedText() const;
+    // What has arrived so far, for showing progress: the answer, and the end of the reasoning.
+    QString streamedAnswer() const { return m_streamText; }
+    QString streamedReasoning() const { return m_reasoningGuard.tail(); }
     static QString languageName(const QString& locale);
     static QString validate(const Configuration&);
     static QStringList reasoningEfforts(const Configuration&);

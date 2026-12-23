@@ -41,7 +41,7 @@ signals:
     void analyzeRequested();
 
 private:
-    void syncReasoningCombo(const QStringList& options, const QString& selected);
+    void syncReasoningCombo(const QStringList& options, const QString& selected, const QString& recommended);
 
     QWidget* m_dialogParent;
     MojibakeAi* m_ai;
@@ -56,7 +56,9 @@ private:
     ElaPushButton* m_received;
     QLabel* m_hint;
     QLabel* m_status;
+    QLabel* m_live;
     ui::FunProgressBar* m_progress;
     QStringList m_reasoningOptions;
+    QString m_recommended;
     State m_lastState;
 };

@@ -40,8 +40,11 @@ class EvidenceView : public ElaPlainTextEdit {
 public:
     // Display only: a character without all its bytes, supplied by a text the user found.
     static constexpr char FoundMark = 'S';
+    // Display only: written by an AI reply that is still arriving, so not checked yet (MojibakeAi::DraftMark).
+    static constexpr char DraftMark = 'D';
     explicit EvidenceView(QWidget* parent = nullptr);
-    // Shows at most limit characters; returns the number shown.
+    // Shows at most limit characters; returns the number shown. Text of the same
+    // shape is changed in place, so scrolling and selection survive.
     qsizetype show(const QString& text, const QByteArray& evidence, qsizetype limit);
     static QColor color(char evidence, bool dark);
 private:

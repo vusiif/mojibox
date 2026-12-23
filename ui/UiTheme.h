@@ -55,4 +55,8 @@ QString tabText(const QString& text);
 // which drops '&' as a shortcut marker, so a label with '&' is cut off. Sets the
 // text and a minimum width that fits it.
 void setButtonText(ElaPushButton* button, const QString& text);
+// Shows or hides a box inside a makeToolPageScroll() page. The page takes its
+// new height before anything is painted; otherwise the box is first squeezed
+// into the old height and everything above it jumps for a moment.
+void setVisibleInPage(QWidget* box, bool visible);
 }

@@ -562,7 +562,8 @@ QString AiService::receivedText() const {
     const auto& tail = current.isEmpty() ? m_previousReasoning : current;
     if (tail.isEmpty() && m_streamText.isEmpty()) return {};
     return tr("Received reasoning (recent portion; not a final answer):") + '\n' + tail + "\n\n" +
-           tr("Received answer (may be incomplete):") + '\n' + m_streamText;
+           tr("Received answer (may be incomplete):") + '\n' +
+           (!m_streamText.isEmpty() ? m_streamText : isBusy() ? tr("Nothing yet: the model is still thinking.") : tr("None was received."));
 }
 std::optional<QStringList> AiService::parseModels(const QByteArray& body) {
     QJsonParseError error;

@@ -1490,6 +1490,38 @@ Unavailable</source>
     </context>
     <context>
         <name>MojibakeAi</name>
+        <message>
+            <source>The model is thinking; this is not the answer yet: …%1</source>
+            <translation>模型正在思考，以下不是答案：…%1</translation>
+        </message>
+        <message>
+            <source>The answer is arriving: %1 characters so far. The coloured provisional characters are not checked yet and may change; copying and saving wait until they are.</source>
+            <translation>正在寫答案：已收到 %1 個字元。標成「暫定」的字還沒核對，可能會變；核對完才能複製或儲存。</translation>
+        </message>
+        <message>
+            <source>The answer is arriving: %1 characters so far.</source>
+            <translation>正在寫答案：已收到 %1 個字元。</translation>
+        </message>
+        <message>
+            <source>With “%1” reasoning this did not happen in our tests.</source>
+            <translation>實測中，思考強度為「%1」時沒有出現過這種情況。</translation>
+        </message>
+        <message>
+            <source>A reply reached the output limit before it was finished. That section was split in two and is being sent again, so the total went up and more requests are used.</source>
+            <translation>有一份回覆沒寫完就超出了長度上限，那一段已拆成兩段重送，所以總段數變多，也會多送請求。</translation>
+        </message>
+        <message>
+            <source>Reasoning effort: %1. More reasoning takes longer and uses more tokens; whether it restores more has not been measured.</source>
+            <translation>目前思考強度：%1。強度越高，等待越久、token 消耗越多；是否更準尚未測過。</translation>
+        </message>
+        <message>
+            <source>“%1” is recommended instead of “%2”: in our tests each section took about 2–6 minutes with it. “%2” may use up the output limit without finishing an answer; the section is then split and sent again, which is slower and costs more. Whether it restores more has not been measured.</source>
+            <translation>建議把思考強度從「%2」改為「%1」：用「%1」時實測每段約 2～6 分鐘。「%2」可能寫滿長度上限而得不到答案，還會自動拆段重送，更慢、更貴；是否更準尚未測過。</translation>
+        </message>
+        <message>
+            <source>Reasoning effort: %1 (recommended). In our tests each section took about 2–6 minutes.</source>
+            <translation>目前思考強度：%1（建議）。實測每段約 2～6 分鐘。</translation>
+        </message>
     <message>
         <source>The AI returned the damaged text instead of a repair.</source>
         <translation>AI 傳回的仍是受損文字，沒有修復。</translation>
@@ -1683,11 +1715,6 @@ Unavailable</source>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="509" />
             <source>Bounded thinking is enabled: may improve accuracy with higher latency and token usage; if reasoning stalls or hits the output cap, the request retries once without thinking.</source>
             <translation>已開啟限額思考：可能提升準確率，但會增加等待時間與 token 消耗；若思考卡頓或觸發輸出上限，將自動關閉思考重試一次。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="511" />
-            <source>Reasoning effort: %1. Higher reasoning may improve accuracy on damaged text, but increases waiting time and token usage.</source>
-            <translation>目前思考強度：%1。提高思考強度可能提升受損文字準確率，但會增加等待時間與 token 消耗。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="430" />
@@ -1884,6 +1911,14 @@ Unavailable</source>
     </context>
     <context>
         <name>MojibakePage</name>
+        <message>
+            <source>Close</source>
+            <translation>關閉</translation>
+        </message>
+        <message>
+            <source>Being written; not checked yet</source>
+            <translation>正在填寫，尚未核對</translation>
+        </message>
         <message>
             <source>Paste a found original…</source>
             <translation>貼上找到的原文…</translation>
@@ -2402,6 +2437,14 @@ Unavailable</source>
     </context>
     <context>
         <name>RecoveryWorkspace</name>
+        <message>
+            <source>%1 provisional</source>
+            <translation>暫定 %1 字</translation>
+        </message>
+        <message>
+            <source>provisional, still being written</source>
+            <translation>暫定，還在寫</translation>
+        </message>
         <message>
             <source>from the found original</source>
             <translation>來自找到的原文</translation>
@@ -3744,6 +3787,10 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
     <context>
         <name>MojibakeAiPanel</name>
         <message>
+            <source>Reasoning: %1 (recommended)</source>
+            <translation>思考：%1（建議）</translation>
+        </message>
+        <message>
             <location filename="../tools/encoding/mojibake/MojibakeAiPanel.cpp" line="105" />
             <source>Reasoning: %1</source>
             <translation>思考：%1</translation>
@@ -3751,6 +3798,14 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
     </context>
     <context>
         <name>ai::AiService</name>
+        <message>
+            <source>None was received.</source>
+            <translation>沒有收到。</translation>
+        </message>
+        <message>
+            <source>Nothing yet: the model is still thinking.</source>
+            <translation>還沒有：模型仍在思考。</translation>
+        </message>
         <message>
             <location filename="../core/ai/AiService.cpp" line="269" />
             <source>Off</source>

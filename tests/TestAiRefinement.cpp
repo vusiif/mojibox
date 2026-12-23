@@ -76,6 +76,9 @@ private slots:
     void residualPolishImprovesAndGuardsRegression();
     void sectionsAreVoted();
     void voteSurvivesFailuresAndResumes();
+    void partialReplies();
+    void draftsFollowTheAnswer();
+    void draftsAreShownButNeverKept();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -567,8 +570,11 @@ void TestAiRefinement::wholeSectionSplitsOnOutputLimit() {
     QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
     TestHttpServer server;
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    MojibakeAi ai(&settings);
+    bool splitExplained = false;  // the total grows from one to two while the user watches
     server.onRequest = [&](const QByteArray& body) {
         if (server.requests == 1) { server.response = limitResponse(); return; }
+        splitExplained = splitExplained || ai.status().contains("split in two");
         const auto req = refinementPrompt(body);
         const QString chunkDmg = req.value("damaged").toString();
         const QString replyText = chunkDmg.contains(QStringLiteral("\n")) ? p1 : p2;
@@ -576,12 +582,103 @@ void TestAiRefinement::wholeSectionSplitsOnOutputLimit() {
             {"status", "recovered"}, {"confidence", "medium"}, {"reason", "Split."}, {"recovered_text", replyText}
         }).toJson(QJsonDocument::Compact)));
     };
-    MojibakeAi ai(&settings);
     ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
     ai.refine(local);
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
-    QCOMPARE(server.requests, 3);
+    QCOMPARE(server.requests, 3); QVERIFY(splitExplained); QVERIFY(!ai.status().contains("split in two"));
     QCOMPARE(ai.text(), truth);
+}
+namespace {
+std::shared_ptr<const mojibake::LossyRecovery> damagedLocal(const QString& truth, const mojibake::Utf8Replacement replacement = mojibake::Utf8Replacement::PerByte) {
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk(truth);
+    return std::make_shared<mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(mojibake::LossyGbkRecovery::lossyUtf8(bytes, replacement)));
+}
+const QString draftTruth = QStringLiteral("经过几年不懈的努力，扫盲运动取得了显著的成效。\n\n　　警察到达现场的时候，房间里的灯还开着。\n死者倒在书桌旁边，手里握着一支钢笔。");
+}
+namespace {
+// What a complete answer becomes once it is checked against the surviving bytes.
+QString checkedText(const mojibake::LossyRecovery& local, const QString& truth, const mojibake::Utf8Replacement replacement) {
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk(truth);
+    return mojibake::LossyGbkRecovery::guided(mojibake::LossyGbkRecovery::lossyUtf8(bytes, replacement),
+        mojibake::LossyGbkRecovery::alignGuide(local, 0, local.text.size(), truth), replacement).text;
+}
+}
+void TestAiRefinement::partialReplies() {
+    const std::pair<const char*, const char*> cases[] = {
+        {"", ""}, {"{\"status\":\"recovered\",\"recov", ""}, {"{\"recovered_text\"", ""}, {"{\"recovered_text\": ", ""},
+        {"{\"recovered_text\": \"ab", "ab"},
+        {"{\"recovered_text\":\"a\\nb\\\"c\\\\\",\"reason\":\"x\"}", "a\nb\"c\\"},
+        // Cut inside an escape: the unfinished part waits.
+        {"{\"recovered_text\":\"a\\", "a"}, {"{\"recovered_text\":\"a\\u4e", "a"}, {"{\"recovered_text\":\"a\\u4e2d", "a\xE4\xB8\xAD"},
+        {"<think>\"recovered_text\":\"no\"</think>{\"recovered_text\":\"yes", "yes"},
+    };
+    for (const auto& [reply, text] : cases) QCOMPARE(MojibakeAi::partialSectionText(QString::fromUtf8(reply)), QString::fromUtf8(text));
+}
+void TestAiRefinement::draftsFollowTheAnswer() {
+    for (const auto replacement : {mojibake::Utf8Replacement::PerByte, mojibake::Utf8Replacement::MaximalSubpart}) {
+        const auto local = damagedLocal(draftTruth, replacement);
+        QVERIFY(local->success);
+        int before = 0;
+        for (qsizetype n = 0; n <= draftTruth.size(); ++n) {
+            const auto draft = MojibakeAi::draftSection(*local, 0, local->text.size(), draftTruth.left(n));
+            QCOMPARE(draft.text.size(), local->text.size()); QCOMPARE(draft.evidence.size(), local->evidence.size());
+            QCOMPARE(draft.answered, n);
+            for (qsizetype i = 0; i < draft.text.size(); ++i) {
+                // Only marked characters differ from the local result, and no proven one is touched.
+                if (draft.evidence[i] == MojibakeAi::DraftMark) QVERIFY(static_cast<mojibake::CharEvidence>(local->evidence[i]) != mojibake::CharEvidence::Exact);
+                else { QCOMPARE(draft.text[i], local->text[i]); QCOMPARE(draft.evidence[i], local->evidence[i]); }
+            }
+            const int now = static_cast<int>(draft.evidence.count(MojibakeAi::DraftMark));
+            if (replacement == mojibake::Utf8Replacement::PerByte) {
+                QVERIFY2(now + 3 >= before, qPrintable(QString("%1 after %2 at %3").arg(now).arg(before).arg(n)));  // it grows with the answer
+                // Nothing appears far beyond what was written.
+                for (qsizetype i = n; i < draft.text.size(); ++i) QVERIFY(draft.evidence[i] != MojibakeAi::DraftMark);
+            }
+            before = now;
+        }
+        if (replacement == mojibake::Utf8Replacement::PerByte)
+            QCOMPARE(MojibakeAi::draftSection(*local, 0, local->text.size(), draftTruth).text, checkedText(*local, draftTruth, replacement));
+    }
+    // Characters the surviving bytes rule out are not shown.
+    const auto local = damagedLocal(draftTruth);
+    const auto wrong = MojibakeAi::draftSection(*local, 0, local->text.size(), QString(draftTruth).replace(u'经', u'中').replace(u'取', u'国'));
+    for (qsizetype i = 0; i < wrong.text.size(); ++i)
+        if (wrong.evidence[i] == MojibakeAi::DraftMark) QVERIFY(mojibake::LossyGbkRecovery::fits(*local, i, i + 1, wrong.text.mid(i, 1)) || local->evidence[i] == 'U');
+    // Extra paragraphs or none at all do no harm.
+    QCOMPARE(MojibakeAi::draftSection(*local, 0, local->text.size(), draftTruth + QStringLiteral("\n多\n余")).text, checkedText(*local, draftTruth, mojibake::Utf8Replacement::PerByte));
+    QCOMPARE(MojibakeAi::draftSection(*local, 0, local->text.size(), "\n\n").text, local->text);
+}
+void TestAiRefinement::draftsAreShownButNeverKept() {
+    const auto local = damagedLocal(draftTruth);
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    const auto event = [](const QJsonObject& delta, const QJsonValue& finish = {}) {
+        return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
+    };
+    const auto json = QString::fromUtf8(QJsonDocument(QJsonObject{{"recovered_text", draftTruth}}).toJson(QJsonDocument::Compact));
+    server.contentType = "text/event-stream"; server.omitContentLength = true; server.keepOpen = true;
+    server.chunks = {event({{"reasoning_content", "Perhaps a police report."}}), event({{"content", json.left(40)}})};
+    MojibakeAi ai(&settings); ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);
+    QCOMPARE(ai.draftRevision(), quint64(0));
+    QTRY_VERIFY_WITH_TIMEOUT(ai.hasDraft(), 8000);
+    QVERIFY(ai.draftRevision() > 0);
+    QVERIFY(ai.displayEvidence().contains(MojibakeAi::DraftMark)); QVERIFY(ai.displayText() != ai.text());
+    QVERIFY(ai.liveNote().contains(QString::number(json.left(40).size())));
+    // The checked text is untouched, and cancelling leaves nothing behind.
+    QCOMPARE(ai.text(), local->text); QCOMPARE(ai.evidence(), local->evidence);
+    QCOMPARE(ai.recovery()->text, local->text);
+    ai.cancel();
+    QVERIFY(!ai.hasDraft()); QCOMPARE(ai.draftRevision(), quint64(0)); QCOMPARE(ai.displayText(), local->text); QVERIFY(ai.liveNote().isEmpty());
+    // A complete answer replaces the draft by the checked result.
+    server.chunks = {event({{"content", json.left(40)}}), event({{"content", json.mid(40)}}, "stop"), "data: [DONE]\n\n"};
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(!ai.hasDraft()); QCOMPARE(ai.text(), checkedText(*local, draftTruth, mojibake::Utf8Replacement::PerByte)); QCOMPARE(ai.displayText(), ai.text());
+    QVERIFY(ai.text().endsWith(draftTruth.section(u'\n', -1))); QVERIFY(!ai.displayEvidence().contains(MojibakeAi::DraftMark));
 }
 void TestAiRefinement::residualPolishImprovesAndGuardsRegression() {
     const QString truth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");

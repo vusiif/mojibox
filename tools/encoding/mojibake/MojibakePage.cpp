@@ -1,4 +1,7 @@
 #include "MojibakePage.h"
+#include "DialogButtons.h"
+#include <QTimer>
+#include <QScrollBar>
 #include "MojibakeAnalyzer.h"
 #include "LossyGbkRecovery.h"
 #include "MojibakeAi.h"
@@ -30,21 +33,31 @@
 #include <QTextDocument>
 #include <QVBoxLayout>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QtConcurrentRun>
 using namespace mojibake;
-void MojibakePage::showReceivedOutput(QWidget* parent, const QString& text) {
+void MojibakePage::showReceivedOutput(QWidget* parent, MojibakeAi* ai) {
+    if (!ai) return;
     QPointer<QDialog> dialog(new QDialog(parent));
     if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog->setAttribute(Qt::WA_DontShowOnScreen);
     dialog->setWindowTitle(tr("Received AI output")); dialog->resize(780, 520);
     auto* layout = new QVBoxLayout(dialog);
-    auto* received = new QPlainTextEdit(dialog); received->setObjectName("aiReceivedText");
-    received->setReadOnly(true); received->setPlainText(text); layout->addWidget(received);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog); layout->addWidget(buttons);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    auto* received = new ElaPlainTextEdit(dialog); received->setObjectName("aiReceivedText");
+    received->setReadOnly(true); received->setPlainText(ai->receivedText()); layout->addWidget(received);
+    layout->addLayout(dialogButtons(dialog, nullptr, tr("Close")));
+    // Follow the reply while it arrives. A reader who scrolled up stays there,
+    // and selected text is left alone until it is copied or deselected.
+    connect(ai, &MojibakeAi::changed, received, [ai, received] {
+        const auto text = ai->receivedText();
+        if (text.isEmpty() || received->textCursor().hasSelection() || text == received->toPlainText()) return;
+        auto* bar = received->verticalScrollBar();
+        const int at = bar->value(); const bool atEnd = at >= bar->maximum() - 1;
+        received->setPlainText(text);
+        bar->setValue(atEnd ? bar->maximum() : at);
+    });
+    QTimer::singleShot(0, received, [received] { received->verticalScrollBar()->setValue(received->verticalScrollBar()->maximum()); });
     dialog->exec();
     delete dialog.data();
 }
@@ -60,8 +73,8 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
     auto* hint = new QLabel(tr("Paste readable text from the same document. The context and damaged chunks will be sent to %1 for review.").arg(ai->target()), &dialog);
     hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true); layout->addWidget(hint);
-    auto* before = new QPlainTextEdit(&dialog); before->setObjectName("readableContextBefore");
-    auto* after = new QPlainTextEdit(&dialog); after->setObjectName("readableContextAfter");
+    auto* before = new ElaPlainTextEdit(&dialog); before->setObjectName("readableContextBefore");
+    auto* after = new ElaPlainTextEdit(&dialog); after->setObjectName("readableContextAfter");
     auto* beforeLabel = new QLabel(tr("Text before the damaged section"), &dialog);
     beforeLabel->setTextFormat(Qt::PlainText);
     auto* afterLabel = new QLabel(tr("Text after the damaged section"), &dialog);
@@ -72,9 +85,8 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
     auto* limit = new QLabel(tr("Fill either field. Each accepts up to %1 characters.").arg(MojibakeAi::ReadableContextCharacters), &dialog);
     limit->setTextFormat(Qt::PlainText);
     limit->setWordWrap(true); layout->addWidget(limit);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    auto* start = buttons->button(QDialogButtonBox::Ok); start->setText(tr("Start review")); start->setEnabled(false);
-    layout->addWidget(buttons);
+    auto* start = new ElaPushButton(tr("Start review"), &dialog); start->setObjectName("readableContextStart"); start->setEnabled(false);
+    layout->addLayout(dialogButtons(&dialog, start, tr("Cancel")));
     const auto update = [before, after, start] {
         const auto front = before->toPlainText().trimmed(), back = after->toPlainText().trimmed();
         start->setEnabled((!front.isEmpty() || !back.isEmpty()) && front.size() <= MojibakeAi::ReadableContextCharacters &&
@@ -82,8 +94,6 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
     };
     connect(before, &QPlainTextEdit::textChanged, &dialog, update);
     connect(after, &QPlainTextEdit::textChanged, &dialog, update);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() == QDialog::Accepted && safeAi && safeAi->revision() == revision) safeAi->review(before->toPlainText(), after->toPlainText());
 }
 namespace {
@@ -273,7 +283,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     connect(m_cancel, &ElaPushButton::clicked, this, [this] { if (m_cancellation) m_cancellation->store(true); });
     connect(m_input, &ElaPlainTextEdit::textChanged, this, &MojibakePage::invalidate);
     connect(m_workspace, &RecoveryWorkspace::selectionChanged, this, [this] { m_copied = false; showSelection(); });
-    connect(m_details, &ElaPushButton::toggled, m_detailsBox, &QWidget::setVisible);
+    connect(m_details, &ElaPushButton::toggled, m_detailsBox, [this](const bool on) { ui::setVisibleInPage(m_detailsBox, on); });
     connect(m_copy, &ElaPushButton::clicked, this, [this] {
         const auto text = selectedText();
         if (text.isEmpty()) return;
@@ -366,7 +376,7 @@ void MojibakePage::refreshCards() {
     m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr);
     if (m_emptyStateLabel) m_emptyStateLabel->setVisible(!hasResults);
     m_workspace->setVisible(hasResults);
-    m_aiRevision = m_ai->revision();
+    m_aiRevision = m_ai->revision(); m_aiDraftRevision = m_ai->draftRevision();
 }
 void MojibakePage::showResult() {
     refreshCards();
@@ -388,10 +398,15 @@ void MojibakePage::showResult() {
     m_details->setEnabled(!m_result.candidates.isEmpty());
     showSelection();
 }
+void MojibakePage::updateCopy() {
+    // Provisional characters on show are not in selectedText(): do not offer a copy that differs from the view.
+    const bool drafting = m_workspace->selected() == RecoveryWorkspace::AiSlot && m_ai->hasDraft();
+    m_copy->setEnabled(!selectedText().isEmpty() && !m_watcher.isRunning() && !drafting);
+}
 void MojibakePage::showSelection() {
     const int index = m_workspace->selected();
     const bool local = index >= 0 && index < m_result.candidates.size();
-    m_copy->setEnabled(!selectedText().isEmpty() && !m_watcher.isRunning());
+    updateCopy();
     m_report->setReport(m_watcher.isRunning() ? DiagnosticReport{} : DiagnosticReport::text(m_result, local ? index : m_result.candidates.isEmpty() ? -1 : 0));
     if (index == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
     else if (index == RecoveryWorkspace::FoundSlot && m_found) m_process->setPlainText(FoundSourceDialog::explanation(*m_found).join('\n'));
@@ -424,9 +439,10 @@ void MojibakePage::aiChanged() {
         refreshCards();
         // A finished suggestion is shown right away; later updates keep the user's choice.
         if (first && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
-        if (m_workspace->selected() == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
-        m_copy->setEnabled(!selectedText().isEmpty() && !m_watcher.isRunning());
-    } else if (m_workspace->selected() == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
+    } else if (m_ai->draftRevision() != m_aiDraftRevision) refreshCards();
+    if (m_workspace->selected() == RecoveryWorkspace::AiSlot)
+        if (const auto text = m_ai->explanation().join('\n'); text != m_process->toPlainText()) m_process->setPlainText(text);
+    updateCopy();
     updateAiControls();
 }
 void MojibakePage::updateAiControls() {

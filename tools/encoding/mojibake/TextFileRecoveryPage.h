@@ -33,6 +33,7 @@ private:
     void refresh();
     void refreshCards();
     void showSelection();
+    void updateSave();
     void requestAi();
     void requestFoundSource();
     void aiChanged();
@@ -59,7 +60,7 @@ private:
     mojibake::FileResult m_result;
     QString m_path, m_savedPath, m_pendingDestination, m_saveError;
     std::optional<FoundSource> m_found;
-    quint64 m_aiRevision = 0;
+    quint64 m_aiRevision = 0, m_aiDraftRevision = 0;
     bool m_resetOutput = true;
     AppSettings* m_settings;
 };

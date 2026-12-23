@@ -10,6 +10,7 @@
 #include <QScrollBar>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QVBoxLayout>
 using mojibake::CharEvidence;
 namespace {
@@ -124,6 +125,7 @@ protected:
             if (e != static_cast<char>(CharEvidence::Exact)) {
                 QTextCharFormat format;
                 format.setBackground(EvidenceView::color(e, dark));
+                if (e == EvidenceView::DraftMark) format.setUnderlineStyle(QTextCharFormat::DashUnderline);
                 setFormat(i, j - i, format);
             }
             i = j;
@@ -132,10 +134,12 @@ protected:
 };
 EvidenceView::EvidenceView(QWidget* parent) : ElaPlainTextEdit(parent), m_highlighter(new EvidenceHighlighter(document())) {
     setReadOnly(true);
+    setUndoRedoEnabled(false);  // in-place changes are not the user's edits
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { m_highlighter->rehighlight(); });
 }
 QColor EvidenceView::color(char evidence, const bool dark) {
     if (evidence == FoundMark) return dark ? QColor("#4A2F66") : QColor("#E6D6FB");
+    if (evidence == DraftMark) return dark ? QColor("#0F4F55") : QColor("#C9EFF0");
     switch (static_cast<CharEvidence>(evidence)) {
     case CharEvidence::Partial: return dark ? QColor("#5C4B12") : QColor("#FFEDB0");
     case CharEvidence::Guided: return dark ? QColor("#1E3D66") : QColor("#D3E6FF");
@@ -156,8 +160,32 @@ qsizetype EvidenceView::show(const QString& text, const QByteArray& evidence, co
         shown += c;
         if (!evidence.isEmpty()) marks += i < evidence.size() ? evidence[i] : static_cast<char>(CharEvidence::Exact);
     }
+    const auto before = toPlainText();
+    const auto old = m_highlighter->evidence;
     m_highlighter->evidence = marks;
-    setPlainText(shown);
+    const auto sameShape = [&] {
+        if (before.isEmpty() || before.size() != shown.size()) return false;
+        for (qsizetype i = 0; i < shown.size(); ++i) if ((before[i] == '\n') != (shown[i] == '\n')) return false;
+        return true;
+    };
+    if (!sameShape()) { setPlainText(shown); return shown.size(); }
+    if (before != shown) {
+        QTextCursor edit(document());
+        edit.beginEditBlock();
+        for (qsizetype i = 0; i < shown.size(); ++i) {
+            if (before[i] == shown[i]) continue;
+            qsizetype end = i + 1;
+            while (end < shown.size() && before[end] != shown[end]) ++end;
+            edit.setPosition(static_cast<int>(i)); edit.setPosition(static_cast<int>(end), QTextCursor::KeepAnchor);
+            edit.insertText(shown.mid(i, end - i));
+            i = end;
+        }
+        edit.endEditBlock();
+    }
+    // Edited blocks were coloured again already; the same characters may also have a new kind.
+    if (old != marks)
+        for (auto block = document()->begin(); block.isValid(); block = block.next())
+            if (old.mid(block.position(), block.length()) != marks.mid(block.position(), block.length())) m_highlighter->rehighlightBlock(block);
     return shown.size();
 }
 // ---------------------------------------------------------- workspace
@@ -245,16 +273,19 @@ void RecoveryWorkspace::showSelected() {
         const auto agreed = e.count(static_cast<char>(CharEvidence::Agreed));
         const auto found = e.count(EvidenceView::FoundMark);
         // Four kinds or more need the whole line; the counts go below.
-        const bool wide = agreed || found;
+        const auto drafted = e.count(EvidenceView::DraftMark);
+        const bool wide = agreed || found || drafted;
         m_footer->setDirection(wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_footer->setSpacing(wide ? 2 : 12);
         mark(EvidenceView::FoundMark, tr("from the found original"));
+        mark(EvidenceView::DraftMark, tr("provisional, still being written"));
         chip(CharEvidence::Agreed, tr("AI, 3 replies agree"));
         chip(CharEvidence::Guided, agreed ? tr("AI, fewer agree") : tr("filled in by AI"));
         chip(CharEvidence::Unknown, tr("lost"));
         stats << tr("%1 certain, %2 guessed, %3 AI, %4 lost").arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial)))
                      .arg(e.count(static_cast<char>(CharEvidence::Guided)) + agreed).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
         if (found) stats << tr("%1 from the found original").arg(found);
+        if (drafted) stats << tr("%1 provisional").arg(drafted);
     }
     if (m_shown < current->text.size()) stats << tr("Preview shows the first %1 characters.").arg(m_shown);
     m_legend->setText(legend.join("&nbsp;&nbsp;&nbsp;"));

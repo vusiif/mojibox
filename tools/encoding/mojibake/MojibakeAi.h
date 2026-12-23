@@ -101,6 +101,8 @@ public:
     static QString modelExpectation(const ai::Configuration& config, RefinementMode mode);
     // Provider-adaptive reasoning latency/cost hint for the current configuration.
     static QString reasoningHint(const ai::Configuration& config);
+    // The reasoning option that did best in our tests for this model, or empty if none was measured.
+    static QString recommendedReasoning(const ai::Configuration& config);
     void suggest(const QString& original, const QList<mojibake::Candidate>& candidates, bool possibleLoss);
     void refine(const std::shared_ptr<const mojibake::LossyRecovery>& local);
     bool canReview() const;
@@ -134,6 +136,24 @@ public:
     QString receivedText() const;
     quint64 revision() const { return m_revision; }  // changes whenever text() or evidence() does
     QByteArray evidence() const { return m_evidence; }
+    // While a whole section is being answered, the characters written so far are
+    // laid over the text for display only. They are not checked: text(),
+    // evidence() and recovery() never contain them.
+    static constexpr char DraftMark = 'D';
+    struct Draft {
+        QString text;         // the section, with the characters written so far
+        QByteArray evidence;  // DraftMark where such a character is shown
+        qsizetype answered = 0;  // length of the answer it was made from
+    };
+    static Draft draftSection(const mojibake::LossyRecovery& local, qsizetype textBegin, qsizetype textEnd, const QString& answer);
+    // The restored text in a JSON reply that may still be incomplete.
+    static QString partialSectionText(const QString& reply);
+    bool hasDraft() const;
+    quint64 draftRevision() const { return hasDraft() ? m_draftRevision : 0; }
+    QString displayText() const { return hasDraft() ? assemble(true).first : m_text; }
+    QByteArray displayEvidence() const { return hasDraft() ? assemble(true).second : m_evidence; }
+    // One line on what is arriving right now: the end of the reasoning, or how much of the answer.
+    QString liveNote() const;
     // The refined text with its bytes, or null if there is none that reproduces the damaged text.
     std::shared_ptr<const mojibake::LossyRecovery> recovery() const;
     QString status() const { return m_status; }
@@ -172,6 +192,7 @@ private:
         int sent = 0, active = 0;
         bool truncated = false;  // a reply hit the output limit: split if none succeeds
         int voted = 0;           // replies combined into result
+        std::optional<Draft> draft;  // shown while Running
     };
     void dispatch();
     void dispatchReview();
@@ -191,6 +212,8 @@ private:
     bool splitChunk(int index);
     bool acceptsChunk(int index, const mojibake::LossyRecovery& result) const;
     void rebuild();
+    std::pair<QString, QByteArray> assemble(bool drafts) const;
+    void updateDrafts();
     void stopOnRepeatedFailures(const QString& error);
     void updateStatus();
     void finish();
@@ -225,7 +248,8 @@ private:
     QElapsedTimer m_elapsed;
     QTimer m_ticker;
     mutable EstimateCache m_estimateCache;
-    quint64 m_generation = 0, m_revision = 0;
+    quint64 m_generation = 0, m_revision = 0, m_draftRevision = 0;
+    bool m_drafting = false;
     int m_done = 0, m_failed = 0, m_needed = 0, m_verifying = 0;
     int m_characters = 0;
     int m_attempts = 1;

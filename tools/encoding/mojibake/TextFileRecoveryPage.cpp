@@ -109,7 +109,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     connect(m_source, &QComboBox::currentIndexChanged, this, [this] { if (!m_path.isEmpty()) openFile(m_path); });
     connect(m_output, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
     connect(m_workspace, &RecoveryWorkspace::selectionChanged, this, [this] { m_savedPath.clear(); m_saveError.clear(); refresh(); });
-    connect(m_detailsToggle, &ElaPushButton::toggled, m_detailsBox, &QWidget::setVisible);
+    connect(m_detailsToggle, &ElaPushButton::toggled, m_detailsBox, [this](const bool on) { ui::setVisibleInPage(m_detailsBox, on); });
     connect(m_save, &ElaPushButton::clicked, this, [this] {
         QPointer<TextFileRecoveryPage> safeThis(this);
         const QFileInfo source(m_path);
@@ -217,7 +217,7 @@ void TextFileRecoveryPage::refreshCards() {
     const auto ai = m_aiPanel->card();
     const auto found = m_found ? FoundSourceDialog::card(*m_found) : WorkspaceCandidate{};
     m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr);
-    m_aiRevision = m_ai->revision();
+    m_aiRevision = m_ai->revision(); m_aiDraftRevision = m_ai->draftRevision();
 }
 void TextFileRecoveryPage::refresh() {
     const bool busy = m_analysis.isRunning() || m_export.isRunning();
@@ -225,7 +225,7 @@ void TextFileRecoveryPage::refresh() {
     const bool local = selected >= 0 && selected < m_result.candidates.size();
     m_report->setReport(busy ? DiagnosticReport{} : DiagnosticReport::file(m_result, local ? selected : m_result.candidates.isEmpty() ? -1 : 0));
     m_open->setEnabled(!busy); m_source->setEnabled(!busy); m_analyze->setEnabled(!busy && !m_path.isEmpty());
-    m_save->setEnabled(!busy && (local || (selected == RecoveryWorkspace::AiSlot && m_ai->hasResult()) || (selected == RecoveryWorkspace::FoundSlot && m_found)));
+    updateSave();
     m_output->setEnabled(!busy); m_newlines->setEnabled(!busy);
     m_cancel->setVisible(m_analysis.isRunning());
     const bool supportsBom = !ByteEncodingAnalyzer::bom(outputEncoding()).isEmpty();
@@ -245,6 +245,13 @@ void TextFileRecoveryPage::refresh() {
         + '\n' + tr("Look for a backup, an earlier version or the original download first: an undamaged copy can be restored completely without AI."));
     else m_status->setText(tr("Compare the candidates before exporting. No existing file will be overwritten."));
     showSelection();
+}
+void TextFileRecoveryPage::updateSave() {
+    const bool busy = m_analysis.isRunning() || m_export.isRunning();
+    const int selected = m_workspace->selected();
+    // A copy holds the checked text only: wait while provisional characters are on show.
+    m_save->setEnabled(!busy && ((selected >= 0 && selected < m_result.candidates.size())
+        || (selected == RecoveryWorkspace::AiSlot && m_ai->hasResult() && !m_ai->hasDraft()) || (selected == RecoveryWorkspace::FoundSlot && m_found)));
 }
 void TextFileRecoveryPage::showSelection() {
     const int selected = m_workspace->selected();
@@ -313,7 +320,10 @@ void TextFileRecoveryPage::aiChanged() {
         refresh();
         return;
     }
-    if (m_workspace->selected() == RecoveryWorkspace::AiSlot) m_details->setPlainText(m_ai->explanation().join('\n'));
+    if (m_ai->draftRevision() != m_aiDraftRevision) refreshCards();
+    if (m_workspace->selected() == RecoveryWorkspace::AiSlot)
+        if (const auto text = m_ai->explanation().join('\n'); text != m_details->toPlainText()) m_details->setPlainText(text);
+    updateSave();
     updateAiControls();
 }
 void TextFileRecoveryPage::updateAiControls() {

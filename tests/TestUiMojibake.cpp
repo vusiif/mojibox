@@ -1,5 +1,9 @@
 #include "TestUi.h"
 
+#include <QScrollBar>
+#include <QTextBlock>
+#include <QTextLayout>
+#include <algorithm>
 #include <QTest>
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
@@ -9,7 +13,6 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -248,6 +251,104 @@ void TestUi::lossyVoteColours()
     QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("mojibakeAiPolish")->isVisible(), 10000);
     QCOMPARE(server.requests, 4);
 }
+void TestUi::aiDraftPreview()
+{
+    for (const bool dark : {false, true}) {
+        const auto draft = EvidenceView::color(EvidenceView::DraftMark, dark);
+        QVERIFY(draft.isValid());
+        for (const char other : {'P', 'G', 'A', 'U', EvidenceView::FoundMark}) QVERIFY(EvidenceView::color(other, dark) != draft);
+    }
+    // In-place changes keep the selection and the reading position.
+    {
+        EvidenceView view; view.setAttribute(Qt::WA_DontShowOnScreen); view.resize(300, 120); view.setVisible(true);
+        QString text; for (int i = 0; i < 60; ++i) text += QString::fromUtf8("第几行的字□□\n");
+        view.show(text, QByteArray(text.size(), 'U'), 100000);
+        view.verticalScrollBar()->setValue(20);
+        auto cursor = view.textCursor(); cursor.setPosition(200); cursor.setPosition(204, QTextCursor::KeepAnchor); view.setTextCursor(cursor);
+        const int at = view.verticalScrollBar()->value();
+        QString filled = text; filled[5] = u'甲'; filled[6] = u'乙'; filled[300] = u'丙';
+        QByteArray marks(text.size(), 'U'); marks[5] = marks[6] = marks[10] = EvidenceView::DraftMark;
+        view.show(filled, marks, 100000);
+        QCOMPARE(view.toPlainText(), filled);
+        QCOMPARE(view.verticalScrollBar()->value(), at);
+        QCOMPARE(view.textCursor().selectionStart(), 200); QCOMPARE(view.textCursor().selectionEnd(), 204);
+        const auto formats = view.document()->findBlock(10).layout()->formats();
+        QVERIFY(std::ranges::any_of(formats, [](const auto& f) { return f.format.background().color() == EvidenceView::color(EvidenceView::DraftMark, eTheme->getThemeMode() == ElaThemeType::Dark); }));
+    }
+    QTemporaryDir dir; AppSettings settings(dir.filePath("draft-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    TestHttpServer server;
+    const QString truth = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯。");
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const QString damaged = utf8(gbk(truth));
+    const auto content = [](const QString& text) {
+        return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", QJsonObject{{"content", text}}}, {"finish_reason", QJsonValue()}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
+    };
+    server.contentType = "text/event-stream"; server.omitContentLength = true; server.keepOpen = true;
+    server.chunks = {content(QStringLiteral("{\"recovered_text\":\"") + truth.left(20)), ": wait\n\n"};
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
+    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
+    auto* copy = page.findChild<ElaPushButton*>("mojibakeCopy");
+    page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged); analyze->click();
+    QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
+    const auto local = output->toPlainText();
+    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(output->toPlainText().startsWith(truth.left(19)), 8000);
+    QVERIFY(output->toPlainText() != truth);
+    QVERIFY(!copy->isEnabled());
+    QVERIFY(page.findChild<QLabel*>("mojibakeAiLive")->text().contains(QString::fromUtf8("暂定")));
+    QVERIFY(page.findChild<QLabel*>("mojibakeEvidenceStats")->text().contains(QString::fromUtf8("暂定")));
+    const auto mode = eTheme->getThemeMode();
+    const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
+    for (const auto theme : {ElaThemeType::Light, ElaThemeType::Dark}) {
+        eTheme->setThemeMode(theme); QCoreApplication::processEvents();
+        QVERIFY(testui::saveUiShot(&page, theme == ElaThemeType::Light ? "mojibake-draft-light.png" : "mojibake-draft-dark.png"));
+    }
+    page.findChild<ElaPushButton*>("mojibakeAiCancel")->click();
+    QCOMPARE(output->toPlainText(), local); QVERIFY(copy->isEnabled());
+    QVERIFY(!page.findChild<QLabel*>("mojibakeAiLive")->isVisible());
+}
+void TestUi::detailsOpenInOneStep()
+{
+    // The page used to take its new height only after a first, squeezed frame had been painted.
+    TextFileRecoveryPage page; page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1200, 820); page.show();
+    auto* toggle = page.findChild<ElaPushButton*>("fileRecoveryDetailsToggle");
+    auto* preview = page.findChild<QWidget*>("fileRecoveryPreview");
+    QVERIFY(toggle && preview);
+    for (auto* w = toggle->parentWidget(); w && w != &page; w = w->parentWidget()) w->show();
+    QTest::qWait(50);
+    for (int i = 0; i < 2; ++i) {
+        toggle->click();
+        const auto geometry = [&] { QList<QRect> all; for (const auto* w : page.findChildren<QWidget*>()) if (w->isVisible()) all << w->geometry(); return all; };
+        const auto now = geometry();
+        QTest::qWait(100);
+        QCOMPARE(geometry(), now);
+    }
+}
+void TestUi::mojibakeDialogsAreThemed()
+{
+    // Windows draws plain Qt controls light even in the dark theme, with the theme's light text on them.
+    const auto plain = [](const QWidget* dialog) {
+        QStringList names;
+        for (const auto* w : dialog->findChildren<QWidget*>())
+            if ((qobject_cast<const QAbstractButton*>(w) || qobject_cast<const QLineEdit*>(w) || qobject_cast<const QComboBox*>(w) || qobject_cast<const QPlainTextEdit*>(w))
+                && !QByteArray(w->metaObject()->className()).startsWith("Ela") && w->objectName() != "qt_spinbox_lineedit") names << QString::fromLatin1(w->metaObject()->className()) + ' ' + w->objectName();
+        return names;
+    };
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const auto local = std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(QString(utf8(gbk(QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。"))))));
+    FoundSourceDialog found(local, false, {}, nullptr);
+    QCOMPARE(plain(&found), QStringList());
+    MojibakePage page; page.setAttribute(Qt::WA_DontShowOnScreen); page.show();
+    MojibakeAi ai(nullptr);
+    QStringList received{"not opened"};
+    QTimer::singleShot(0, &page, [&] {
+        for (auto* dialog : page.findChildren<QDialog*>()) if (dialog->findChild<QPlainTextEdit*>("aiReceivedText")) { received = plain(dialog); dialog->findChild<ElaPushButton*>("dialogReject")->click(); }
+    });
+    MojibakePage::showReceivedOutput(&page, &ai);
+    QCOMPARE(received, QStringList());
+}
 void TestUi::lossyRecoveryWorkflow()
 {
     // GBK text read as UTF-8 with replacement characters and saved again.
@@ -330,6 +431,13 @@ void TestUi::lossyRecoveryWorkflow()
         QCOMPARE(expect("https://example.com/v1", "deepseek-flash", true, Mode::WholeSection), unmeasured);
         QCOMPARE(expect("https://api.deepseek.com", "deepseek-other", true, Mode::WholeSection), unmeasured);
         QCOMPARE(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-pro-ultraspeed", true, Mode::WholeSection), unmeasured);
+    }
+    // The measured model says plainly which reasoning option to use; others claim nothing.
+    {
+        const auto hintFor = [](const char* model, const char* effort) { return MojibakeAi::reasoningHint({.baseUrl = "https://api.deepseek.com", .model = model, .thinking = true, .reasoningEffort = effort}); };
+        QVERIFY(hintFor("deepseek-flash", "low").contains(QString::fromUtf8("推荐")));
+        for (const auto* effort : {"high", "max"}) QVERIFY(hintFor("deepseek-flash", effort).contains(QString::fromUtf8("改为「低」")));
+        QVERIFY(!hintFor("deepseek-other", "high").contains(QString::fromUtf8("推荐")) && !hintFor("deepseek-other", "high").contains(QString::fromUtf8("建议")));
     }
     // Verify reasoning hints across provider tiers without network calls.
     QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://example.com/v1", .model = "unknown"}).isEmpty());
@@ -424,9 +532,9 @@ void TestUi::lossyRecoveryWorkflow()
         QVERIFY(dialog);
         auto* before = dialog->findChild<QPlainTextEdit*>("readableContextBefore");
         auto* after = dialog->findChild<QPlainTextEdit*>("readableContextAfter");
-        auto* buttons = dialog->findChild<QDialogButtonBox*>();
-        QVERIFY(before && after && buttons);
-        auto* ok = buttons->button(QDialogButtonBox::Ok);
+        QVERIFY(before && after);
+        auto* ok = dialog->findChild<ElaPushButton*>("readableContextStart");
+        QVERIFY(dialog->findChild<ElaPushButton*>("dialogReject"));
         QVERIFY(ok && !ok->isEnabled());
         before->setPlainText(QString::fromUtf8("石板路尽头的老茶馆。"));
         after->setPlainText(QString::fromUtf8("茶香顺着巷口飘过来。"));
