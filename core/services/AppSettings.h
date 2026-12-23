@@ -79,10 +79,12 @@ signals:
     void aiConfigurationChanged();
     void voiceConfigurationChanged();
 private:
+    std::unique_ptr<QSettings> openStore() const;
     bool storeConfiguration(const QString& group, const ai::Configuration& config);
     bool applyLocale(const QString& locale);
     void refreshSystemLocale();
     void refreshSystemTheme();
+    QString m_iniPath; // Empty: the platform's default store (the registry on Windows).
     std::unique_ptr<QSettings> m_store;
     std::unique_ptr<QTranslator> m_qtTranslator;
     std::unique_ptr<QTranslator> m_translator;

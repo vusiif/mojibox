@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUrl>
 #include <mutex>
 #include "theme/ThemeManifest.h"
@@ -49,10 +50,14 @@ ElaThemeType::ThemeMode systemTheme()
 #endif
 }
 }
-AppSettings::AppSettings(const QString& path, QObject* parent) : QObject(parent)
+std::unique_ptr<QSettings> AppSettings::openStore() const
 {
-    m_store = path.isEmpty() ? std::make_unique<QSettings>("Toolbox", "Toolbox")
-        : std::make_unique<QSettings>(path, QSettings::IniFormat);
+    return m_iniPath.isEmpty() ? std::make_unique<QSettings>("Toolbox", "Toolbox")
+        : std::make_unique<QSettings>(m_iniPath, QSettings::IniFormat);
+}
+AppSettings::AppSettings(const QString& path, QObject* parent) : QObject(parent), m_iniPath(path)
+{
+    m_store = openStore();
     m_settingsDir = path.isEmpty()
         ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         : QFileInfo(path).absolutePath();
@@ -453,16 +458,28 @@ ai::Configuration AppSettings::aiConfiguration() const {
 bool AppSettings::storeConfiguration(const QString& group, const ai::Configuration& config) {
     QByteArray encrypted;
     if (!protectKey(config.apiKey, encrypted)) return false;
-    m_store->setValue(group + "/baseUrl", config.baseUrl.trimmed());
-    m_store->setValue(group + "/model", config.model.trimmed());
-    if (group == "AI") {
-        m_store->setValue(group + "/thinking", config.thinking);
-        m_store->setValue(group + "/reasoningEffort", config.reasoningEffort);
+    const auto write = [&] {
+        m_store->setValue(group + "/baseUrl", config.baseUrl.trimmed());
+        m_store->setValue(group + "/model", config.model.trimmed());
+        if (group == "AI") {
+            m_store->setValue(group + "/thinking", config.thinking);
+            m_store->setValue(group + "/reasoningEffort", config.reasoningEffort);
+        }
+        if (encrypted.isEmpty()) m_store->remove(group + "/protectedKey");
+        else m_store->setValue(group + "/protectedKey", encrypted);
+        m_store->sync();
+        return m_store->status() == QSettings::NoError;
+    };
+    if (write()) return true;
+    // On Windows an ini file cannot be replaced while another process (antivirus, indexer)
+    // has it open, usually for a few milliseconds. QSettings never clears an error, so each
+    // retry needs a new object; the old one is released after it, which keeps unsaved values.
+    for (const unsigned long delayMs : {10, 20, 40, 80}) {
+        QThread::msleep(delayMs);
+        m_store = openStore();
+        if (write()) return true;
     }
-    if (encrypted.isEmpty()) m_store->remove(group + "/protectedKey");
-    else m_store->setValue(group + "/protectedKey", encrypted);
-    m_store->sync();
-    return m_store->status() == QSettings::NoError;
+    return false;
 }
 bool AppSettings::setAiConfiguration(const ai::Configuration& config) {
     if (!storeConfiguration("AI", config)) return false;
