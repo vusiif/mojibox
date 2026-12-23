@@ -1249,6 +1249,7 @@ void MojibakeAi::failChunk(const int service, const QString& error) {
 }
 void MojibakeAi::rememberReceived(const int service) {
     const auto text = m_services[service]->receivedText();
+    if (!text.isEmpty()) emit replyReceived(text);
     if (!m_queueStopped) m_received = text;
     else if (!text.isEmpty() && !m_received.contains(text)) m_received += "\n\n---\n\n" + text;
 }

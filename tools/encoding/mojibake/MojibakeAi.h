@@ -154,6 +154,8 @@ public:
     }
 signals:
     void changed();
+    // One service finished a reply, complete or not; receivedText() keeps only the latest.
+    void replyReceived(const QString& text);
 private:
     struct Chunk {
         qsizetype damagedBegin = 0, damagedEnd = 0, textBegin = 0, textEnd = 0;

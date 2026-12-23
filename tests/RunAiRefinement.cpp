@@ -74,6 +74,8 @@ int main(int argc, char* argv[]) {
     note("Model: " + ai.target() + (context ? " with context" : " without context") + (skeleton ? ", whole sections as skeleton" : section ? ", whole sections" : units ? ", per-span fills" : ", whole-chunk rewrite") +
          ", attempts: " + QString::number(ai.attempts()) + ", reasoning: " + ai::AiService::effectiveReasoningOption(active->aiConfiguration()));
     int failures = 0;
+    QStringList replies;  // every section's own words, in the order they arrived
+    QObject::connect(&ai, &MojibakeAi::replyReceived, &app, [&replies](const QString& text) { replies.append(text); });
     for (const auto& document : corpus.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
         if (!only.isEmpty() && document != only) continue;
         QFile manifestFile(corpus.filePath(document + "/manifest.json"));
@@ -123,6 +125,7 @@ int main(int argc, char* argv[]) {
             const auto connection = QObject::connect(&ai, &MojibakeAi::changed, &loop, [&] { if (!ai.busy()) loop.quit(); });
             const auto usageBefore = active->aiOutputUsage(active->aiConfiguration()).size();
             QElapsedTimer elapsed; elapsed.start();
+            replies.clear();
             ai.refine(local);
             if (ai.busy()) loop.exec();
             QObject::disconnect(connection);
@@ -134,7 +137,7 @@ int main(int argc, char* argv[]) {
             for (const auto& line : ai.explanation()) note("    " + line);
             QDir().mkpath(output.filePath(document));
             if (QFile raw(output.filePath(document + '/' + id + ".received.txt")); raw.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                raw.write(ai.receivedText().toUtf8());  // what the model wrote, before alignment
+                raw.write(replies.join("\n\n---\n\n").toUtf8());  // what the model wrote, before alignment
             if (!ai.hasResult()) { ++failures; continue; }
             QFile out(output.filePath(document + '/' + id + ".txt"));
             if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) { ++failures; continue; }
