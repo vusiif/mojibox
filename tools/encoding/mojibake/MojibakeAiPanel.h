@@ -35,6 +35,7 @@ public:
     void update(const State& state);
     void retranslate();
     WorkspaceCandidate card() const;
+    WorkspaceCandidate guessCard() const;
 
 signals:
     void analyzeRequested();
@@ -51,9 +52,11 @@ private:
     ElaComboBox* m_reasoning;
     ElaPushButton* m_polish;
     ElaPushButton* m_review;
+    ElaPushButton* m_guess;
     ElaPushButton* m_cancel;
     ElaPushButton* m_received;
     QLabel* m_hint;
+    QLabel* m_guessHint;
     QLabel* m_status;
     QLabel* m_live;
     ui::FunProgressBar* m_progress;

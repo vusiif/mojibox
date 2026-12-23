@@ -316,7 +316,21 @@ bool LossyGbkRecovery::fits(const LossyRecovery& r, const qsizetype textBegin, c
     }
     return finish(w, c);
 }
-QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const int limit, const int beam) {
+bool LossyGbkRecovery::replaceRun(LossyRecovery& r, const qsizetype textBegin, const QString& fill, const char evidence) {
+    if (!fits(r, textBegin, textBegin + fill.size(), fill)) return false;
+    const auto& t = tables();
+    auto at = byteOffset(r.text, textBegin);
+    for (qsizetype i = 0; i < fill.size(); ++i) {
+        const auto bytes = t.bytesOf[fill[i].unicode()];
+        r.text[textBegin + i] = fill[i];
+        r.evidence[textBegin + i] = evidence;
+        r.bytes[at++] = static_cast<char>(bytes >> 8);
+        r.bytes[at++] = static_cast<char>(bytes & 0xff);
+    }
+    return true;
+}
+QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const int limit, const int beam,
+                                                  const QStringList& preferred) {
     const auto w = runWindow(r, textBegin, textEnd);
     if (!w.ok || limit <= 0 || beam <= 0) return {};
     const auto& t = tables();
@@ -332,6 +346,8 @@ QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const 
         next.clear();
         const bool last = i + 1 == textEnd;
         const auto at = w.at + 2 * (i - textBegin);
+        QString wanted;
+        for (const auto& p : preferred) if (p.size() == textEnd - textBegin && !wanted.contains(p[i - textBegin])) wanted += p[i - textBegin];
         for (const auto& h : live) {
             const auto tryChoice = [&](const Choice& c) {
                 if (c.ch == LossyGbkRecovery::UnknownMark) return;
@@ -339,9 +355,12 @@ QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const 
                 if (!feed(cursor, c.bytes[0], w.tokens.data(), end, w.perByte) || !feed(cursor, c.bytes[1], w.tokens.data(), end, w.perByte)
                     || !viable(cursor, w.tokens.data(), end, w.perByte) || (last && !finish(w, cursor))) return;
                 transitions(t, h.lm, c.ch, [&](const double lp, const quint32 state) {
-                    next.push_back({.score = h.score + lp, .lm = state, .cursor = cursor, .text = h.text + QChar(c.ch)});
+                    // Worth more than any word model preference; earlier texts lead.
+                    const auto rank = wanted.indexOf(QChar(c.ch));
+                    next.push_back({.score = h.score + lp + (rank < 0 ? 0.0 : 25.0 - static_cast<double>(rank)), .lm = state, .cursor = cursor, .text = h.text + QChar(c.ch)});
                 });
             };
+            for (const QChar q : wanted) if (const auto bytes = t.bytesOf[q.unicode()]) tryChoice(pair(bytes, q.unicode()));
             if (static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Partial) {
                 // One byte survived, as the lead or the trail: the reconstruction holds it either way.
                 for (const auto& c : t.byLead[static_cast<quint8>(r.bytes[at])]) tryChoice(c);

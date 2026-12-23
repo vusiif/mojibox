@@ -1491,6 +1491,58 @@ Unavailable</source>
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>The AI refined text has changed since. Run the deep guess again to start from the new one.</source>
+            <translation>「AI 精修版」之後又改過。重新深度猜測，會從新的文字開始。</translation>
+        </message>
+        <message>
+            <source>All other characters are the same as in the text the guess started from.</source>
+            <translation>其餘的字與猜測前的文字相同。</translation>
+        </message>
+        <message>
+            <source>Of %1 lost characters, %2 were worded by the model and %3 chosen by the local word model because no wording of the model fitted; %4 are still open.</source>
+            <translation>遺失的 %1 個字中，%2 個由模型編寫；%3 個因模型的寫法都對不上位元組，改由本機詞庫挑選；還有 %4 個沒填。</translation>
+        </message>
+        <message>
+            <source>Garbling this text again gives exactly the damaged text you started from, but so would many other texts.</source>
+            <translation>把這份文字重新弄亂，會得到與原來完全相同的亂碼；不過很多別的文字也能做到，所以這不能證明它就是原文。</translation>
+        </message>
+        <message>
+            <source>The model made up wording for characters whose bytes are gone, so that the text can be read. It is not the original wording; use the AI refined text when accuracy matters.</source>
+            <translation>這些字的位元組已經遺失，由模型編寫，只求讀得通，不是原文。需要準確時，請用「AI 精修版」。</translation>
+        </message>
+        <message>
+            <source>Click “AI deep guess” again to continue with the rest.</source>
+            <translation>再點一次「AI 深度猜測」可繼續填剩下的。</translation>
+        </message>
+        <message>
+            <source>%1 of %2 lost characters are filled.</source>
+            <translation>%2 個遺失的字中已填 %1 個。</translation>
+        </message>
+        <message>
+            <source>Deep guess: part %1 of %2, %3 of %4 lost characters filled, %5 s elapsed.</source>
+            <translation>深度猜測：第 %1/%2 段，已填 %3/%4 個遺失的字，用時 %5 秒。</translation>
+        </message>
+        <message>
+            <source>Deep guess is not possible: the current text does not reproduce the damaged text.</source>
+            <translation>無法深度猜測：目前文字還原不出原來的亂碼。</translation>
+        </message>
+        <message>
+            <source>Deep guess paused after %1 requests in one run.</source>
+            <translation>本次已傳送 %1 個請求，深度猜測已暫停。</translation>
+        </message>
+        <message>
+            <source>Deep guess stopped: %1</source>
+            <translation>深度猜測已停止：%1</translation>
+        </message>
+        <message>
+            <source>Deep guess finished.</source>
+            <translation>深度猜測完成。</translation>
+        </message>
+        <message>
+            <source>Deep guess cancelled.</source>
+            <translation>深度猜測已取消。</translation>
+        </message>
+        <message>
             <source>The model is thinking; this is not the answer yet: …%1</source>
             <translation>模型正在思考，以下不是答案：…%1</translation>
         </message>
@@ -1911,6 +1963,28 @@ Unavailable</source>
     </context>
     <context>
         <name>MojibakePage</name>
+        <message>
+            <source>AI deep guess lets %1 make up wording for the remaining □ so that the text can be read. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.</source>
+            <translation>「AI 深度猜測」讓 %1 自由發揮，把剩下的 □ 填成通順的文字。只採用重新弄亂後能得到同樣亂碼的填法，結果另列一張卡片，不是原文。它會把精修後的文字分 %2 段傳送，每段最多 %3 次請求，會產生 API 費用。</translation>
+        </message>
+        <message>
+            <source>Readable wording made up by AI; gives the same garbled text</source>
+            <translation>AI 編寫，求通順；能還原出同樣的亂碼</translation>
+        </message>
+        <message>
+            <source>Not original</source>
+            <translation>非原文</translation>
+        </message>
+        <message numerus="yes">
+            <source>AI deep guess (%n □)</source>
+            <translation>
+                <numerusform>AI 深度猜測（填 %n 個 □）</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>AI deep guess</source>
+            <translation>AI 深度猜測</translation>
+        </message>
         <message>
             <source>Close</source>
             <translation>關閉</translation>
@@ -2437,6 +2511,14 @@ Unavailable</source>
     </context>
     <context>
         <name>RecoveryWorkspace</name>
+        <message>
+            <source>%1 made up by AI</source>
+            <translation>AI 編寫 %1 字</translation>
+        </message>
+        <message>
+            <source>made up by AI</source>
+            <translation>AI 編寫，非原文</translation>
+        </message>
         <message>
             <source>%1 provisional</source>
             <translation>暫定 %1 字</translation>

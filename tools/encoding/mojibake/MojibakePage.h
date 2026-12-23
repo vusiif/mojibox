@@ -80,7 +80,7 @@ private:
     QString m_submitted;
     std::optional<FoundSource> m_found;
     bool m_stale = false, m_copied = false;
-    quint64 m_aiRevision = 0, m_aiDraftRevision = 0;
+    quint64 m_aiRevision = 0, m_aiDraftRevision = 0, m_guessRevision = 0;
     std::function<bool(const QString&)> m_clipboardWriter;
     AppSettings* m_settings;
 };

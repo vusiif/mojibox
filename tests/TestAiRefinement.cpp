@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QFile>
+#include <QRegularExpression>
 #include <QStringConverter>
 #include <memory>
 #include "TestHttpServer.h"
@@ -74,6 +75,8 @@ private slots:
     void wholeSectionProtocolAndDriftRecovery();
     void wholeSectionSplitsOnOutputLimit();
     void residualPolishImprovesAndGuardsRegression();
+    void deepGuessFillsWhatIsLeft();
+    void deepGuessStopsAndGoesOn();
     void sectionsAreVoted();
     void voteSurvivesFailuresAndResumes();
     void partialReplies();
@@ -751,6 +754,147 @@ QByteArray sectionReply(const QString& text) {
     return TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
         {"status", "recovered"}, {"confidence", "medium"}, {"reason", "Test."}, {"recovered_text", text}}).toJson(QJsonDocument::Compact)));
 }
+}
+namespace {
+// Refines with a reply that knows nothing about the lost characters, so that they stay □.
+void refineLeavingGaps(MojibakeAi& ai, TestHttpServer& server, const std::shared_ptr<const mojibake::LossyRecovery>& local) {
+    server.response = sectionReply(local->text);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(ai.text().contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
+}
+QByteArray guessReply(const QJsonObject& fills) {
+    return TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"fills", fills}}).toJson(QJsonDocument::Compact)));
+}
+QString garbled(const QString& text) {
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk(text);
+    return mojibake::LossyGbkRecovery::lossyUtf8(bytes, mojibake::Utf8Replacement::PerByte);
+}
+}
+void TestAiRefinement::deepGuessFillsWhatIsLeft() {
+    const auto local = voteFixture();
+    QVERIFY(local->success);
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    MojibakeAi ai(&settings);
+    QVERIFY(!ai.canGuess());
+    refineLeavingGaps(ai, server, local);
+    if (QTest::currentTestFailed()) return;
+    const auto faithful = ai.text(); const auto evidence = ai.evidence();
+    const int lost = static_cast<int>(evidence.count('U'));
+    QVERIFY(ai.canGuess()); QCOMPARE(ai.guessCount(), lost); QCOMPARE(ai.guessSections(), 1);
+    const auto gaps = MojibakeAi::guessGaps(*ai.recovery(), 0, faithful.size());
+    QVERIFY(gaps.size() >= 3);
+    // Gap 1 never gets a fitting fill (its bytes would have survived), gap 2 gets one in the
+    // second round, the others at once after unusable alternatives.
+    QList<QJsonObject> asked;
+    server.onRequest = [&](const QByteArray& body) {
+        const auto request = refinementPrompt(body); asked << request;
+        QJsonObject fills;
+        for (const auto& value : request.value("gaps").toArray()) {
+            const auto gap = value.toObject(); const int length = gap.value("length").toInt();
+            // Later requests number only the gaps still open, which are the first ones here.
+            const auto index = gap.value("id").toString().toInt() - 1;
+            const auto& at = gaps[index];
+            const QString right = VoteTruth.mid(at.textBegin, length);
+            const QString impossible(length, QChar(0x4e00)); // 一 is D2 BB, valid UTF-8, so it could not have been lost
+            const bool bad = index == 0 || (index == 1 && asked.size() == 1);
+            fills.insert(gap.value("id").toString(), bad ? QJsonArray{impossible}
+                : QJsonArray{right + u'多', QString(length, QChar(0x25a1)), QString(length, u' '), right});
+        }
+        server.response = guessReply(fills);
+    };
+    const int before = server.requests;
+    ai.guess();
+    QVERIFY(ai.busy());
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests - before, MojibakeAi::GuessRounds);
+    QCOMPARE(asked[0].value("task").toString(), QStringLiteral("lossy_gbk_guess"));
+    QVERIFY(asked[0].value("text").toString().contains(QStringLiteral("⟦1:□")));
+    QVERIFY(!asked[0].value("gaps").toArray()[0].toObject().contains("rejected"));
+    QVERIFY(asked[1].value("gaps").toArray()[0].toObject().contains("rejected"));
+    QVERIFY(!asked[1].value("gaps").toArray()[0].toObject().value("fitting").toArray().isEmpty());
+    // Everything is filled, garbles to the same text, and changes only what was lost.
+    QVERIFY(ai.hasGuess());
+    const auto guess = ai.guessText(); const auto marks = ai.guessEvidence();
+    QVERIFY(!guess.contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
+    QCOMPARE(garbled(guess), local->source);
+    QCOMPARE(guess.size(), faithful.size()); QCOMPARE(marks.size(), guess.size());
+    for (qsizetype i = 0; i < guess.size(); ++i) {
+        if (evidence[i] == 'U') QCOMPARE(marks[i], MojibakeAi::GuessMark);
+        else { QCOMPARE(guess[i], faithful[i]); QCOMPARE(marks[i], evidence[i]); }
+    }
+    for (qsizetype k = 1; k < gaps.size(); ++k)
+        QCOMPARE(guess.mid(gaps[k].textBegin, gaps[k].maxLength), VoteTruth.mid(gaps[k].textBegin, gaps[k].maxLength));
+    // The faithful result is untouched.
+    QCOMPARE(ai.text(), faithful); QCOMPARE(ai.evidence(), evidence);
+    QVERIFY(ai.recovery()); QCOMPARE(ai.recovery()->text, faithful);
+    QVERIFY(!ai.guessExplanation().isEmpty());
+    ai.reset();
+    QVERIFY(!ai.hasGuess()); QVERIFY(!ai.canGuess());
+}
+void TestAiRefinement::deepGuessStopsAndGoesOn() {
+    // Three paragraphs long enough for a request each.
+    QString truth;
+    for (int i = 0; i < 3; ++i) { while (truth.size() < (i + 1) * (MojibakeAi::GuessCharacters + 50)) truth += VoteTruth; truth += u'\n'; }
+    const auto local = std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(garbled(truth)));
+    QVERIFY(local->success); QCOMPARE(local->text.size(), truth.size());
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    MojibakeAi ai(&settings);
+    server.onRequest = [&](const QByteArray&) { server.response = limitResponse(); };
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);  // keeps the local text: every reply is cut off
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    const int sections = ai.guessSections();
+    QVERIFY(sections >= 3);
+    int asked = 0;
+    enum { Fail, Hold, LimitOnce, Work } mode = Fail;
+    server.onRequest = [&](const QByteArray& body) {
+        const auto request = refinementPrompt(body); ++asked;
+        server.status = 200; server.hold = false;
+        if (mode == Fail && asked == 2) { server.status = 500; server.response = "{}"; return; }
+        if (mode == Hold) { server.hold = true; return; }
+        if (mode == LimitOnce) { mode = Work; server.response = limitResponse(); return; }
+        // The passage is unique only with its position, so answer from the fixture's repeating text.
+        const auto text = request.value("text").toString();
+        QJsonObject fills;
+        const auto now = ai.hasGuess() ? ai.guessText() : ai.text();
+        QString plain = text; plain.remove(QRegularExpression(QStringLiteral("⟦\\d+:|⟧")));
+        qsizetype at = now.indexOf(plain);
+        for (; at >= 0; at = now.indexOf(plain, at + 1)) if (now.mid(0, at).right(300) == request.value("before").toString()) break;
+        if (at < 0) return;
+        for (const auto& value : request.value("gaps").toArray()) {
+            const auto id = value.toObject().value("id").toString();
+            auto head = text.left(text.indexOf(QStringLiteral("⟦%1:").arg(id))); head.remove(QRegularExpression(QStringLiteral("⟦\\d+:|⟧")));
+            fills.insert(id, QJsonArray{truth.mid(at + head.size(), value.toObject().value("length").toInt())});
+        }
+        server.response = guessReply(fills);
+    };
+    // A failure keeps what was filled, and the next click goes on from there.
+    const int all = ai.guessCount();
+    ai.guess();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(ai.hasGuess());
+    const int left = ai.guessCount();
+    QVERIFY2(left > 0 && left < all, qPrintable(QString("%1 of %2").arg(left).arg(all)));
+    QCOMPARE(garbled(ai.guessText()), local->source);
+    mode = Hold;
+    ai.guess();
+    QTRY_COMPARE_WITH_TIMEOUT(asked, 3, 10000);
+    ai.cancel();
+    QVERIFY(!ai.busy()); QCOMPARE(ai.guessCount(), left);
+    // A reply that hits the output limit splits the part instead of ending the run.
+    mode = LimitOnce; server.hold = false; asked = 0;
+    ai.guess();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(asked, sections - 1 + 2);
+    QVERIFY(!ai.guessText().contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
+    QCOMPARE(garbled(ai.guessText()), local->source);
 }
 void TestAiRefinement::sectionsAreVoted() {
     const auto local = voteFixture();

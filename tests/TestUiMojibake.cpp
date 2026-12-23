@@ -312,6 +312,88 @@ void TestUi::aiDraftPreview()
     QCOMPARE(output->toPlainText(), local); QVERIFY(copy->isEnabled());
     QVERIFY(!page.findChild<QLabel*>("mojibakeAiLive")->isVisible());
 }
+void TestUi::aiDeepGuess()
+{
+    for (const bool dark : {false, true}) {
+        const auto guess = EvidenceView::color(EvidenceView::GuessMark, dark);
+        QVERIFY(guess.isValid());
+        for (const char other : {'P', 'G', 'A', 'U', EvidenceView::FoundMark, EvidenceView::DraftMark}) QVERIFY(EvidenceView::color(other, dark) != guess);
+    }
+    QCOMPARE(EvidenceView::GuessMark, MojibakeAi::GuessMark);
+    QTemporaryDir dir; AppSettings settings(dir.filePath("guess-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    TestHttpServer server;
+    const QString truth = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板娘正在收拾柜台。");
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const QString damaged = utf8(gbk(truth));
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    const auto local = mojibake::LossyGbkRecovery::recover(damaged);
+    QCOMPARE(local.text.size(), truth.size());
+    server.onRequest = [&](const QByteArray& body) {
+        const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
+        const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+        if (request.value("task").toString() != "lossy_gbk_guess") { server.response = TestHttpServer::success(local.text); return; }
+        QJsonObject fills;
+        const auto gaps = MojibakeAi::guessGaps(local, 0, local.text.size());
+        for (int i = 0; i < gaps.size(); ++i) fills.insert(QString::number(i + 1), QJsonArray{truth.mid(gaps[i].textBegin, gaps[i].maxLength)});
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"fills", fills}}).toJson(QJsonDocument::Compact)));
+    };
+    const auto mode = eTheme->getThemeMode();
+    const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
+    const auto check = [&](QWidget& page, const QString& prefix, const QString& preview, const QString& cards) {
+        auto* output = page.findChild<ElaPlainTextEdit*>(preview);
+        auto* guess = page.findChild<ElaPushButton*>(prefix + "AiGuess");
+        auto* hint = page.findChild<QLabel*>(prefix + "AiGuessHint");
+        auto* card = page.findChild<ElaPushButton*>(cards + "GuessCandidate");
+        QVERIFY(output && guess && hint && card);
+        QVERIFY(!guess->isVisible());
+        page.findChild<ElaPushButton*>(prefix + "AiAnalyze")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(guess->isVisible(), 10000);
+        const auto refined = output->toPlainText();
+        QVERIFY(refined.contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
+        QVERIFY(guess->text().contains(QString::number(refined.count(QChar(mojibake::LossyGbkRecovery::UnknownMark)))));
+        QVERIFY(hint->isVisible() && hint->text().contains(QString::fromUtf8("不是原文")));
+        QVERIFY(!card->isVisible());
+        guess->click();
+        QTRY_VERIFY_WITH_TIMEOUT(card->isVisible() && guess->isVisible(), 10000);
+        // The guess is put in front, and the refined text is still there as it was.
+        QVERIFY(card->isChecked());
+        QVERIFY(!output->toPlainText().contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
+        QVERIFY(page.findChild<QLabel*>(cards + "EvidenceStats")->text().contains(QString::fromUtf8("AI 编写")));
+        for (const auto theme : {ElaThemeType::Light, ElaThemeType::Dark}) {
+            eTheme->setThemeMode(theme); QCoreApplication::processEvents();
+            QVERIFY(testui::saveUiShot(&page, qPrintable(prefix + (theme == ElaThemeType::Light ? "-guess-light.png" : "-guess-dark.png"))));
+        }
+        page.findChild<ElaPushButton*>(cards + "AiCandidate")->click();
+        QCOMPARE(output->toPlainText(), refined);
+        card->click();
+    };
+    {
+        MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
+        QString copied; page.setClipboardWriter([&](const QString& text) { copied = text; return true; });
+        page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged);
+        auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze"); analyze->click();
+        QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
+        check(page, "mojibake", "mojibakeOutput", "mojibake");
+        if (QTest::currentTestFailed()) return;
+        page.findChild<ElaPushButton*>("mojibakeCopy")->click();
+        QCOMPARE(copied, page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText());
+        QVERIFY(page.findChild<ElaPlainTextEdit*>("mojibakeInput")->toPlainText() == damaged);
+    }
+    {
+        const auto path = dir.filePath("damaged.txt"), saved = dir.filePath("saved.txt");
+        { QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
+        TextFileRecoveryPage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
+        page.openFile(path);
+        QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAiAnalyze")->isEnabled(), 10000);
+        check(page, "fileRecovery", "fileRecoveryPreview", "fileRecovery");
+        if (QTest::currentTestFailed()) return;
+        page.exportCopy(saved);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(saved), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 10000);
+        QFile file(saved); QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(file.readAll()), page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText());
+    }
+}
 void TestUi::detailsOpenInOneStep()
 {
     // The page used to take its new height only after a first, squeezed frame had been painted.

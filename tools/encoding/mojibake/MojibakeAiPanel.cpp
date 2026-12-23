@@ -47,6 +47,8 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     m_polish->hide();
     m_review = button("AiReview");
     m_review->hide();
+    m_guess = button("AiGuess");
+    m_guess->hide();
     m_cancel = button("AiCancel");
     m_cancel->hide();
     m_received = button("AiReceived");
@@ -54,6 +56,9 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
 
     m_hint = ui::label({}, 9, ui::Tone::Secondary, hostCard);
     m_hint->setObjectName(objectPrefix + QLatin1String("AiHint"));
+    m_guessHint = ui::label({}, 9, ui::Tone::Secondary, hostCard);
+    m_guessHint->setObjectName(objectPrefix + QLatin1String("AiGuessHint"));
+    m_guessHint->hide();
     m_status = ui::label({}, 10, ui::Tone::Secondary, hostCard);
     m_status->setObjectName(objectPrefix + QLatin1String("AiStatus"));
     m_live = ui::label({}, 9, ui::Tone::Secondary, hostCard);
@@ -84,6 +89,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     });
     connect(m_review, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(m_dialogParent, m_ai); });
     connect(m_polish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
+    connect(m_guess, &ElaPushButton::clicked, m_ai, &MojibakeAi::guess);
     connect(m_cancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_received, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai); });
     if (m_settings) {
@@ -100,10 +106,12 @@ void MojibakeAiPanel::addActions(QLayout* layout) {
     layout->addWidget(m_received);
     layout->addWidget(m_polish);
     layout->addWidget(m_review);
+    layout->addWidget(m_guess);
 }
 
 void MojibakeAiPanel::addFeedback(QVBoxLayout* layout) {
     layout->addWidget(m_hint);
+    layout->addWidget(m_guessHint);
     layout->addWidget(m_status);
     layout->addWidget(m_progress);
     layout->addWidget(m_live);
@@ -121,6 +129,16 @@ WorkspaceCandidate MojibakeAiPanel::card() const {
                                       : MojibakePage::tr("Semantic guess, not byte-verified");
     }
     return ai;
+}
+
+WorkspaceCandidate MojibakeAiPanel::guessCard() const {
+    WorkspaceCandidate guess;
+    guess.title = MojibakePage::tr("AI deep guess");
+    guess.badge = MojibakePage::tr("Not original"); guess.accentBadge = false;
+    guess.subtitle = MojibakePage::tr("Readable wording made up by AI; gives the same garbled text");
+    guess.text = m_ai->guessText();
+    guess.evidence = m_ai->guessEvidence();
+    return guess;
 }
 
 void MojibakeAiPanel::syncReasoningCombo(const QStringList& options, const QString& selected, const QString& recommended) {
@@ -168,6 +186,13 @@ void MojibakeAiPanel::update(const State& state) {
     m_polish->setVisible(configured && lossyTop && !state.analyzing && m_ai->canPolish());
     m_review->setText(MojibakePage::tr("Review with readable context…"));
     m_review->setVisible(configured && lossyTop && !state.analyzing && m_ai->canReview());
+    const bool guessable = configured && lossyTop && !state.analyzing && m_ai->canGuess();
+    m_guess->setText(MojibakePage::tr("AI deep guess (%n □)", nullptr, m_ai->guessCount()));
+    m_guess->setVisible(guessable);
+    m_guessHint->setVisible(guessable);
+    if (guessable)
+        m_guessHint->setText(MojibakePage::tr("AI deep guess lets %1 make up wording for the remaining □ so that the text can be read. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.")
+            .arg(m_ai->target()).arg(m_ai->guessSections()).arg(MojibakeAi::GuessRounds));
     m_cancel->setVisible(busy);
     m_received->setText(MojibakePage::tr("Received AI output"));
     m_received->setVisible(!m_ai->receivedText().isEmpty());

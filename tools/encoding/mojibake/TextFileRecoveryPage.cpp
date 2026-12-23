@@ -174,10 +174,10 @@ void TextFileRecoveryPage::exportCopy(const QString& destination) {
     const int selected = m_workspace->selected();
     if (destination.isEmpty() || m_analysis.isRunning() || m_export.isRunning() || selected < 0) return;
     auto snapshot = m_result; int index = selected;
-    if (selected == RecoveryWorkspace::AiSlot || (selected == RecoveryWorkspace::FoundSlot && m_found)) {
+    if (selected == RecoveryWorkspace::AiSlot || selected == RecoveryWorkspace::GuessSlot || (selected == RecoveryWorkspace::FoundSlot && m_found)) {
         // These texts are saved like a candidate; the source checks stay the same.
         FileCandidate extra; extra.reversible = false;
-        extra.text = selected == RecoveryWorkspace::AiSlot ? m_ai->text() : m_found->match->recovery.text;
+        extra.text = selected == RecoveryWorkspace::AiSlot ? m_ai->text() : selected == RecoveryWorkspace::GuessSlot ? m_ai->guessText() : m_found->match->recovery.text;
         snapshot.candidates.append(extra); index = static_cast<int>(snapshot.candidates.size()) - 1;
     }
     const auto encoding = outputEncoding();
@@ -214,7 +214,9 @@ void TextFileRecoveryPage::refreshCards() {
     }
     const auto ai = m_aiPanel->card();
     const auto found = m_found ? FoundSourceDialog::card(*m_found) : WorkspaceCandidate{};
-    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr);
+    const auto guess = m_aiPanel->guessCard();
+    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr, m_ai->hasGuess() ? &guess : nullptr);
+    m_guessRevision = m_ai->guessRevision();
     m_aiRevision = m_ai->revision(); m_aiDraftRevision = m_ai->draftRevision();
 }
 void TextFileRecoveryPage::refresh() {
@@ -249,11 +251,12 @@ void TextFileRecoveryPage::updateSave() {
     const int selected = m_workspace->selected();
     // A copy holds the checked text only: wait while provisional characters are on show.
     m_save->setEnabled(!busy && ((selected >= 0 && selected < m_result.candidates.size())
-        || (selected == RecoveryWorkspace::AiSlot && m_ai->hasResult() && !m_ai->hasDraft()) || (selected == RecoveryWorkspace::FoundSlot && m_found)));
+        || (selected == RecoveryWorkspace::AiSlot && m_ai->hasResult() && !m_ai->hasDraft()) || (selected == RecoveryWorkspace::GuessSlot && m_ai->hasGuess()) || (selected == RecoveryWorkspace::FoundSlot && m_found)));
 }
 void TextFileRecoveryPage::showSelection() {
     const int selected = m_workspace->selected();
     if (selected == RecoveryWorkspace::AiSlot) { m_details->setPlainText(m_ai->explanation().join('\n')); updateAiControls(); return; }
+    if (selected == RecoveryWorkspace::GuessSlot) { m_details->setPlainText(m_ai->guessExplanation().join('\n')); updateAiControls(); return; }
     if (selected == RecoveryWorkspace::FoundSlot && m_found) { m_details->setPlainText(FoundSourceDialog::explanation(*m_found).join('\n')); updateAiControls(); return; }
     if (selected < 0 || selected >= m_result.candidates.size()) { m_details->clear(); updateAiControls(); return; }
     const auto& c = m_result.candidates[selected];
@@ -319,8 +322,13 @@ void TextFileRecoveryPage::aiChanged() {
         return;
     }
     if (m_ai->draftRevision() != m_aiDraftRevision) refreshCards();
-    if (m_workspace->selected() == RecoveryWorkspace::AiSlot)
-        if (const auto text = m_ai->explanation().join('\n'); text != m_details->toPlainText()) m_details->setPlainText(text);
+    if (m_ai->guessRevision() != m_guessRevision) {
+        const bool first = !m_workspace->card(RecoveryWorkspace::GuessSlot)->isEnabled();
+        refreshCards();
+        if (first && m_ai->hasGuess()) m_workspace->select(RecoveryWorkspace::GuessSlot);
+    }
+    if (const int slot = m_workspace->selected(); slot == RecoveryWorkspace::AiSlot || slot == RecoveryWorkspace::GuessSlot)
+        if (const auto text = (slot == RecoveryWorkspace::AiSlot ? m_ai->explanation() : m_ai->guessExplanation()).join('\n'); text != m_details->toPlainText()) m_details->setPlainText(text);
     updateSave();
     updateAiControls();
 }

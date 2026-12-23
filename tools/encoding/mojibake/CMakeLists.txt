@@ -24,6 +24,6 @@ toolbox_add_tool(
         ClipboardSourcePage.h ClipboardSourcePage.cpp
         DiagnosticReportWidget.h DiagnosticReportWidget.cpp RecoveryWorkspace.h RecoveryWorkspace.cpp
         FoundSourceDialog.h FoundSourceDialog.cpp
-        MojibakeAi.h MojibakeAi.cpp MojibakeAiPanel.h MojibakeAiPanel.cpp
+        MojibakeAi.h MojibakeAi.cpp MojibakeAiGuess.cpp MojibakeAiPanel.h MojibakeAiPanel.cpp
     UI_LIBS RecoveryReporting Qt6::Concurrent
 )

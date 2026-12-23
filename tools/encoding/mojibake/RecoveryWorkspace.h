@@ -42,6 +42,8 @@ public:
     static constexpr char FoundMark = 'S';
     // Display only: written by an AI reply that is still arriving, so not checked yet (MojibakeAi::DraftMark).
     static constexpr char DraftMark = 'D';
+    // Display only: invented by the AI deep guess (MojibakeAi::GuessMark).
+    static constexpr char GuessMark = 'I';
     explicit EvidenceView(QWidget* parent = nullptr);
     // Shows at most limit characters; returns the number shown. Text of the same
     // shape is changed in place, so scrolling and selection survive.
@@ -53,13 +55,14 @@ private:
 class RecoveryWorkspace : public QWidget {
     Q_OBJECT
 public:
-    static constexpr int LocalSlots = 5, AiSlot = LocalSlots, FoundSlot = LocalSlots + 1;
-    // Card object names: <prefix>Candidate1..5, <prefix>AiCandidate and <prefix>FoundCandidate.
+    static constexpr int LocalSlots = 5, AiSlot = LocalSlots, FoundSlot = LocalSlots + 1, GuessSlot = LocalSlots + 2, Slots = LocalSlots + 3;
+    // Card object names: <prefix>Candidate1..5, <prefix>AiCandidate, <prefix>FoundCandidate and <prefix>GuessCandidate.
     RecoveryWorkspace(const QString& prefix, const QString& previewName, QWidget* parent = nullptr);
-    // Local candidates fill slots 1-5; an optional AI result and a result completed
-    // from a found original take the extra cards at the top.
-    void setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai, const WorkspaceCandidate* found = nullptr);
-    // -1 = nothing, 0..4 = local, AiSlot or FoundSlot.
+    // Local candidates fill slots 1-5; an optional AI result, a result completed
+    // from a found original and an AI deep guess take the extra cards at the top.
+    void setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai, const WorkspaceCandidate* found = nullptr,
+                       const WorkspaceCandidate* guess = nullptr);
+    // -1 = nothing, 0..4 = local, AiSlot, FoundSlot or GuessSlot.
     int selected() const { return m_selected; }
     void select(int index);
     EvidenceView* preview() const { return m_preview; }
@@ -76,8 +79,8 @@ private:
     void showSelected();
     void retranslate();
     QList<WorkspaceCandidate> m_local;
-    std::optional<WorkspaceCandidate> m_ai, m_found;
-    QList<CandidateCard*> m_cards;  // LocalSlots local cards, then the AI and the found card
+    std::optional<WorkspaceCandidate> m_ai, m_found, m_guess;
+    QList<CandidateCard*> m_cards;  // LocalSlots local cards, then the AI, the found and the guess card
     QButtonGroup* m_group;
     EvidenceView* m_preview;
     QBoxLayout* m_footer = nullptr;

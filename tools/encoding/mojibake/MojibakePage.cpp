@@ -329,6 +329,7 @@ QString MojibakePage::inputText() const {
 QString MojibakePage::selectedText() const {
     const int index = m_workspace->selected();
     if (index == RecoveryWorkspace::AiSlot) return m_ai->text();
+    if (index == RecoveryWorkspace::GuessSlot) return m_ai->guessText();
     if (index == RecoveryWorkspace::FoundSlot) return m_found ? m_found->match->recovery.text : QString();
     return index >= 0 && index < m_result.candidates.size() ? m_result.candidates[index].text : QString();
 }
@@ -372,7 +373,9 @@ void MojibakePage::refreshCards() {
     const auto ai = m_aiPanel->card();
     const bool hasResults = !cards.isEmpty() || m_ai->hasResult();
     const auto found = m_found ? FoundSourceDialog::card(*m_found) : WorkspaceCandidate{};
-    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr);
+    const auto guess = m_aiPanel->guessCard();
+    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr, m_ai->hasGuess() ? &guess : nullptr);
+    m_guessRevision = m_ai->guessRevision();
     if (m_emptyStateLabel) m_emptyStateLabel->setVisible(!hasResults);
     m_workspace->setVisible(hasResults);
     m_aiRevision = m_ai->revision(); m_aiDraftRevision = m_ai->draftRevision();
@@ -408,6 +411,7 @@ void MojibakePage::showSelection() {
     updateCopy();
     m_report->setReport(m_watcher.isRunning() ? DiagnosticReport{} : DiagnosticReport::text(m_result, local ? index : m_result.candidates.isEmpty() ? -1 : 0));
     if (index == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
+    else if (index == RecoveryWorkspace::GuessSlot) m_process->setPlainText(m_ai->guessExplanation().join('\n'));
     else if (index == RecoveryWorkspace::FoundSlot && m_found) m_process->setPlainText(FoundSourceDialog::explanation(*m_found).join('\n'));
     else if (local) m_process->setPlainText(processLines(m_result.candidates[index], m_result.generated, m_result.searchLimited).join('\n'));
     else m_process->clear();
@@ -439,8 +443,13 @@ void MojibakePage::aiChanged() {
         // A finished suggestion is shown right away; later updates keep the user's choice.
         if (first && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
     } else if (m_ai->draftRevision() != m_aiDraftRevision) refreshCards();
-    if (m_workspace->selected() == RecoveryWorkspace::AiSlot)
-        if (const auto text = m_ai->explanation().join('\n'); text != m_process->toPlainText()) m_process->setPlainText(text);
+    if (m_ai->guessRevision() != m_guessRevision) {
+        const bool first = !m_workspace->card(RecoveryWorkspace::GuessSlot)->isEnabled();
+        refreshCards();
+        if (first && m_ai->hasGuess()) m_workspace->select(RecoveryWorkspace::GuessSlot);
+    }
+    if (const int slot = m_workspace->selected(); slot == RecoveryWorkspace::AiSlot || slot == RecoveryWorkspace::GuessSlot)
+        if (const auto text = (slot == RecoveryWorkspace::AiSlot ? m_ai->explanation() : m_ai->guessExplanation()).join('\n'); text != m_process->toPlainText()) m_process->setPlainText(text);
     updateCopy();
     updateAiControls();
 }

@@ -108,6 +108,10 @@ public:
     // most limit of them: a beam search of width beam over characters the
     // surviving bytes allow and, where none survived, the word model's likeliest
     // characters (a rare character there is out of reach). Context around the run scores them.
-    static QList<SpanCandidate> candidates(const LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd, int limit, int beam = 128);
+    // Characters of preferred (texts of the run's length) are taken where they fit.
+    static QList<SpanCandidate> candidates(const LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd, int limit, int beam = 128,
+                                           const QStringList& preferred = {});
+    // Puts fill at text[textBegin...] if fits() allows it, marked with evidence.
+    static bool replaceRun(LossyRecovery& recovery, qsizetype textBegin, const QString& fill, char evidence);
 };
 }

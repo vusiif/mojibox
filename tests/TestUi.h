@@ -39,6 +39,7 @@ private slots:
     void lossyRecoveryWorkflow();
     void lossyVoteColours();
     void aiDraftPreview();
+    void aiDeepGuess();
     void detailsOpenInOneStep();
     void buttonsWrapInNarrowWindows();
     void mojibakeDialogsAreThemed();

@@ -275,6 +275,15 @@ void TestLossyGbk::fitsAndCandidates() {
     QVERIFY(exactIdx >= 0);
     QVERIFY(!LossyGbkRecovery::fits(r, exactIdx, exactIdx + 1, truth.mid(exactIdx, 1)));
 
+    // Wanted characters lead where they fit, and a replacement keeps text, bytes and marks in step.
+    const auto wanted = LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 1, 128, {truthSpan});
+    QVERIFY(!wanted.isEmpty()); QCOMPARE(wanted.first().text, truthSpan);
+    auto replaced = r;
+    QVERIFY(LossyGbkRecovery::replaceRun(replaced, unit.textBegin, truthSpan, 'G'));
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(replaced.bytes, replaced.replacement), r.source);
+    QCOMPARE(replaced.text.mid(unit.textBegin, truthSpan.size()), truthSpan);
+    QCOMPARE(replaced.evidence.mid(unit.textBegin, truthSpan.size()), QByteArray(truthSpan.size(), 'G'));
+    QVERIFY(!LossyGbkRecovery::replaceRun(replaced, exactIdx, truth.mid(exactIdx, 1), 'G'));
     const auto cands = LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 8);
     QVERIFY(!cands.isEmpty());
     QVERIFY(cands.size() <= 8);

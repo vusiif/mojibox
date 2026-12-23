@@ -73,6 +73,16 @@ public:
     static std::optional<QString> parseSectionText(const QJsonObject& json);
     static std::optional<QJsonObject> parseFills(const QJsonObject& json);
     static std::optional<QJsonObject> parseReplacements(const QJsonObject& json);
+    // Deep guess: the text with every run of □ as ⟦id:□□⟧, which the model must fill
+    // with fluent words of its own. hints (by gap position) repeat fills that did not
+    // fit the surviving bytes and local ones that do.
+    struct GuessHint { QStringList rejected, fitting; };
+    static QList<mojibake::RepairUnit> guessGaps(const mojibake::LossyRecovery& base, qsizetype textBegin, qsizetype textEnd);
+    static QJsonObject guessRequest(const mojibake::LossyRecovery& base, qsizetype textBegin, qsizetype textEnd,
+                                    const QHash<qsizetype, GuessHint>& hints, const QStringList& glossary);
+    static ai::Request buildGuessRequest(const QJsonObject& context, const QString& localeOrLanguage);
+    // Alternatives by gap id; empty if the reply has no usable fills object.
+    static QHash<int, QStringList> parseGuesses(const QJsonObject& json);
     explicit MojibakeAi(AppSettings* settings, QObject* parent = nullptr);
     ~MojibakeAi() override;
     bool configured() const;
@@ -110,6 +120,23 @@ public:
     bool canPolish() const;
     int polishCount() const;
     void polish();
+    // Deep guess: readable rather than faithful. The model invents wording for every
+    // character still □ in the refined text. A fill is used only if garbling it again
+    // gives the same damaged text. The result is a text of its own: text(),
+    // evidence() and recovery() stay as they are.
+    static constexpr char GuessMark = 'I';       // in guessEvidence(): written by the model to fill a □
+    static constexpr int GuessCharacters = 1200;  // text and gaps per request
+    static constexpr int GuessGaps = 40;
+    static constexpr int GuessRounds = 3;         // requests per part, while gaps are left
+    int guessCount() const;     // characters a guess would fill now
+    int guessSections() const { return m_guessSections; }  // parts it would send, each in up to GuessRounds requests
+    bool canGuess() const { return !m_busy && !m_verifying && guessCount() > 0; }
+    void guess();
+    bool hasGuess() const { return m_guess != nullptr; }
+    QString guessText() const { return m_guess ? m_guess->text : QString(); }
+    QByteArray guessEvidence() const { return m_guess ? m_guess->evidence : QByteArray(); }
+    quint64 guessRevision() const { return m_guessRevision; }  // changes whenever guessText() does
+    QStringList guessExplanation() const;
     // On by default. Off sends each chunk without neighbouring text or glossary,
     // to measure what the context is worth (tests/RunAiRefinement.cpp).
     void setContextEnabled(bool enabled) { m_context = enabled; }
@@ -161,6 +188,7 @@ public:
     int progress() const {
         if (m_reviewing) return m_reviewNext - (m_running.front() >= 0);
         if (m_polishing) return m_polishNext - (m_running.front() >= 0 || m_verifying > 0);
+        if (m_guessing) return m_guessFilled + m_guessLocal;
         if (attempts() == 1) return m_done + m_failed;
         int replies = 0;
         for (const auto& c : m_chunks)
@@ -170,6 +198,7 @@ public:
     int progressMaximum() const {
         if (m_reviewing) return static_cast<int>(m_reviewQueue.size());
         if (m_polishing) return static_cast<int>(m_polishQueue.size());
+        if (m_guessing) return m_guessTotal;
         return m_needed * attempts();
     }
 signals:
@@ -201,6 +230,16 @@ private:
     void dispatchPolish();
     void applyPolish(int index, const QString& replyText);
     void finishPolish(const QString& status);
+    struct GuessSection {
+        qsizetype textBegin = 0, textEnd = 0;
+        int rounds = 0;
+        QHash<qsizetype, GuessHint> hints;
+    };
+    static std::vector<GuessSection> planGuess(const mojibake::LossyRecovery& base);
+    void dispatchGuess();
+    void applyGuess(const QHash<int, QStringList>& fills);
+    void failGuess(bool outputLimited, const QString& error);
+    void finishGuess(const QString& status);
     void finishChunk(int service, const ai::Reply& reply);
     void failChunk(int service, const QString& error);
     void rememberReceived(int service);
@@ -244,6 +283,11 @@ private:
     QString m_reasoningOption;
     QJsonObject m_readableContext;
     QString m_reviewStatus, m_polishStatus;
+    std::shared_ptr<const mojibake::LossyRecovery> m_guess;
+    std::vector<GuessSection> m_guessQueue;
+    int m_guessNext = 0, m_guessFilled = 0, m_guessLocal = 0, m_guessTotal = 0, m_guessSections = 0, m_guessSplits = 0;
+    quint64 m_guessRevision = 0, m_guessBase = 0;  // m_revision the guess was made from
+    QString m_guessStatus;
     QByteArray m_evidence;
     QElapsedTimer m_elapsed;
     QTimer m_ticker;
@@ -256,7 +300,7 @@ private:
     int m_splits = 0, m_consecutiveFailures = 0, m_requests = 0;
     int m_reviewNext = 0, m_reviewChanged = 0;
     int m_polishNext = 0, m_polishChanged = 0, m_polishKept = 0;
-    bool m_reviewing = false, m_polishing = false;
+    bool m_reviewing = false, m_polishing = false, m_guessing = false;
     bool m_queueStopped = false;
     bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true, m_skeleton = false;
     RefinementMode m_mode = RefinementMode::MarkedUnits;

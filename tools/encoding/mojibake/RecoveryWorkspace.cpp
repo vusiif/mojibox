@@ -125,6 +125,7 @@ protected:
             if (e != static_cast<char>(CharEvidence::Exact)) {
                 QTextCharFormat format;
                 format.setBackground(EvidenceView::color(e, dark));
+                if (e == EvidenceView::GuessMark) format.setUnderlineStyle(QTextCharFormat::DotLine);
                 if (e == EvidenceView::DraftMark) format.setUnderlineStyle(QTextCharFormat::DashUnderline);
                 setFormat(i, j - i, format);
             }
@@ -139,6 +140,7 @@ EvidenceView::EvidenceView(QWidget* parent) : ElaPlainTextEdit(parent), m_highli
 }
 QColor EvidenceView::color(char evidence, const bool dark) {
     if (evidence == FoundMark) return dark ? QColor("#4A2F66") : QColor("#E6D6FB");
+    if (evidence == GuessMark) return dark ? QColor("#6B2A55") : QColor("#FBCFE8");
     if (evidence == DraftMark) return dark ? QColor("#0F4F55") : QColor("#C9EFF0");
     switch (static_cast<CharEvidence>(evidence)) {
     case CharEvidence::Partial: return dark ? QColor("#5C4B12") : QColor("#FFEDB0");
@@ -195,14 +197,14 @@ RecoveryWorkspace::RecoveryWorkspace(const QString& prefix, const QString& previ
     m_listTitle = ui::label({}, 10, ui::Tone::Secondary, this);
     column->addWidget(m_listTitle);
     m_group = new QButtonGroup(this); m_group->setExclusive(true);
-    for (int i = 0; i <= FoundSlot; ++i) {
+    for (int i = 0; i < Slots; ++i) {
         auto* card = new CandidateCard(this);
-        card->setObjectName(i < LocalSlots ? QString("%1Candidate%2").arg(prefix).arg(i + 1) : prefix + (i == AiSlot ? "AiCandidate" : "FoundCandidate"));
+        card->setObjectName(i < LocalSlots ? QString("%1Candidate%2").arg(prefix).arg(i + 1) : prefix + (i == AiSlot ? "AiCandidate" : i == FoundSlot ? "FoundCandidate" : "GuessCandidate"));
         card->setEnabled(false); card->hide();
         m_cards.append(card); m_group->addButton(card, i);
     }
     // The found original and the AI result sit above the local ones.
-    column->addWidget(m_cards[FoundSlot]); column->addWidget(m_cards[AiSlot]);
+    column->addWidget(m_cards[FoundSlot]); column->addWidget(m_cards[AiSlot]); column->addWidget(m_cards[GuessSlot]);
     for (int i = 0; i < LocalSlots; ++i) column->addWidget(m_cards[i]);
     column->addStretch();
     auto* list = new QWidget(this); list->setLayout(column); list->setFixedWidth(270);
@@ -225,18 +227,22 @@ void RecoveryWorkspace::setPlaceholder(const QString& text) { m_preview->setPlac
 const WorkspaceCandidate* RecoveryWorkspace::candidate(const int index) const {
     if (index == AiSlot) return m_ai ? &*m_ai : nullptr;
     if (index == FoundSlot) return m_found ? &*m_found : nullptr;
+    if (index == GuessSlot) return m_guess ? &*m_guess : nullptr;
     return index >= 0 && index < m_local.size() ? &m_local[index] : nullptr;
 }
-void RecoveryWorkspace::setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai, const WorkspaceCandidate* found) {
+void RecoveryWorkspace::setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai, const WorkspaceCandidate* found,
+                                      const WorkspaceCandidate* guess) {
     m_local = local.mid(0, LocalSlots);
     m_ai = ai ? std::optional(*ai) : std::nullopt;
     m_found = found ? std::optional(*found) : std::nullopt;
-    for (int i = 0; i <= FoundSlot; ++i) {
+    m_guess = guess ? std::optional(*guess) : std::nullopt;
+    for (int i = 0; i < Slots; ++i) {
         const auto* content = candidate(i);
         auto* card = m_cards[i];
         card->setEnabled(content); card->setVisible(content);
         if (content) card->setContent(*content);
     }
+    if (m_selected == GuessSlot && !m_guess && m_ai) m_selected = AiSlot;
     if (!candidate(m_selected)) m_selected = !m_local.isEmpty() ? 0 : m_ai ? AiSlot : -1;
     m_listTitle->setVisible(!m_local.isEmpty() || m_ai || m_found);
     showSelected();
@@ -250,7 +256,7 @@ void RecoveryWorkspace::select(const int index) {
 }
 void RecoveryWorkspace::showSelected() {
     m_group->setExclusive(false);
-    for (int i = 0; i <= FoundSlot; ++i) m_cards[i]->setChecked(i == m_selected);
+    for (int i = 0; i < Slots; ++i) m_cards[i]->setChecked(i == m_selected);
     m_group->setExclusive(true);
     const auto* current = candidate(m_selected);
     if (!current) { m_preview->show({}, {}, m_limit); m_shown = 0; m_lastShown = -1; m_legend->clear(); m_stats->clear(); return; }
@@ -274,11 +280,13 @@ void RecoveryWorkspace::showSelected() {
         const auto found = e.count(EvidenceView::FoundMark);
         // Four kinds or more need the whole line; the counts go below.
         const auto drafted = e.count(EvidenceView::DraftMark);
-        const bool wide = agreed || found || drafted;
+        const auto guessed = e.count(EvidenceView::GuessMark);
+        const bool wide = agreed || found || drafted || guessed;
         m_footer->setDirection(wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_footer->setSpacing(wide ? 2 : 12);
         mark(EvidenceView::FoundMark, tr("from the found original"));
         mark(EvidenceView::DraftMark, tr("provisional, still being written"));
+        mark(EvidenceView::GuessMark, tr("made up by AI"));
         chip(CharEvidence::Agreed, tr("AI, 3 replies agree"));
         chip(CharEvidence::Guided, agreed ? tr("AI, fewer agree") : tr("filled in by AI"));
         chip(CharEvidence::Unknown, tr("lost"));
@@ -286,6 +294,7 @@ void RecoveryWorkspace::showSelected() {
                      .arg(e.count(static_cast<char>(CharEvidence::Guided)) + agreed).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
         if (found) stats << tr("%1 from the found original").arg(found);
         if (drafted) stats << tr("%1 provisional").arg(drafted);
+        if (guessed) stats << tr("%1 made up by AI").arg(guessed);
     }
     if (m_shown < current->text.size()) stats << tr("Preview shows the first %1 characters.").arg(m_shown);
     m_legend->setText(legend.join("&nbsp;&nbsp;&nbsp;"));
