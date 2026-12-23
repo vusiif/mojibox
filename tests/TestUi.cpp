@@ -29,6 +29,9 @@
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QTreeView>
+#include <atomic>
+#include <thread>
+#include <vector>
 
 #include "MainWindow.h"
 #include "CommandPalette.h"
@@ -48,8 +51,24 @@
 #include <windows.h>
 #endif
 
-void TestUi::systemDefaults()
+void TestUi::translationsFromSeveralThreads()
 {
+    // Background work reports its errors translated while the interface translates its own texts.
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("threads.ini"));
+    QVERIFY(settings.setLocale("zh_CN"));
+    const auto look = [] { return QCoreApplication::translate("mojibake::FilenameRecovery", "The output already exists. Choose a new directory; nothing is overwritten."); };
+    const auto expected = look();
+    QVERIFY(expected.contains(QString::fromUtf8("输出已存在")));
+    std::atomic_int wrong = 0;
+    const auto repeat = [&] { for (int i = 0; i < 20000; ++i) wrong += look() != expected; };
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 3; ++i) threads.emplace_back(repeat);
+    repeat();
+    for (auto& thread : threads) thread.join();
+    QCOMPARE(wrong.load(), 0);
+}
+void TestUi::systemDefaults(){
     QCOMPARE(AppSettings::localeForUiLanguages({"zh-Hans-CN"}), QString("zh_CN"));
     QCOMPARE(AppSettings::localeForUiLanguages({"zh-Hant-TW"}), QString("zh_TW"));
     QCOMPARE(AppSettings::localeForUiLanguages({"zh-HK"}), QString("zh_TW"));

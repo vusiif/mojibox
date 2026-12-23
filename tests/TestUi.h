@@ -25,6 +25,7 @@ class TestUi : public QObject {
 
 private slots:
     void systemDefaults();
+    void translationsFromSeveralThreads();
     void settingsPersistence();
     void groupedNavigation();
     void loadsOnlyVisiblePages();

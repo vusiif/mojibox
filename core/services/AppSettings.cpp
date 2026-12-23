@@ -15,6 +15,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
+#include <mutex>
 #include "theme/ThemeManifest.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -22,6 +23,18 @@
 #endif
 
 namespace {
+// QTranslator::translate() of Qt 6.12.0 returns nothing when another thread is
+// inside it, so texts fell back to English at random when background work and
+// the interface were translated at the same moment. Here lookups wait their turn.
+class SharedTranslator final : public QTranslator {
+public:
+    QString translate(const char* context, const char* source, const char* disambiguation, int n) const override {
+        const std::scoped_lock lock(m_mutex);
+        return QTranslator::translate(context, source, disambiguation, n);
+    }
+private:
+    mutable std::mutex m_mutex;
+};
 ElaThemeType::ThemeMode systemTheme()
 {
     const auto* hints = QGuiApplication::styleHints();
@@ -133,11 +146,11 @@ bool AppSettings::applyLocale(const QString& locale)
 {
     if (locale == m_locale) return true;
     // Load before removing the active translation, preserving it on failure.
-    auto candidate = std::make_unique<QTranslator>();
+    std::unique_ptr<QTranslator> candidate = std::make_unique<SharedTranslator>();
     if (const auto path = QString(":/i18n/%1.qm").arg(locale); locale != "en" && !candidate->load(path)) return false;
     std::unique_ptr<QTranslator> qtCandidate;
     if (locale != "en") {
-        qtCandidate = std::make_unique<QTranslator>();
+        qtCandidate = std::make_unique<SharedTranslator>();
         const auto qtFile = QStringLiteral("qt_%1.qm").arg(locale);
         const auto appTranslations = QCoreApplication::applicationDirPath() + QStringLiteral("/translations");
         if (!qtCandidate->load(qtFile, appTranslations) &&
