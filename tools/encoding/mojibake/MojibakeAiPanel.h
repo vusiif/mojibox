@@ -7,7 +7,7 @@ class AppSettings;
 class ElaComboBox;
 class ElaPushButton;
 namespace ui { class FunProgressBar; }
-class QHBoxLayout;
+class QLayout;
 class QLabel;
 class QVBoxLayout;
 class QWidget;
@@ -30,8 +30,7 @@ public:
     MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard, QWidget* dialogParent,
                     MojibakeAi* ai, AppSettings* settings, QObject* parent = nullptr);
 
-    void addPrimaryActions(QHBoxLayout* layout);
-    QHBoxLayout* createFollowUpLayout();
+    void addActions(QLayout* layout);
     void addFeedback(QVBoxLayout* layout);
     void update(const State& state);
     void retranslate();

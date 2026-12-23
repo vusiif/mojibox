@@ -1,6 +1,8 @@
 #include "TestUi.h"
 
 #include <QScrollBar>
+#include <QScrollArea>
+#include <QPushButton>
 #include <QTextBlock>
 #include <QTextLayout>
 #include <algorithm>
@@ -33,6 +35,7 @@
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
 #include "TextFileRecoveryPage.h"
+#include "WrapLayout.h"
 #include "BatchFileRecoveryPage.h"
 #include "ByteEncodingAnalyzer.h"
 #include "MojibakeAi.h"
@@ -324,6 +327,42 @@ void TestUi::detailsOpenInOneStep()
         const auto now = geometry();
         QTest::qWait(100);
         QCOMPARE(geometry(), now);
+    }
+}
+void TestUi::buttonsWrapInNarrowWindows()
+{
+    {
+        QWidget host; auto* row = new ui::WrapLayout; host.setLayout(row);
+        QList<QPushButton*> buttons;
+        for (int i = 0; i < 4; ++i) { auto* b = new QPushButton(&host); b->setFixedSize(100, 30); row->addWidget(b); buttons << b; }
+        QCOMPARE(row->heightForWidth(424), 30); QCOMPARE(row->heightForWidth(423), 68); QCOMPARE(row->heightForWidth(100), 144);
+        QCOMPARE(row->minimumSize().width(), 100); QCOMPARE(row->sizeHint().width(), 424);
+        // A hidden control takes no room, not even the space beside it, and a wider one is followed.
+        host.setAttribute(Qt::WA_DontShowOnScreen); host.resize(424, 200); host.show();
+        buttons[1]->hide(); QCoreApplication::processEvents();
+        QCOMPARE(row->sizeHint().width(), 316); QCOMPARE(buttons[2]->x(), 108);
+        buttons[0]->setFixedWidth(150); QCoreApplication::processEvents();
+        QCOMPARE(buttons[2]->x(), 158);
+    }
+    // No mode may need sideways scrolling, even in the narrowest window with every control on show.
+    QTemporaryDir dir; AppSettings settings(dir.filePath("wrap.ini"));
+    for (const auto* locale : {"zh_CN", "en"}) {
+        QVERIFY(settings.setLocale(locale));
+        MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(640, 800); page.show();
+        QVERIFY2(page.minimumSizeHint().width() <= 640, locale);
+        auto* sources = page.findChild<QStackedWidget*>("mojibakeSources");
+        const auto modes = {"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"};
+        for (const auto* mode : modes) {
+            page.findChild<ElaPushButton*>(mode)->click();
+            auto* source = sources->currentWidget();
+            for (auto* w : source->findChildren<QWidget*>())
+                if (w->isHidden() && !w->objectName().isEmpty() && !w->objectName().startsWith("qt_") && (qobject_cast<ElaPushButton*>(w) || qobject_cast<ElaComboBox*>(w))) w->show();
+            for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
+            auto* scroll = qobject_cast<QScrollArea*>(source);
+            if (!scroll) scroll = source->findChild<QScrollArea*>();
+            QVERIFY2(scroll, mode);
+            QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0, qPrintable(QStringLiteral("%1 %2: %3 px too wide").arg(locale, mode).arg(scroll->horizontalScrollBar()->maximum())));
+        }
     }
 }
 void TestUi::mojibakeDialogsAreThemed()

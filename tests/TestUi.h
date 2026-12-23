@@ -40,6 +40,7 @@ private slots:
     void lossyVoteColours();
     void aiDraftPreview();
     void detailsOpenInOneStep();
+    void buttonsWrapInNarrowWindows();
     void mojibakeDialogsAreThemed();
     void foundSourceWorkflow();
     void modelListingWorkflow();

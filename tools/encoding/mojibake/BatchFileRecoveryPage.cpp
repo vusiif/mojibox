@@ -1,5 +1,6 @@
 #include "BatchFileRecoveryPage.h"
 #include "UiTheme.h"
+#include "WrapLayout.h"
 #include <ElaCheckBox.h>
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
@@ -182,28 +183,19 @@ BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent) 
     m_bomPolicy->addItem({}, static_cast<int>(BomPolicy::Strip));
     m_bomPolicy->addItem({}, static_cast<int>(BomPolicy::Write));
 
-    auto* exportRow1 = new QHBoxLayout;
-    exportRow1->setSpacing(8);
-    exportRow1->addWidget(m_outputLabel);
-    exportRow1->addWidget(m_output);
-    exportRow1->addSpacing(12);
-    exportRow1->addWidget(m_newlineLabel);
-    exportRow1->addWidget(m_newlines);
-    exportRow1->addSpacing(12);
-    exportRow1->addWidget(m_bomLabel);
-    exportRow1->addWidget(m_bomPolicy);
-    exportRow1->addStretch();
+    auto* exportRow1 = new ui::WrapLayout(20, 8);
+    exportRow1->addGroup({m_outputLabel, m_output});
+    exportRow1->addGroup({m_newlineLabel, m_newlines});
+    exportRow1->addGroup({m_bomLabel, m_bomPolicy});
 
     m_copyUnchanged = new ElaCheckBox(planCard);
     m_copyUnchanged->setObjectName("batchCopyUnchanged");
     m_copyUnchanged->setChecked(true);
     m_export = button("batchExport");
     ui::primaryButton(m_export);
-    auto* exportRow2 = new QHBoxLayout;
-    exportRow2->setSpacing(12);
+    auto* exportRow2 = new ui::WrapLayout(12, 8);
     exportRow2->addWidget(m_export);
     exportRow2->addWidget(m_copyUnchanged);
-    exportRow2->addStretch();
 
     planLayout->addWidget(m_planLabel);
     planLayout->addLayout(bulkRow);

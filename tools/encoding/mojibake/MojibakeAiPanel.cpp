@@ -91,22 +91,15 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     }
 }
 
-void MojibakeAiPanel::addPrimaryActions(QHBoxLayout* layout) {
+void MojibakeAiPanel::addActions(QLayout* layout) {
     layout->addWidget(m_analyze);
     layout->addWidget(m_mode);
     layout->addWidget(m_attempts);
     layout->addWidget(m_reasoning);
     layout->addWidget(m_cancel);
     layout->addWidget(m_received);
-}
-
-QHBoxLayout* MojibakeAiPanel::createFollowUpLayout() {
-    auto* layout = new QHBoxLayout;
-    layout->setSpacing(8);
     layout->addWidget(m_polish);
     layout->addWidget(m_review);
-    layout->addStretch();
-    return layout;
 }
 
 void MojibakeAiPanel::addFeedback(QVBoxLayout* layout) {

@@ -6,6 +6,7 @@
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
 #include "UiTheme.h"
+#include "WrapLayout.h"
 #include "services/AppSettings.h"
 #include <ElaScrollArea.h>
 #include <ElaPushButton.h>
@@ -72,10 +73,10 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("fileRecovery"), resultCard, this, m_ai, settings, this);
     m_foundSource = button("fileRecoveryFoundSource"); m_foundSource->hide();
     m_detailsToggle = button("fileRecoveryDetailsToggle"); m_detailsToggle->setCheckable(true);
-    auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
+    auto* resultActions = new ui::WrapLayout;
     resultActions->addWidget(m_save);
-    m_aiPanel->addPrimaryActions(resultActions);
-    resultActions->addStretch(); resultActions->addWidget(m_detailsToggle);
+    m_aiPanel->addActions(resultActions);
+    resultActions->addWidget(m_foundSource); resultActions->addWidget(m_detailsToggle);
     m_outputLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
     m_output = new ElaComboBox(resultCard); m_output->setObjectName("fileRecoveryOutputEncoding");
     for (auto e : EncodingConverter::supported()) m_output->addItem(EncodingConverter::name(e), static_cast<int>(e));
@@ -83,9 +84,8 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_newlines = new ElaComboBox(resultCard); m_newlines->setObjectName("fileRecoveryNewlines");
     for (int i = 0; i < 3; ++i) m_newlines->addItem({}, i);
     m_bom = new ElaCheckBox(resultCard); m_bom->setObjectName("fileRecoveryOutputBom");
-    auto* saveOptions = new QHBoxLayout; saveOptions->setSpacing(8);
-    saveOptions->addWidget(m_outputLabel); saveOptions->addWidget(m_output); saveOptions->addSpacing(12);
-    saveOptions->addWidget(m_newlineLabel); saveOptions->addWidget(m_newlines); saveOptions->addSpacing(12); saveOptions->addWidget(m_bom); saveOptions->addStretch();
+    auto* saveOptions = new ui::WrapLayout(20, 8);
+    saveOptions->addGroup({m_outputLabel, m_output}); saveOptions->addGroup({m_newlineLabel, m_newlines}); saveOptions->addWidget(m_bom);
     m_detailsBox = new QWidget(resultCard);
     auto* detailsLayout = new QVBoxLayout(m_detailsBox); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
     m_details = new ElaPlainTextEdit(m_detailsBox); m_details->setObjectName("fileRecoveryDetails"); m_details->setReadOnly(true); m_details->setMinimumHeight(130);
@@ -93,8 +93,6 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     detailsLayout->addWidget(m_details); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
     resultLayout->addWidget(m_resultLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
-    auto* followUp = m_aiPanel->createFollowUpLayout(); followUp->insertWidget(0, m_foundSource);
-    resultLayout->addLayout(followUp);
     resultLayout->addLayout(saveOptions);
     m_aiPanel->addFeedback(resultLayout);
     resultLayout->addWidget(m_detailsBox);

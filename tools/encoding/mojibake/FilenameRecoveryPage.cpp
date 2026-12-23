@@ -1,6 +1,7 @@
 #include "FilenameRecoveryPage.h"
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
+#include "WrapLayout.h"
 #include "fun_progress/FunProgressBar.h"
 #include <ElaComboBox.h>
 #include <ElaScrollArea.h>
@@ -46,10 +47,9 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
         if (supported.contains(e)) m_folderEncoding->addItem(EncodingConverter::name(e), static_cast<int>(e));
     }
     m_applyFolderEncoding = button("filenameApplyFolderEncoding");
-    auto* bulkRow = new QHBoxLayout; bulkRow->setSpacing(8);
+    auto* bulkRow = new ui::WrapLayout;
     bulkRow->addWidget(m_applyRecommended); bulkRow->addWidget(m_restoreOriginals);
-    bulkRow->addSpacing(8); bulkRow->addWidget(m_folderEncLabel); bulkRow->addWidget(m_folderEncoding); bulkRow->addWidget(m_applyFolderEncoding);
-    bulkRow->addStretch();
+    bulkRow->addGroup({m_folderEncLabel, m_folderEncoding, m_applyFolderEncoding});
     m_tree = new ElaTreeView(content); m_tree->setObjectName("filenameTree"); m_tree->setMinimumHeight(260);
     m_tree->setAnimated(false); m_tree->setIndentation(24); m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection); m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);

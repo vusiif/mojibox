@@ -1,5 +1,6 @@
 #include "ZipArchiveRecoveryPage.h"
 #include "UiTheme.h"
+#include "WrapLayout.h"
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
@@ -129,15 +130,9 @@ ZipArchiveRecoveryPage::ZipArchiveRecoveryPage(QWidget* parent) : QWidget(parent
     m_summary = ui::label({}, 10, ui::Tone::Secondary, planCard);
     m_summary->setObjectName("zipSummary");
 
-    auto* bulkRow = new QHBoxLayout;
-    bulkRow->setSpacing(8);
+    auto* bulkRow = new ui::WrapLayout;
     bulkRow->addWidget(m_applyRecommended);
-    bulkRow->addSpacing(8);
-    bulkRow->addWidget(m_folderEncLabel);
-    bulkRow->addWidget(m_folderEncoding);
-    bulkRow->addWidget(m_applyFolderEncoding);
-    bulkRow->addStretch();
-    bulkRow->addWidget(m_summary);
+    bulkRow->addGroup({m_folderEncLabel, m_folderEncoding, m_applyFolderEncoding});
 
     m_tree = new ElaTreeView(planCard);
     m_tree->setObjectName("zipTree");
@@ -196,6 +191,7 @@ ZipArchiveRecoveryPage::ZipArchiveRecoveryPage(QWidget* parent) : QWidget(parent
 
     planLayout->addWidget(m_planLabel);
     planLayout->addLayout(bulkRow);
+    planLayout->addWidget(m_summary);
     planLayout->addWidget(m_tree);
     planLayout->addLayout(candidatesRow);
     planLayout->addLayout(nameRow);

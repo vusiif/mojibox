@@ -14,6 +14,7 @@
 #include "ClipboardSourcePage.h"
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
+#include "WrapLayout.h"
 #include "services/AppSettings.h"
 #include <ElaPlainTextEdit.h>
 #include "fun_progress/FunProgressBar.h"
@@ -173,14 +174,14 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_title = ui::label({}, 18, ui::Tone::Primary, this);
     m_description = ui::label({}, 10, ui::Tone::Secondary, this);
     header->addWidget(m_title); header->addWidget(m_description);
-    auto* modes = new QHBoxLayout; modes->setSpacing(6); modes->setContentsMargins(0, 6, 0, 0);
+    auto* modes = new ui::WrapLayout(6, 6); modes->setContentsMargins(0, 6, 0, 0);
     m_modeGroup = new QButtonGroup(this);
     for (int i = 0; i < 6; ++i) {
         constexpr std::array<const char*, 6> modeNames{"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"};
         auto* b = new ElaPushButton(this); b->setObjectName(modeNames[i]); b->setCheckable(true);
         m_modes[i] = b; m_modeGroup->addButton(b, i); modes->addWidget(b);
     }
-    modes->addStretch(); header->addLayout(modes);
+    header->addLayout(modes);
     outer->addLayout(header);
     m_pages = new QStackedWidget(this); m_pages->setObjectName("mojibakeSources");
     outer->addWidget(m_pages, 1);
@@ -241,10 +242,10 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), resultCard, this, m_ai, settings, this);
     m_foundSource = button("mojibakeFoundSource"); m_foundSource->hide();
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
-    auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
+    auto* resultActions = new ui::WrapLayout;
     resultActions->addWidget(m_copy);
-    m_aiPanel->addPrimaryActions(resultActions);
-    resultActions->addStretch(); resultActions->addWidget(m_details);
+    m_aiPanel->addActions(resultActions);
+    resultActions->addWidget(m_foundSource); resultActions->addWidget(m_details);
     m_detailsBox = new QWidget(resultCard);
     auto* detailsLayout = new QVBoxLayout(m_detailsBox); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
     m_process = new ElaPlainTextEdit(m_detailsBox); m_process->setObjectName("mojibakeProcess"); m_process->setReadOnly(true); m_process->setMinimumHeight(150);
@@ -255,8 +256,6 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     resultLayout->addWidget(m_emptyStateLabel, 1);
     resultLayout->addWidget(m_workspace, 1);
     resultLayout->addLayout(resultActions);
-    auto* followUp = m_aiPanel->createFollowUpLayout(); followUp->insertWidget(0, m_foundSource);
-    resultLayout->addLayout(followUp);
     m_aiPanel->addFeedback(resultLayout);
     resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
