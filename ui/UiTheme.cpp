@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <QFont>
 #include <QFontDatabase>
+#include <QEvent>
 #include <QLabel>
 #include <QFrame>
 #include <QPainter>
@@ -146,20 +147,45 @@ void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePale
     eTheme->setThemeColor(mode, ElaThemeType::StatusDanger, p.danger);
 }
 
+QColor labelColor(const QLabel* label)
+{
+    const auto p = currentPalette(eTheme->getThemeMode() == ElaThemeType::Dark);
+    switch (static_cast<ui::Tone>(label->property("tone").toInt())) {
+    case ui::Tone::Secondary: return p.textSecondary;
+    case ui::Tone::Danger: return p.danger;
+    case ui::Tone::Success: return p.success;
+    default: return p.textPrimary;
+    }
+}
+
 void refreshLabel(QLabel* label)
 {
-    const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
-    const auto p = currentPalette(isDark);
-    const auto tone = static_cast<ui::Tone>(label->property("tone").toInt());
-    QColor foreground = p.textPrimary;
-    if (tone == ui::Tone::Secondary) foreground = p.textSecondary;
-    if (tone == ui::Tone::Danger) foreground = p.danger;
-    if (tone == ui::Tone::Success) foreground = p.success;
     auto palette = label->palette();
-    palette.setColor(QPalette::WindowText, foreground);
+    palette.setColor(QPalette::WindowText, labelColor(label));
     label->setPalette(palette);
     label->update();
 }
+
+// Applying a style sheet can put back the palette a label had before it. The page
+// restored at startup then kept the text colour of the other mode after a switch.
+class LabelColorKeeper final : public QObject {
+public:
+    explicit LabelColorKeeper(QLabel* label) : QObject(label) { label->installEventFilter(this); }
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        auto* label = static_cast<QLabel*>(watched);
+        const auto type = event->type();
+        if (!m_busy && (type == QEvent::PaletteChange || type == QEvent::StyleChange || type == QEvent::Show)
+            && label->palette().color(QPalette::WindowText) != labelColor(label)) {
+            m_busy = true;
+            refreshLabel(label);
+            m_busy = false;
+        }
+        return false;
+    }
+private:
+    bool m_busy = false;
+};
 
 void applyGlobalStyleSheet()
 {
@@ -353,6 +379,35 @@ void applyGlobalStyleSheet()
     .arg(m.radiusMd)            // %16
     .arg(m.radiusLg)            // %17
     .arg(m.borderWidth);        // %18
+
+    // Buttons and frames of ToolFrame pages.
+    const int buttonRadius = m.buttonStyle == QLatin1String("industrial") ? std::min(m.radiusSm, 2)
+        : m.buttonStyle == QLatin1String("pill") ? ui::activeDensity().control / 2 - 4 : m.radiusSm;
+    qss += QString(R"(
+        QPushButton[tbKind], QToolButton[tbKind] {
+            background: transparent;
+            color: %1;
+            border: 1px solid transparent;
+            border-radius: %2px;
+            padding: 0 9px;
+            font-size: 14px;
+        }
+        QToolButton[tbKind] { padding: 0 6px; }
+        QPushButton[tbKind="outline"], QPushButton[tbKind="slot"] { background: %3; color: %4; border-color: %5; }
+        QPushButton[tbKind]:hover, QToolButton[tbKind]:hover { background: %6; color: %4; }
+        QPushButton[tbKind="slot"]:hover { border-color: %7; }
+        QPushButton[tbKind]:focus, QToolButton[tbKind]:focus { border-color: %7; }
+        QPushButton[tbKind]:disabled { color: %8; }
+        QPushButton[tbKind]::menu-indicator { image: none; width: 0; }
+        QFrame[tbSegments="true"] { background: %6; border: 1px solid %9; border-radius: %10px; }
+        QPushButton[tbKind="segment"] { padding: 0 11px; }
+        QPushButton[tbKind="segment"]:checked { background: %3; color: %4; border-color: %5; }
+        QFrame[tbFooter="true"] { background: transparent; border: none; border-top: 1px solid %9; }
+        QFrame[tbDropZone="true"] { background: transparent; border: 1px dashed %5; border-radius: %11px; }
+    )")
+        .arg(p.textSecondary.name()).arg(buttonRadius).arg(p.surfaceBg.name(), p.textPrimary.name(), p.borderStrong.name(),
+             p.wellBg.name(), p.primary.name(), p.textMuted.name(), p.border.name())
+        .arg(buttonRadius + 2).arg(m.radiusMd);
 
     if (g_themeManager) {
         const QString extra = g_themeManager->effectiveOverrideQss(isDark);
@@ -553,6 +608,32 @@ theme::ThemeMetrics ui::activeMetrics()
     return currentMetrics();
 }
 
+ui::Density ui::activeDensity()
+{
+    const auto density = g_themeManager ? g_themeManager->activeTheme().layout.density : QString();
+    if (density == QLatin1String("compact")) return {12, 8, 28};
+    if (density == QLatin1String("spacious")) return {24, 16, 36};
+    return {};
+}
+
+QString ui::menuStyleSheet()
+{
+    const auto p = activePalette();
+    const auto m = activeMetrics();
+    const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.primary, 0.14);
+    return QStringLiteral(
+        "QMenu { background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 6px; }"
+        "QMenu::item { padding: 7px 14px; border-radius: %6px; color: %2; }"
+        "QMenu::item:selected { background: %7; color: %8; }"
+        "QMenu::separator { height: 1px; background: %4; margin: 4px 8px; }")
+        .arg(p.surfaceBg.name(), p.textPrimary.name())
+        .arg(std::max(1, m.borderWidth))
+        .arg(p.borderStrong.name())
+        .arg(m.radiusMd)
+        .arg(m.radiusSm)
+        .arg(hoverBg.name(), p.textPrimary.name());
+}
+
 QFont ui::headingFont(const int pointSize, const bool bold)
 {
     const QString typo = currentMetrics().typography;
@@ -666,6 +747,7 @@ QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget*
     result->setWordWrap(true);
     setTone(result, tone);
     onThemeChanged(result, [result] { refreshLabel(result); });
+    new LabelColorKeeper(result);
     return result;
 }
 

@@ -412,32 +412,33 @@ void TestUi::windowWorkflow()
     QVERIFY(page && page->page());
     auto* input = page->findChild<ElaPlainTextEdit*>("inputText");
     auto* output = page->findChild<ElaPlainTextEdit*>("outputText");
-    auto* encode = page->findChild<ElaPushButton*>("encodeButton");
-    QVERIFY(input && output && encode);
+    auto* encode = page->findChild<QPushButton*>("encodeButton");
+    auto* decode = page->findChild<QPushButton*>("decodeButton");
+    auto* copy = page->findChild<ElaPushButton*>("copyButton");
+    QVERIFY(input && output && encode && decode && copy);
     const auto initialSize = window.size();
     for (const auto size : {QSize(640, 480), QSize(800, 600), QSize(1400, 900)}) {
         window.resize(size);
         QCoreApplication::processEvents();
         QVERIFY(input->height() > 0 && output->height() > 0);
-        QVERIFY(encode->isVisible());
-        const auto inputBounds = QRect(input->mapTo(page, QPoint()), input->size());
-        const auto outputBounds = QRect(output->mapTo(page, QPoint()), output->size());
-        const auto buttonBounds = QRect(encode->mapTo(page, QPoint()), encode->size());
-        QVERIFY(!inputBounds.intersects(buttonBounds));
-        QVERIFY(!outputBounds.intersects(buttonBounds));
+        // The mode and the main button stay in view without scrolling.
         auto* scroll = page->findChild<QScrollArea*>();
         QVERIFY(scroll);
-        scroll->ensureWidgetVisible(encode);
-        const auto center = encode->mapTo(scroll->viewport(), encode->rect().center());
-        QVERIFY(scroll->viewport()->rect().contains(center));
+        for (auto* button : std::initializer_list<QWidget*>{encode, decode, copy}) {
+            const QRect bounds(button->mapTo(page, QPoint()), button->size());
+            QVERIFY(button->isVisible() && !scroll->isAncestorOf(button));
+            QVERIFY(page->rect().contains(bounds));
+            for (auto* editor : {input, output})
+                QVERIFY(!QRect(editor->mapTo(page, QPoint()), editor->size()).intersected(
+                    QRect(scroll->mapTo(page, QPoint()), scroll->size())).intersects(bounds));
+        }
     }
     window.resize(initialSize);
-    page->findChild<ElaPushButton*>("clearButton")->click();
+    input->setPlainText("x");
+    page->findChild<QPushButton*>("clearButton")->click();
     QVERIFY(input->toPlainText().isEmpty() && output->toPlainText().isEmpty());
-    encode->click();
-    QCOMPARE(page->findChild<QLabel*>("statusLabel")->text(), QString("Input is empty"));
+    QVERIFY(!copy->isEnabled());
     input->setPlainText(QString::fromUtf8("Hello 世界"));
-    encode->click();
     QCOMPARE(output->toPlainText(), QString("SGVsbG8g5LiW55WM"));
     const auto result = output->toPlainText();
     auto* tree = window.findChild<QTreeView*>("ElaNavigationView");
@@ -537,11 +538,10 @@ void TestUi::windowWorkflow()
     QCOMPARE(input->toPlainText(), QString::fromUtf8("Hello 世界"));
     QCOMPARE(output->toPlainText(), result);
     input->setPlainText("invalid!");
-    page->findChild<ElaPushButton*>("decodeButton")->click();
+    decode->click();
     QVERIFY(output->toPlainText().isEmpty());
     QCOMPARE(page->findChild<QLabel*>("statusLabel")->text(), QString("Invalid Base64 input"));
     input->setPlainText("SGVsbG8=");
-    page->findChild<ElaPushButton*>("decodeButton")->click();
     QCOMPARE(output->toPlainText(), QString("Hello"));
     hamburger->click();
     QTest::qWait(350);

@@ -1,5 +1,6 @@
 add_library(ToolboxUI STATIC
     UiTheme.h UiTheme.cpp
+    ToolFrame.h ToolFrame.cpp
     CommandPalette.h CommandPalette.cpp
     ShellChrome.h ShellChrome.cpp
     ThemePreviewWidget.h ThemePreviewWidget.cpp

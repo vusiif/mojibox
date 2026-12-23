@@ -123,22 +123,6 @@ private:
     QColor m_checkFg;
 };
 
-QString menuStyleSheet(const theme::ThemePalette& p, const theme::ThemeMetrics& m)
-{
-    const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.primary, 0.14);
-    return QStringLiteral(
-        "QMenu { background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 6px; }"
-        "QMenu::item { padding: 7px 14px; border-radius: %6px; color: %2; }"
-        "QMenu::item:selected { background: %7; color: %8; }"
-        "QMenu::separator { height: 1px; background: %4; margin: 4px 8px; }")
-        .arg(p.surfaceBg.name(), p.textPrimary.name())
-        .arg(std::max(1, m.borderWidth))
-        .arg(p.borderStrong.name())
-        .arg(m.radiusMd)
-        .arg(m.radiusSm)
-        .arg(hoverBg.name(), p.textPrimary.name());
-}
-
 }  // namespace
 
 // ============================================================================
@@ -1013,7 +997,7 @@ void TopNavBar::openGroupMenu(const QString& groupId, QWidget* anchor)
     }
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setStyleSheet(menuStyleSheet(ui::activePalette(), ui::activeMetrics()));
+    menu->setStyleSheet(ui::menuStyleSheet());
     for (const auto& tool : target->tools) {
         const QString tid = tool.id;
         QAction* act = menu->addAction(trTool(tool.name));
@@ -1033,7 +1017,7 @@ void TopNavBar::openOverflowMenu()
     }
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setStyleSheet(menuStyleSheet(ui::activePalette(), ui::activeMetrics()));
+    menu->setStyleSheet(ui::menuStyleSheet());
     for (const QString& gid : m_overflowGroupIds) {
         for (const auto& g : m_groups) {
             if (g.group.id != gid) continue;

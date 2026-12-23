@@ -2,27 +2,18 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
     <context>
+        <name>ui::MoreOptions</name>
+        <message>
+            <source>More options</source>
+            <translation>更多选项</translation>
+        </message>
+        <message>
+            <source>More options (changed)</source>
+            <translation>更多选项（已修改）</translation>
+        </message>
+    </context>
+    <context>
         <name>Base64Page</name>
-        <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="141" />
-            <source>Base64 Encoder / Decoder</source>
-            <translation>Base64 编码/解码器</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="142" />
-            <source>Encode text to Base64 or decode Base64 to text.</source>
-            <translation>将文本编码为 Base64 或将 Base64 解码为文本。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="143" />
-            <source>Input</source>
-            <translation>输入</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="144" />
-            <source>Output</source>
-            <translation>输出</translation>
-        </message>
         <message>
             <location filename="../tools/encoding/base64/Base64Page.cpp" line="145" />
             <source>Encode</source>
@@ -44,24 +35,9 @@
             <translation>复制结果</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="125" />
-            <source>Input is empty</source>
-            <translation>输入为空</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="126" />
-            <source>Encoded successfully</source>
-            <translation>编码成功</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/base64/Base64Page.cpp" line="129" />
             <source>Decoded %1 non-UTF-8 bytes (shown as hex)</source>
             <translation>已解码 %1 字节非 UTF-8 数据（以十六进制显示）</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="132" />
-            <source>Decoded successfully</source>
-            <translation>解码成功</translation>
         </message>
         <message>
             <location filename="../tools/encoding/base64/Base64Page.cpp" line="135" />
@@ -74,14 +50,53 @@
             <translation>已复制到剪贴板</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/base64/Base64Page.cpp" line="147" />
-            <source>Enter text to encode, or Base64 to decode...</source>
-            <translation>输入需要编码的文本或需要解码的 Base64…</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/base64/Base64Page.cpp" line="148" />
             <source>Result will appear here...</source>
             <translation>结果将在这里显示…</translation>
+        </message>
+        <message>
+            <source>Base64</source>
+            <translation>Base64</translation>
+        </message>
+        <message>
+            <source>Encode text to Base64 or decode Base64 to text. The result follows the input; nothing leaves this computer.</source>
+            <translation>把文字编码为 Base64，或把 Base64 解码为文字。结果随输入更新，全部在本机完成。</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>文字</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>结果</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>粘贴</translation>
+        </message>
+        <message>
+            <source>Use as input</source>
+            <translation>用作输入</translation>
+        </message>
+        <message>
+            <source>Enter text to encode...</source>
+            <translation>在这里输入文字…</translation>
+        </message>
+        <message>
+            <source>Enter Base64 to decode...</source>
+            <translation>在这里输入 Base64…</translation>
+        </message>
+        <message>
+            <source>%1 bytes → %2 characters</source>
+            <translation>%1 字节 → %2 个字符</translation>
+        </message>
+        <message>
+            <source>Decoded %1 bytes</source>
+            <translation>已解码 %1 字节</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪贴板正被其他程序占用，请再试一次。</translation>
         </message>
     </context>
     <context>
@@ -4048,16 +4063,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>无法还原 %1 个文件。请检查原路径和当前路径，然后重试撤销。</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="464" />
-            <source>#</source>
-            <translation>#</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="717" />
-            <source>%1 file(s) ready to rename. No conflicts detected.</source>
-            <translation>%1 个文件已就绪，未检测到命名冲突。</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="453" />
             <source>Add Files...</source>
             <translation>添加文件...</translation>
@@ -4066,18 +4071,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <location filename="../tools/utility/rename/RenamePage.cpp" line="454" />
             <source>Add Folder...</source>
             <translation>添加文件夹...</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="220" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="408" />
-            <source>Add Prefix:</source>
-            <translation>添加前缀：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="227" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="409" />
-            <source>Add Suffix:</source>
-            <translation>添加后缀：</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="520" />
@@ -4096,11 +4089,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>批量重命名</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="766" />
-            <source>Batch rename completed! Successfully renamed: %1 / %2 file(s).</source>
-            <translation>批量重命名完成！已成功重命名 %1 / %2 个文件。</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="393" />
             <source>Replace text, add numbering, or change case. Preview the new names before applying.</source>
             <translation>替换文字、添加序号或转换大小写。执行前可预览新文件名。</translation>
@@ -4114,22 +4102,12 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="398" />
             <source>Change Case</source>
-            <translation>大小写转换</translation>
+            <translation>大小写</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="458" />
             <source>Clear All</source>
-            <translation>清空列表</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="674" />
-            <source>Conflict: %1</source>
-            <translation>冲突：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="468" />
-            <source>Directory</source>
-            <translation>所在目录</translation>
+            <translation>清空</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="759" />
@@ -4149,32 +4127,10 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>仅主文件名 (保留扩展名)</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="182" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="402" />
-            <source>Find:</source>
-            <translation>查找内容：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="283" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="430" />
-            <source>Format:</source>
-            <translation>转换格式：</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="289" />
             <location filename="../tools/utility/rename/RenamePage.cpp" line="449" />
             <source>Full Name (including extension)</source>
             <translation>完整文件名 (包含扩展名)</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="396" />
-            <source>Insert</source>
-            <translation>前后缀插入</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="678" />
-            <source>Invalid Name: %1</source>
-            <translation>非法文件名：%1</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="457" />
@@ -4187,31 +4143,14 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>上移</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="709" />
-            <source>No files added. Click 'Add Files' or drag and drop files/folders here.</source>
-            <translation>未添加任何文件。请点击“添加文件”或将文件/文件夹拖拽至此处。</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="397" />
             <source>Numbering</source>
-            <translation>序号编号</translation>
+            <translation>序号</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="465" />
             <source>Original Name</source>
             <translation>原文件名</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="255" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="416" />
-            <source>Padding Digits:</source>
-            <translation>补零位数：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="259" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="417" />
-            <source>Position:</source>
-            <translation>插入位置：</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="258" />
@@ -4220,62 +4159,15 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>前缀 (例: 001_名称)</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="410" />
-            <source>Prefix to prepend...</source>
-            <translation>在文件名前面插入的前缀...</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="688" />
-            <source>Ready</source>
-            <translation>就绪</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="455" />
-            <source>Remove Selected</source>
-            <translation>移除选中</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="460" />
-            <source>Rename All</source>
-            <translation>执行重命名</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="395" />
-            <source>Replace &amp; Regex</source>
-            <translation>查找与替换 / 正则</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="258" />
             <location filename="../tools/utility/rename/RenamePage.cpp" line="425" />
             <source>Replace Name (e.g. 001)</source>
             <translation>替换原名 (例: 001)</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="189" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="403" />
-            <source>Replace with:</source>
-            <translation>替换为：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="401" />
-            <source>Replacement text (supports $1, $2 for regex groups)...</source>
-            <translation>替换内容 (正则模式支持 $1, $2 捕获组引用)...</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="685" />
             <source>Reverted</source>
             <translation>已还原</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="788" />
-            <source>Rollback completed! Restored %1 file(s) to original names.</source>
-            <translation>回滚还原完成！已成功恢复 %1 个文件的原名称。</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="291" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="431" />
-            <source>Scope:</source>
-            <translation>作用范围：</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="520" />
@@ -4288,54 +4180,15 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>选择要添加的文件夹</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="263" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="418" />
-            <source>Separator:</source>
-            <translation>连接分隔符：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="469" />
-            <source>Size</source>
-            <translation>大小</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="245" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="414" />
-            <source>Start Number:</source>
-            <translation>起始编号：</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="467" />
             <source>Status</source>
             <translation>状态</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="250" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="415" />
-            <source>Step:</source>
-            <translation>递增步长：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="682" />
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="756" />
-            <source>Success</source>
-            <translation>成功</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="258" />
             <location filename="../tools/utility/rename/RenamePage.cpp" line="424" />
             <source>Suffix (e.g. name_001)</source>
             <translation>后缀 (例: 名称_001)</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="411" />
-            <source>Suffix to append before extension...</source>
-            <translation>在扩展名前面追加的后缀...</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="400" />
-            <source>Text to find or regex pattern...</source>
-            <translation>待查找的文本或正则表达式...</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="278" />
@@ -4359,11 +4212,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <location filename="../tools/utility/rename/RenamePage.cpp" line="405" />
             <source>Use regular expression (supports $1, $2)</source>
             <translation>使用正则表达式 (支持 $1, $2 捕获组)</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="712" />
-            <source>Warning: Found %1 conflict(s) and %2 invalid file name(s). Please resolve before renaming.</source>
-            <translation>警告：检测到 %1 处命名冲突和 %2 处非法文件名，请在执行重命名前修正。</translation>
         </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="279" />
@@ -4390,11 +4238,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>蛇形下划线 (snake_case, 例: hello_world)</translation>
         </message>
         <message>
-            <location filename="../tools/utility/rename/RenamePage.cpp" line="466" />
-            <source>➔ New Name</source>
-            <translation>➔ 新文件名预览</translation>
-        </message>
-        <message>
             <source>Folder scan cancelled.</source>
             <translation>文件夹扫描已取消。</translation>
         </message>
@@ -4417,6 +4260,138 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
         <message>
             <source>Renaming %1 file(s)...</source>
             <translation>正在重命名 %1 个文件…</translation>
+        </message>
+        <message>
+            <source>Find &amp; replace</source>
+            <translation>查找替换</translation>
+        </message>
+        <message>
+            <source>Add text</source>
+            <translation>前后缀</translation>
+        </message>
+        <message>
+            <source>Find</source>
+            <translation>查找</translation>
+        </message>
+        <message>
+            <source>Replace with</source>
+            <translation>替换为</translation>
+        </message>
+        <message>
+            <source>Add in front</source>
+            <translation>加在前面</translation>
+        </message>
+        <message>
+            <source>Add at the end</source>
+            <translation>加在后面</translation>
+        </message>
+        <message>
+            <source>Regex</source>
+            <translation>正则</translation>
+        </message>
+        <message>
+            <source>Start at</source>
+            <translation>起始</translation>
+        </message>
+        <message>
+            <source>Digits</source>
+            <translation>位数</translation>
+        </message>
+        <message>
+            <source>Step</source>
+            <translation>步长</translation>
+        </message>
+        <message>
+            <source>Separator</source>
+            <translation>分隔符</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>添加</translation>
+        </message>
+        <message>
+            <source>Drop files or folders here</source>
+            <translation>把文件或文件夹拖到这里</translation>
+        </message>
+        <message>
+            <source>Choose files...</source>
+            <translation>选择文件…</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <source>New Name</source>
+            <translation>新文件名</translation>
+        </message>
+        <message>
+            <source>Unchanged</source>
+            <translation>不变</translation>
+        </message>
+        <message>
+            <source>Name taken</source>
+            <translation>重名</translation>
+        </message>
+        <message>
+            <source>Another file has or will get this name.</source>
+            <translation>另一个文件已经叫这个名字，或改名后会重名。</translation>
+        </message>
+        <message>
+            <source>Invalid name</source>
+            <translation>名字不合法</translation>
+        </message>
+        <message>
+            <source>Windows does not allow this file name.</source>
+            <translation>Windows 不允许这个文件名。</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>失败</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>完成</translation>
+        </message>
+        <message>
+            <source>Files</source>
+            <translation>文件</translation>
+        </message>
+        <message>
+            <source>%1 file(s)</source>
+            <translation>%1 个文件</translation>
+        </message>
+        <message>
+            <source>Rename %1 file(s)</source>
+            <translation>重命名 %1 个文件</translation>
+        </message>
+        <message>
+            <source>Rename</source>
+            <translation>重命名</translation>
+        </message>
+        <message>
+            <source>No files added yet</source>
+            <translation>还没有文件</translation>
+        </message>
+        <message>
+            <source>%1 name(s) have a problem. Change the rule first.</source>
+            <translation>%1 个名字有问题，请先修改规则。</translation>
+        </message>
+        <message>
+            <source>This rule changes no names</source>
+            <translation>这条规则不会改动任何名字</translation>
+        </message>
+        <message>
+            <source>Renamed %1 file(s)</source>
+            <translation>已重命名 %1 个文件</translation>
+        </message>
+        <message>
+            <source>Renamed %1 of %2 file(s)</source>
+            <translation>已重命名 %1 / %2 个文件</translation>
+        </message>
+        <message>
+            <source>Restored %1 original name(s)</source>
+            <translation>已恢复 %1 个原文件名</translation>
         </message>
     </context>
     <context>
@@ -7378,64 +7353,6 @@ Notice the opening double quote in this sentence is not closed.</source>
     <context>
         <name>phantom::PhantomTankPage</name>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="489" />
-            <source>Surface Image (White BG)</source>
-            <translation>表层图片 (白底显示)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="495" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="500" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="593" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="602" />
-            <source>No image loaded</source>
-            <translation>未载入图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="491" />
-            <source>Choose Surface...</source>
-            <translation>选择表层图片...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="528" />
-            <source>&lt;-&gt; Swap</source>
-            <translation>⇄ 对调互换</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="490" />
-            <source>Hidden Image (Black BG)</source>
-            <translation>里层图片 (黑底显示)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="492" />
-            <source>Choose Hidden...</source>
-            <translation>选择里层图片...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="515" />
-            <source>Grayscale (Classic &amp; Purest)</source>
-            <translation>经典黑白灰度（最纯净防穿透）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="516" />
-            <source>Color Surface (Color On White)</source>
-            <translation>表层彩色（白底彩图，黑底黑白）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="517" />
-            <source>Color Hidden (Color On Black)</source>
-            <translation>里层彩色（黑底彩图，白底黑白）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="518" />
-            <source>Full Color (Dual Color)</source>
-            <translation>双彩全彩（黑白底皆彩色）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="504" />
-            <source>Synthesis Mode:</source>
-            <translation>合成算法模式：</translation>
-        </message>
-        <message>
             <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="520" />
             <source>Keep Aspect Ratio (Fit)</source>
             <translation>保持比例缩放 (包含居中)</translation>
@@ -7451,73 +7368,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>拉伸铺满 (可能形变)</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="505" />
-            <source>Alignment:</source>
-            <translation>尺寸对齐策略：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="524" />
-            <source>Match Surface Image Size</source>
-            <translation>以表层图片尺寸为准</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="525" />
-            <source>Match Hidden Image Size</source>
-            <translation>以里层图片尺寸为准</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="526" />
-            <source>Fit Bounding Box</source>
-            <translation>取两者最大包围盒</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="506" />
-            <source>Output Size:</source>
-            <translation>目标输出尺寸：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="507" />
-            <source>Surface Min Brightness:</source>
-            <translation>表层最低亮度 (保护白底)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="508" />
-            <source>Hidden Max Brightness:</source>
-            <translation>里层最高亮度 (保护黑底)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="321" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="530" />
-            <source>Generate Phantom Tank</source>
-            <translation>生成幻影坦克</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="351" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="531" />
-            <source>White BG</source>
-            <translation>白底预览</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="352" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="532" />
-            <source>Black BG</source>
-            <translation>黑底预览</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="353" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="533" />
-            <source>Grid BG</source>
-            <translation>棋盘格透明底</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="354" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="464" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="534" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="697" />
-            <source>Auto Transition</source>
-            <translation>自动渐变巡检</translation>
-        </message>
-        <message>
             <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="513" />
             <source>Background Brightness:</source>
             <translation>背景灰度明暗调节：</translation>
@@ -7527,28 +7377,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="535" />
             <source>Save As PNG...</source>
             <translation>保存为 PNG...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="381" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="536" />
-            <source>Copy to Clipboard</source>
-            <translation>复制到剪贴板</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="486" />
-            <source>Phantom Tank Maker &amp; Previewer</source>
-            <translation>幻影坦克制作与预览</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="487" />
-            <source>Synthesize dual-state images that reveal completely different visuals on white and black backgrounds using Alpha inverse blending.</source>
-            <translation>基于 Alpha 通道逆向混合算法合成双态图片，实现黑白不同背景下显示截然不同内容的“幻影坦克”视觉错觉。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="534" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="700" />
-            <source>Stop Transition</source>
-            <translation>停止渐变</translation>
         </message>
         <message>
             <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="541" />
@@ -7587,16 +7415,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>加载里图失败：%1</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="651" />
-            <source>Synthesizing Phantom Tank...</source>
-            <translation>正在合成幻影坦克图像...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="659" />
-            <source>Synthesized successfully: %1x%2 px (32-bit ARGB PNG)</source>
-            <translation>合成成功：%1x%2 像素（32 位 ARGB 透明 PNG）</translation>
-        </message>
-        <message>
             <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="662" />
             <source>Generation failed: %1</source>
             <translation>生成失败：%1</translation>
@@ -7632,35 +7450,140 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>图片已复制到剪贴板！</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="509" />
-            <source>Surface Brightness:</source>
-            <translation>表图亮度：</translation>
+            <source>Phantom Tank</source>
+            <translation>幻影坦克</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="510" />
-            <source>Surface Contrast:</source>
-            <translation>表图对比度：</translation>
+            <source>Makes a PNG that shows one picture on white and another on black. The pictures stay on this computer.</source>
+            <translation>合成一张在白底和黑底上显示不同内容的 PNG。只在本机处理图片。</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="511" />
-            <source>Hidden Brightness:</source>
-            <translation>里图亮度：</translation>
+            <source>Choose...</source>
+            <translation>选择图片…</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="512" />
-            <source>Hidden Contrast:</source>
-            <translation>里图对比度：</translation>
+            <source>Choose a picture or drop one here</source>
+            <translation>选择图片，或把图片拖到这里</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="319" />
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="529" />
-            <source>✨ Auto Optimize</source>
-            <translation>✨ 智能一键优化</translation>
+            <source>Seen on white</source>
+            <translation>白底看到</translation>
         </message>
         <message>
-            <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="628" />
-            <source>Auto-optimized! Surface Y=%1 σ=%2 | Hidden Y=%3 σ=%4</source>
-            <translation>智能优化完成！表图 Y=%1 σ=%2 | 里图 Y=%3 σ=%4</translation>
+            <source>Seen on black</source>
+            <translation>黑底看到</translation>
+        </message>
+        <message>
+            <source>%1x%2 px, follows your changes</source>
+            <translation>%1×%2，修改参数会自动更新</translation>
+        </message>
+        <message>
+            <source>Choose two pictures first</source>
+            <translation>请先选两张图片</translation>
+        </message>
+        <message>
+            <source>Swap</source>
+            <translation>对调两张图片</translation>
+        </message>
+        <message>
+            <source>Colour</source>
+            <translation>颜色</translation>
+        </message>
+        <message>
+            <source>Black and white (cleanest)</source>
+            <translation>黑白（最干净）</translation>
+        </message>
+        <message>
+            <source>Colour on white</source>
+            <translation>白底彩色</translation>
+        </message>
+        <message>
+            <source>Colour on black</source>
+            <translation>黑底彩色</translation>
+        </message>
+        <message>
+            <source>Colour on both</source>
+            <translation>两面彩色</translation>
+        </message>
+        <message>
+            <source>White: darkest</source>
+            <translation>白底图最暗</translation>
+        </message>
+        <message>
+            <source>Black: brightest</source>
+            <translation>黑底图最亮</translation>
+        </message>
+        <message>
+            <source>White: brightness</source>
+            <translation>白底图亮度</translation>
+        </message>
+        <message>
+            <source>White: contrast</source>
+            <translation>白底图对比度</translation>
+        </message>
+        <message>
+            <source>Black: brightness</source>
+            <translation>黑底图亮度</translation>
+        </message>
+        <message>
+            <source>Black: contrast</source>
+            <translation>黑底图对比度</translation>
+        </message>
+        <message>
+            <source>Adjust automatically</source>
+            <translation>自动调整</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>缩放方式</translation>
+        </message>
+        <message>
+            <source>Output size</source>
+            <translation>输出尺寸</translation>
+        </message>
+        <message>
+            <source>Same as the white picture</source>
+            <translation>跟随白底图</translation>
+        </message>
+        <message>
+            <source>Same as the black picture</source>
+            <translation>跟随黑底图</translation>
+        </message>
+        <message>
+            <source>Large enough for both</source>
+            <translation>容纳两张图</translation>
+        </message>
+        <message>
+            <source>Effect</source>
+            <translation>效果</translation>
+        </message>
+        <message>
+            <source>White</source>
+            <translation>白底</translation>
+        </message>
+        <message>
+            <source>Black</source>
+            <translation>黑底</translation>
+        </message>
+        <message>
+            <source>Grid</source>
+            <translation>网格</translation>
+        </message>
+        <message>
+            <source>Fade</source>
+            <translation>渐变</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Generate</source>
+            <translation>生成</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪贴板正被其他程序占用，请再试一次。</translation>
         </message>
     </context>
     <context>

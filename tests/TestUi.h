@@ -32,6 +32,11 @@ private slots:
     void homePageWorkflow();
     void compactToolPages_data();
     void compactToolPages();
+    void base64Page();
+    void renamePage();
+    void phantomPage();
+    void densityChangesToolPages();
+    void labelsFollowThemeMode();
     void timeCalendarDisplay_data();
     void timeCalendarDisplay();
     void mojibakeWorkflow();

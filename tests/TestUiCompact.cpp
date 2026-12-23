@@ -20,6 +20,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -83,7 +84,7 @@ constexpr struct {
     bool imageWorkspace = false;
 } compactPages[] = {
     {"regex", createToolPage<regex_tool::RegexPage>, 4},
-    {"rename", createToolPage<batch_rename::RenamePage>, 4},
+    {"rename", createToolPage<batch_rename::RenamePage>, 0},
     {"matrix", createToolPage<matrix::MatrixPage>, 3},
     {"note_calc", createToolPage<notecalc::NoteCalcPage>, 0},
     {"time", createToolPage<timecalc::TimePage>, 3},
@@ -298,6 +299,19 @@ void TestUi::compactToolPages()
             auto* generate = page->findChild<ElaPushButton*>("treeGenerate");
             QVERIFY(generate && generate->isVisibleTo(page));
             QVERIFY(!scroll->isAncestorOf(generate));
+        } else if (id == "rename") {
+            // Every rule fits the narrow window, also with its further options open.
+            auto* more = page->findChild<QPushButton*>("moreOptions");
+            auto* execute = page->findChild<ElaPushButton*>("renameExecute");
+            QVERIFY(more && execute && execute->isVisibleTo(page) && !scroll->isAncestorOf(execute));
+            more->setChecked(true);
+            for (const auto* rule : {"renameRuleInsert", "renameRuleNumber", "renameRuleCase", "renameRuleReplace"}) {
+                auto* button = page->findChild<QPushButton*>(rule);
+                QVERIFY(button);
+                button->click();
+                QTRY_COMPARE_WITH_TIMEOUT(scroll->horizontalScrollBar()->maximum(), 0, 800);
+                QVERIFY(button->mapTo(page, QPoint(button->width(), 0)).x() <= page->width());
+            }
         } else if (id == "prime") {
             auto* input = page->findChild<ElaLineEdit*>("primeInput");
             auto* factors = page->findChild<QPlainTextEdit*>("primeFactors");

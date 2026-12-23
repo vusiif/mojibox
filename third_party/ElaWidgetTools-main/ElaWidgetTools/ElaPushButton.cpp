@@ -106,7 +106,8 @@ void ElaPushButton::paintEvent(QPaintEvent* event)
         || buttonStyle == QLatin1String("flat")
         || buttonStyle == QLatin1String("industrial")
         || buttonStyle == QLatin1String("pill");
-    const bool primaryFill = property("tbPrimaryFill").toBool();
+    // A disabled main button keeps its border; without the fill it would vanish.
+    const bool primaryFill = isEnabled() && property("tbPrimaryFill").toBool();
 
     int radius = d->_pBorderRadius;
     if (qApp)

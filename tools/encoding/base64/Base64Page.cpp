@@ -1,142 +1,168 @@
 #include "Base64Page.h"
 #include "Base64Codec.h"
-#include "UiTheme.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
-#include <ElaScrollArea.h>
-#include <QHBoxLayout>
-#include <QLabel>
+#include <QByteArrayView>
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QEvent>
-#include <QByteArrayView>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
 #include <QStringDecoder>
-#include <QVariant>
+#include <QTextOption>
+#include <QTimer>
+
+namespace {
+// Longer input is converted once typing pauses instead of on every key.
+constexpr int kLongInput = 100'000;
+
+// Base64 has no word breaks, and looking for them freezes the page for half a
+// minute on a few hundred kilobytes. Such text may break anywhere.
+void setWrap(QPlainTextEdit* edit, const bool base64, const qsizetype length)
+{
+    const auto mode = base64 || length > kLongInput ? QTextOption::WrapAnywhere : QTextOption::WrapAtWordBoundaryOrAnywhere;
+    if (edit->wordWrapMode() != mode) edit->setWordWrapMode(mode);
+}
+}
 
 Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
 {
     setObjectName("base64Page");
-    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 14);
-    Q_UNUSED(scroll); Q_UNUSED(content);
-    m_title = ui::label({}, 18, ui::Tone::Primary, this);
-    m_description = ui::label({}, 10, ui::Tone::Secondary, this);
-    m_inputLabel = ui::label({}, 10, ui::Tone::Secondary, this);
-    m_outputLabel = ui::label({}, 10, ui::Tone::Secondary, this);
-    m_input = new ElaPlainTextEdit(this);
-    m_input->setObjectName("inputText");
-    m_input->setMinimumHeight(100);
-    m_input->setFont(ui::monoFont(11));
-    m_output = new ElaPlainTextEdit(this);
-    m_output->setObjectName("outputText");
-    m_output->setReadOnly(true);
-    m_output->setMinimumHeight(100);
-    m_output->setFont(m_input->font());
-    auto button = [this](const char* name, const bool primary) {
-        auto* result = new ElaPushButton(this);
-        result->setObjectName(name);
-        result->setMinimumWidth(100);
-        result->setCursor(Qt::PointingHandCursor);
-        if (primary) ui::primaryButton(result);
-        return result;
+    m_frame = new ui::ToolFrame(this);
+    m_mode = new ui::Segmented(this);
+    m_mode->add("encodeButton");
+    m_mode->add("decodeButton");
+    m_frame->setMode(m_mode);
+
+    const auto editor = [this](ui::Pane& pane, const char* name) {
+        pane = ui::makePane(m_frame->content());
+        auto* edit = new ElaPlainTextEdit(pane.widget);
+        edit->setObjectName(name);
+        edit->setMinimumHeight(88);
+        edit->setFont(ui::monoFont(11));
+        pane.body->addWidget(edit, 1);
+        return edit;
     };
-    m_encode = button("encodeButton", true);
-    m_decode = button("decodeButton", true);
-    m_clear = button("clearButton", false);
-    m_copy = button("copyButton", false);
-    auto* actions = new QHBoxLayout;
-    actions->setSpacing(10);
-    actions->addWidget(m_encode);
-    actions->addWidget(m_decode);
-    actions->addWidget(m_clear);
-    actions->addStretch();
-    auto* bottom = new QHBoxLayout;
-    m_statusLabel = ui::label({}, 10, ui::Tone::Secondary, this);
-    m_statusLabel->setObjectName("statusLabel");
-    bottom->addWidget(m_statusLabel, 1);
-    bottom->addWidget(m_copy);
-    layout->addWidget(m_title);
-    layout->addWidget(m_description);
-    layout->addWidget(m_inputLabel);
-    layout->addWidget(m_input, 1);
-    layout->addLayout(actions);
-    layout->addWidget(m_outputLabel);
-    layout->addWidget(m_output, 1);
-    layout->addLayout(bottom);
-    connect(m_encode, &ElaPushButton::clicked, this, [this] {
-        const auto bytes = m_input->toPlainText().toUtf8();
-        if (bytes.isEmpty()) { setStatus(Status::Empty); return; }
-        const auto result = Base64Codec::encode(std::string(bytes.constData(), bytes.size()));
-        m_output->setPlainText(QString::fromLatin1(result.data(), static_cast<qsizetype>(result.size())));
-        setStatus(Status::Encoded);
+    m_input = editor(m_inputPane, "inputText");
+    m_output = editor(m_outputPane, "outputText");
+    m_output->setReadOnly(true);
+    m_paste = ui::flatButton(m_inputPane.widget, "pasteButton", ElaIconType::Paste);
+    m_clear = ui::flatButton(m_inputPane.widget, "clearButton");
+    m_reuse = ui::flatButton(m_outputPane.widget, "reuseButton", ElaIconType::RightLeft);
+    m_inputPane.header->addWidget(m_paste);
+    m_inputPane.header->addWidget(m_clear);
+    m_outputPane.header->addWidget(m_reuse);
+    m_frame->addSplit(m_inputPane.widget, m_outputPane.widget, 1, 1);
+
+    m_copy = new ElaPushButton(this);
+    m_copy->setObjectName("copyButton");
+    m_copy->setCursor(Qt::PointingHandCursor);
+    ui::primaryButton(m_copy);
+    m_frame->addFooterButton(m_copy);
+
+    m_delay = new QTimer(this);
+    m_delay->setSingleShot(true);
+    m_delay->setInterval(250);
+    connect(m_delay, &QTimer::timeout, this, &Base64Page::convert);
+    connect(m_input, &ElaPlainTextEdit::textChanged, this, [this] {
+        const auto length = m_input->document()->characterCount();
+        setWrap(m_input, m_mode->current() == 1, length);
+        if (length > kLongInput) m_delay->start();
+        else convert();
     });
-    connect(m_decode, &ElaPushButton::clicked, this, [this] {
-        const auto bytes = m_input->toPlainText().toUtf8();
-        if (bytes.isEmpty()) { setStatus(Status::Empty); return; }
-        const auto result = Base64Codec::decode(std::string(bytes.constData(), bytes.size()));
-        if (!result) { m_output->clear(); setStatus(Status::Invalid); return; }
-        QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
-        const QByteArrayView view(result->data(), static_cast<qsizetype>(result->size()));
-        const QString decodedText = decoder(view);
-        if (decoder.hasError()) {
-            const QByteArray raw(result->data(), static_cast<qsizetype>(result->size()));
-            m_output->setPlainText(QString::fromLatin1(raw.toHex(' ').toUpper()));
-            m_statusLabel->setProperty("binaryDecodedSize", static_cast<qint64>(raw.size()));
-            setStatus(Status::Decoded);
-            return;
-        }
-        m_statusLabel->setProperty("binaryDecodedSize", QVariant());
-        m_output->setPlainText(decodedText);
-        setStatus(Status::Decoded);
-    });
-    connect(m_clear, &ElaPushButton::clicked, this, [this] {
-        m_input->clear(); m_output->clear(); setStatus(Status::Ready);
+    m_mode->onChanged = [this](int) {
+        setWrap(m_input, m_mode->current() == 1, m_input->document()->characterCount());
+        retranslate();
+        convert();
+    };
+    connect(m_paste, &QPushButton::clicked, this, [this] { setInput(QGuiApplication::clipboard()->text()); });
+    connect(m_clear, &QPushButton::clicked, m_input, &ElaPlainTextEdit::clear);
+    connect(m_reuse, &QPushButton::clicked, this, [this] {
+        const auto text = m_output->toPlainText();
+        m_mode->setCurrent(1 - m_mode->current());
+        setInput(text);
     });
     connect(m_copy, &ElaPushButton::clicked, this, [this] {
+        // A delayed conversion must not leave an older result on the clipboard.
+        if (m_delay->isActive()) convert();
         if (m_output->toPlainText().isEmpty()) return;
         QGuiApplication::clipboard()->setText(m_output->toPlainText());
-        setStatus(Status::Copied);
+        // Windows refuses the text while another program holds the clipboard.
+        m_status = QGuiApplication::clipboard()->ownsClipboard() ? Status::Copied : Status::CopyFailed;
+        refreshStatus();
     });
     retranslate();
+    showResult(Status::Ready, {});
 }
-void Base64Page::setStatus(const Status status)
+
+void Base64Page::setInput(const QString& text)
+{
+    // Before the text arrives, so that it is laid out only once.
+    setWrap(m_input, m_mode->current() == 1, text.size());
+    m_input->setPlainText(text);
+}
+
+void Base64Page::convert()
+{
+    m_delay->stop();
+    const auto bytes = m_input->toPlainText().toUtf8();
+    m_from = bytes.size();
+    if (bytes.isEmpty()) { showResult(Status::Ready, {}); return; }
+    const std::string text(bytes.constData(), bytes.size());
+    if (m_mode->current() == 0) {
+        const auto result = Base64Codec::encode(text);
+        m_to = static_cast<qint64>(result.size());
+        showResult(Status::Encoded, QString::fromLatin1(result.data(), m_to));
+        return;
+    }
+    const auto result = Base64Codec::decode(text);
+    if (!result) { showResult(Status::Invalid, {}); return; }
+    m_to = static_cast<qint64>(result->size());
+    const QByteArrayView view(result->data(), m_to);
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+    const QString decoded = decoder(view);
+    if (decoder.hasError()) showResult(Status::DecodedBinary, QString::fromLatin1(view.toByteArray().toHex(' ').toUpper()));
+    else showResult(Status::Decoded, decoded);
+}
+
+void Base64Page::showResult(const Status status, const QString& result)
 {
     m_status = status;
-    if (status != Status::Decoded) {
-        m_statusLabel->setProperty("binaryDecodedSize", QVariant());
-    }
-    const bool isBinaryDecoded = status == Status::Decoded && m_statusLabel->property("binaryDecodedSize").isValid();
-    ui::setTone(m_statusLabel, status == Status::Empty || status == Status::Invalid ? ui::Tone::Danger
-        : (status == Status::Ready || isBinaryDecoded) ? ui::Tone::Secondary : ui::Tone::Success);
-    switch (status) {
-    case Status::Ready: m_statusLabel->clear(); break;
-    case Status::Empty: m_statusLabel->setText(tr("Input is empty")); break;
-    case Status::Encoded: m_statusLabel->setText(tr("Encoded successfully")); break;
-    case Status::Decoded:
-        if (isBinaryDecoded) {
-            m_statusLabel->setText(tr("Decoded %1 non-UTF-8 bytes (shown as hex)")
-                .arg(m_statusLabel->property("binaryDecodedSize").toLongLong()));
-        } else {
-            m_statusLabel->setText(tr("Decoded successfully"));
-        }
-        break;
-    case Status::Invalid: m_statusLabel->setText(tr("Invalid Base64 input")); break;
-    case Status::Copied: m_statusLabel->setText(tr("Copied to clipboard")); break;
+    setWrap(m_output, m_mode->current() == 0, result.size());
+    m_output->setPlainText(result);
+    m_copy->setEnabled(!result.isEmpty());
+    // Hex shown for binary data is neither text nor Base64, so it cannot go back in.
+    m_reuse->setVisible(!result.isEmpty() && status != Status::DecodedBinary);
+    m_clear->setVisible(!m_input->document()->isEmpty());
+    refreshStatus();
+}
+
+void Base64Page::refreshStatus()
+{
+    switch (m_status) {
+    case Status::Ready: m_frame->setStatus({}); break;
+    case Status::Encoded: m_frame->setStatus(tr("%1 bytes → %2 characters").arg(m_from).arg(m_to)); break;
+    case Status::Decoded: m_frame->setStatus(tr("Decoded %1 bytes").arg(m_to)); break;
+    case Status::DecodedBinary: m_frame->setStatus(tr("Decoded %1 non-UTF-8 bytes (shown as hex)").arg(m_to)); break;
+    case Status::Invalid: m_frame->setStatus(tr("Invalid Base64 input"), ui::Tone::Danger); break;
+    case Status::Copied: m_frame->setStatus(tr("Copied to clipboard"), ui::Tone::Success); break;
+    case Status::CopyFailed: m_frame->setStatus(tr("Another program is using the clipboard. Try again."), ui::Tone::Danger); break;
     }
 }
+
 void Base64Page::retranslate()
 {
-    m_title->setText(tr("Base64 Encoder / Decoder"));
-    m_description->setText(tr("Encode text to Base64 or decode Base64 to text."));
-    m_inputLabel->setText(tr("Input"));
-    m_outputLabel->setText(tr("Output"));
-    m_encode->setText(tr("Encode")); m_decode->setText(tr("Decode"));
-    m_clear->setText(tr("Clear")); m_copy->setText(tr("Copy Result"));
-    m_input->setPlaceholderText(tr("Enter text to encode, or Base64 to decode..."));
+    const bool encoding = m_mode->current() == 0;
+    m_mode->setText(0, tr("Encode"));
+    m_mode->setText(1, tr("Decode"));
+    m_frame->setTitle(tr("Base64"), tr("Encode text to Base64 or decode Base64 to text. The result follows the input; nothing leaves this computer."));
+    m_inputPane.title->setText(encoding ? tr("Text") : tr("Base64"));
+    m_outputPane.title->setText(tr("Result"));
+    m_paste->setText(tr("Paste"));
+    m_clear->setText(tr("Clear"));
+    m_reuse->setText(tr("Use as input"));
+    ui::setButtonText(m_copy, tr("Copy Result"));
+    m_input->setPlaceholderText(encoding ? tr("Enter text to encode...") : tr("Enter Base64 to decode..."));
     m_output->setPlaceholderText(tr("Result will appear here..."));
-    setStatus(m_status);
-}
-void Base64Page::changeEvent(QEvent* event)
-{
-    ToolPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) retranslate();
+    refreshStatus();
 }

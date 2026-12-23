@@ -1,6 +1,6 @@
 // Manual: renders every page of the real main window to PNG, at several window
 // sizes and in both themes, and lists simple layout problems it can measure.
-// Usage: UiGallery [output-dir]   (default: ui-gallery)
+// Usage: UiGallery [output-dir] [--themes | --pages id,id]   (default: ui-gallery)
 // The app keeps its settings in the registry (QSettings("Toolbox", "Toolbox")),
 // and switching themes or closing the window writes there. The tool snapshots
 // those settings first and puts them back on exit, so the user's own theme,
@@ -15,7 +15,10 @@
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QComboBox>
+#include "tool/ToolPage.h"
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFrame>
@@ -24,7 +27,10 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMimeData>
+#include <QPainter>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
 #include <QScopeGuard>
@@ -112,6 +118,24 @@ QJsonArray inspect(QWidget* window, QWidget* page)
     };
 
     inspectSubtree(page, true);
+    // Text colours must belong to the current theme and mode.
+    const auto palette = ui::activePalette();
+    for (auto* label : page->findChildren<QLabel*>()) {
+        const auto tone = label->property("tone");
+        if (!tone.isValid() || !label->isVisibleTo(window) || !label->styleSheet().isEmpty()) continue;
+        const QColor expected[]{palette.textPrimary, palette.textSecondary, palette.success, palette.danger};
+        const auto actual = label->palette().color(QPalette::WindowText);
+        if (actual != expected[tone.toInt()])
+            add("stale-label-colour", label, QString("%1 instead of %2: %3").arg(actual.name(), expected[tone.toInt()].name(), label->text().left(20)));
+    }
+    // One main button, in view without scrolling.
+    QList<QWidget*> mains;
+    for (auto* button : page->findChildren<QAbstractButton*>())
+        if (button->property("tbPrimaryBound").toBool() && button->isVisibleTo(window)) mains << button;
+    if (mains.size() > 1) add("several-main-buttons", page, QString::number(mains.size()));
+    for (auto* button : mains)
+        if (!window->rect().contains(QRect(button->mapTo(window, QPoint()), button->size())) || button->visibleRegion().boundingRect() != button->rect())
+            add("main-button-off-screen", button, {});
 
     // Also inspect visible outer shell chrome widgets.
     for (const char* chromeName : {"shellTopNavBar", "shellRailDrawer", "shellWorkbenchSidebar", "shellTopBar", "shellStatusBar"}) {
@@ -124,6 +148,53 @@ QJsonArray inspect(QWidget* window, QWidget* page)
         inspectSubtree(chrome, false);
     }
     return issues;
+}
+
+// Puts example content into the pages that --pages can fill.
+void fillExample(QWidget* page, const QString& id, const QDir& out)
+{
+    const auto dropOn = [page](const QStringList& paths) {
+        QMimeData mime;
+        QList<QUrl> urls;
+        for (const auto& path : paths) urls << QUrl::fromLocalFile(path);
+        mime.setUrls(urls);
+        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(page, &enter);
+        QDropEvent event(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(page, &event);
+    };
+    out.mkpath("example");
+    const QDir files(out.absoluteFilePath("example"));
+    if (id == "encoding.base64") {
+        if (auto* input = page->findChild<QPlainTextEdit*>("inputText")) input->setPlainText(QStringLiteral("你好，Toolbox！"));
+    } else if (id == "utility.batch_rename") {
+        QStringList paths;
+        for (const auto* name : {"IMG_0412.jpg", "IMG_0413.jpg", "IMG_0414.jpg", "截图 2026-12-20.png", "notes.txt"}) {
+            paths << files.filePath(QString::fromUtf8(name));
+            QFile file(paths.last());
+            if (!file.open(QIODevice::WriteOnly)) return;
+        }
+        dropOn(paths);
+        if (auto* find = page->findChild<QLineEdit*>("renameFind")) find->setText("IMG_");
+        if (auto* replace = page->findChild<QLineEdit*>("renameReplace")) replace->setText(QStringLiteral("旅行-"));
+    } else if (id == "image.phantom_tank") {
+        QStringList paths;
+        for (const bool dark : {false, true}) {
+            QImage image(400, 280, QImage::Format_RGB32);
+            image.fill(dark ? QColor(16, 16, 16) : QColor(207, 216, 226));
+            QPainter painter(&image);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(dark ? QColor(238, 238, 238) : QColor(75, 90, 105));
+            if (dark) painter.drawEllipse(QPoint(200, 140), 90, 90);
+            else painter.drawPolygon(QPolygon({{40, 280}, {200, 60}, {360, 280}}));
+            painter.end();
+            paths << files.filePath(dark ? "dark.png" : "light.png");
+            image.save(paths.last());
+        }
+        dropOn(paths);
+        // Unfolded, the settings are the tallest part of this page.
+        if (auto* more = page->findChild<QPushButton*>("moreOptions")) more->setChecked(true);
+    }
 }
 }
 
@@ -210,6 +281,39 @@ int main(int argc, char* argv[])
         QFile json(out.filePath("themes-report.json"));
         if (!json.open(QIODevice::WriteOnly)) return 1;
         json.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
+        window->close();
+        return 0;
+    }
+    // --pages a,b renders only those pages, empty and with example content, in every theme.
+    if (const auto at = args.indexOf(QStringLiteral("--pages")); at > 0 && at + 1 < args.size()) {
+        auto* mgr = ui::themeManager();
+        if (!mgr) return 1;
+        QJsonArray report;
+        for (const bool filled : {false, true}) for (const QString& tid : {QStringLiteral("classic"), QStringLiteral("obsidian-workbench"), QStringLiteral("editorial-paper"), QStringLiteral("braun-instrument"), QStringLiteral("zenith-inset")}) {
+            if (!filled && tid != "classic") continue;
+            mgr->setActiveTheme(tid, {});
+            for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
+                eTheme->setThemeMode(mode);
+                settle(300);
+                for (const auto& size : {QSize(1000, 700), QSize(640, 480), QSize(1400, 900)}) {
+                    window->resize(size);
+                    for (const auto& id : args.at(at + 1).split(',')) {
+                        window->navigation(window->pageKey(id));
+                        settle(180);
+                        auto* page = window->findChild<LazyToolPage*>(id);
+                        if (!page || !page->page()) { qCritical("UiGallery: no such page"); return 1; }
+                        if (filled && !page->property("filled").toBool()) { fillExample(page->page(), id, out); page->setProperty("filled", true); settle(150); }
+                        const auto file = QString("%1-%2-%3x%4-%5-%6.png").arg(filled ? "filled" : "empty", tid).arg(size.width()).arg(size.height())
+                            .arg(mode == ElaThemeType::Light ? "light" : "dark", id);
+                        window->grab().save(out.filePath(file));
+                        report.append(QJsonObject{{"file", file}, {"issues", inspect(window, page)}});
+                    }
+                }
+            }
+        }
+        QFile json(out.filePath("report.json"));
+        if (!json.open(QIODevice::WriteOnly)) return 1;
+        json.write(QJsonDocument(report).toJson());
         window->close();
         return 0;
     }

@@ -1,6 +1,7 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "RenameTypes.h"
+#include "ToolFrame.h"
 
 #include <QFutureWatcher>
 #include <QList>
@@ -13,8 +14,8 @@ class ElaLineEdit;
 class ElaSpinBox;
 class ElaComboBox;
 class ElaCheckBox;
-class QLabel;
-class QTabWidget;
+class QAction;
+class QPushButton;
 class QTableWidget;
 class QTableWidgetItem;
 namespace ui { class FunProgressBar; }
@@ -30,7 +31,6 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void changeEvent(QEvent* event) override;
 
 private slots:
     void onAddFilesClicked();
@@ -52,7 +52,9 @@ private:
     };
 
     void setupUi();
-    void retranslateUi();
+    void retranslate() override;
+    void showRule();
+    void updateOptionsHint();
     void addFilesToList(const QStringList& paths);
     void startDirectoryScan(const QStringList& dirs, const QStringList& directFiles = {});
     void setBusy(bool busy, const QString& statusText = {});
@@ -62,51 +64,55 @@ private:
     void updateFileActions();
     RenameRule currentRule() const;
 
-    // Header labels
-    QLabel* m_titleLabel = nullptr;
-    QLabel* m_hintLabel = nullptr;
+    ui::ToolFrame* m_frame = nullptr;
 
-    // Tab & rule widgets
-    QTabWidget* m_ruleTabs = nullptr;
+    // One row of controls per rule; the segments choose which one is shown.
+    ui::Segmented* m_rules = nullptr;
+    QList<QWidget*> m_ruleRows;
+    QList<QWidget*> m_optionRows;
+    ui::MoreOptions* m_more = nullptr;
+    QList<QLabel*> m_numberLabels;
 
-    // Tab 1: Replace & Regex
+    // Replace & Regex
     ElaLineEdit* m_findEdit = nullptr;
     ElaLineEdit* m_replaceEdit = nullptr;
     ElaCheckBox* m_caseSensitiveCheck = nullptr;
     ElaCheckBox* m_regexCheck = nullptr;
     ElaCheckBox* m_applyExtCheck = nullptr;
 
-    // Tab 2: Insert
+    // Insert
     ElaLineEdit* m_prefixEdit = nullptr;
     ElaLineEdit* m_suffixEdit = nullptr;
 
-    // Tab 3: Numbering
+    // Numbering
     ElaSpinBox* m_startSpinBox = nullptr;
     ElaSpinBox* m_stepSpinBox = nullptr;
     ElaSpinBox* m_digitsSpinBox = nullptr;
     ElaComboBox* m_numberPosCombo = nullptr;
     ElaLineEdit* m_numberSeparatorEdit = nullptr;
 
-    // Tab 4: Change Case
+    // Change Case
     ElaComboBox* m_caseTypeCombo = nullptr;
     ElaComboBox* m_caseScopeCombo = nullptr;
 
-    // Action buttons
-    ElaPushButton* m_addFilesBtn = nullptr;
-    ElaPushButton* m_addFolderBtn = nullptr;
-    ElaPushButton* m_clearBtn = nullptr;
-    ElaPushButton* m_removeSelectedBtn = nullptr;
-    ElaPushButton* m_moveUpBtn = nullptr;
-    ElaPushButton* m_moveDownBtn = nullptr;
+    // File list
+    ui::Pane m_list;
+    QPushButton* m_addBtn = nullptr;
+    QAction* m_addFilesAction = nullptr;
+    QAction* m_addFolderAction = nullptr;
+    QPushButton* m_removeSelectedBtn = nullptr;
+    QPushButton* m_moveUpBtn = nullptr;
+    QPushButton* m_moveDownBtn = nullptr;
+    QPushButton* m_clearBtn = nullptr;
+    QFrame* m_dropZone = nullptr;
+    QLabel* m_dropLabel = nullptr;
+    QPushButton* m_chooseBtn = nullptr;
+    QTableWidget* m_previewTable = nullptr;
 
     ElaPushButton* m_executeBtn = nullptr;
     ElaPushButton* m_cancelBtn = nullptr;
-    ElaPushButton* m_undoBtn = nullptr;
-    QLabel* m_statusSummaryLabel = nullptr;
+    QPushButton* m_undoBtn = nullptr;
     ui::FunProgressBar* m_progressBar = nullptr;
-
-    // Preview table
-    QTableWidget* m_previewTable = nullptr;
 
     // Data state
     QStringList m_filePaths;
@@ -116,7 +122,6 @@ private:
     QFutureWatcher<ExecutionOutcome>* m_execWatcher = nullptr;
     std::shared_ptr<std::atomic_bool> m_cancelToken;
     bool m_busy = false;
-    bool m_hasExecuted = false;
 };
 
 } // namespace batch_rename

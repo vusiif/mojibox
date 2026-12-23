@@ -26,6 +26,14 @@ struct ScrollPage {
     QWidget* content = nullptr;
     QVBoxLayout* layout = nullptr;
 };
+// The only text sizes for new pages, in points.
+inline constexpr int kTitleSize = 16, kSectionSize = 11, kBodySize = 10, kNoteSize = 9;
+// Page margin, gap between parts and control height, in pixels.
+struct Density {
+    int margin = 16, gap = 12, control = 32;
+};
+Density activeDensity();
+QString menuStyleSheet();
 void initializeTheme(const QObject* lifetime, theme::ThemeManager* manager = nullptr);
 theme::ThemeManager* themeManager();
 theme::ThemePalette activePalette();
