@@ -77,6 +77,7 @@ private slots:
     void residualPolishImprovesAndGuardsRegression();
     void deepGuessFillsWhatIsLeft();
     void deepGuessStopsAndGoesOn();
+    void deepGuessRewordsWrongGuesses();
     void sectionsAreVoted();
     void voteSurvivesFailuresAndResumes();
     void partialReplies();
@@ -835,6 +836,67 @@ void TestAiRefinement::deepGuessFillsWhatIsLeft() {
     QVERIFY(!ai.guessExplanation().isEmpty());
     ai.reset();
     QVERIFY(!ai.hasGuess()); QVERIFY(!ai.canGuess());
+}
+void TestAiRefinement::deepGuessRewordsWrongGuesses() {
+    // The user's case: 法 lost both bytes, 释 kept one, and the refinement read 公仆.
+    const QString truth = QStringLiteral("2026年6月29日 法释〔2026〕12号公布"), wrong = QStringLiteral("2026年6月29日 公仆。2026第12号公告");
+    const auto local = std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(garbled(truth)));
+    QVERIFY(local->success); QCOMPARE(local->text.size(), truth.size());
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    MojibakeAi ai(&settings);
+    server.response = sectionReply(wrong);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(ai.text(), wrong);
+    // Nothing is □, but there is something to check.
+    QCOMPARE(ai.guessCount(), 0); QVERIFY(ai.canGuess()); QCOMPARE(ai.guessSections(), 1);
+    QList<QJsonObject> asked;
+    QJsonArray fixes;
+    QJsonObject fills;
+    server.onRequest = [&](const QByteArray& body) {
+        asked << refinementPrompt(body);
+        const bool first = asked.size() == 1;
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"fills", first ? QJsonObject{} : fills}, {"fixes", first ? fixes : QJsonArray{}}}).toJson(QJsonDocument::Compact)));
+    };
+    const auto fix = [](const char16_t* from, const QStringList& to) {
+        return QJsonObject{{"from", QString::fromUtf16(from)}, {"to", QJsonArray::fromStringList(to)}};
+    };
+    // What the user expected cannot be: the byte CD survived. The next request says what can.
+    // Changes to certain characters, of another length or of text that is not there are ignored.
+    fixes = {fix(u"29日 公仆", {QStringLiteral("29日 公布"), QStringLiteral("29日 公示")}), fix(u"6月", {QStringLiteral("7月")}),
+             fix(u"公告", {QStringLiteral("公告栏")}), fix(u"没有这句", {QStringLiteral("也没有它")})};
+    fills = {{"1", QJsonArray{QStringLiteral("法释")}}};
+    ai.guess();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(asked.size(), 2);
+    QVERIFY(asked[0].value("gaps").toArray().isEmpty());
+    QVERIFY(asked[1].value("text").toString().contains(QStringLiteral("⟦1:公仆⟧")));
+    const auto gap = asked[1].value("gaps").toArray().at(0).toObject();
+    QCOMPARE(gap.value("rejected").toArray().size(), 2);
+    QCOMPARE(gap.value("possible").toArray().size(), 2);
+    QVERIFY(gap.value("possible").toArray().at(1).toString().contains(QStringLiteral("释")));
+    QVERIFY(ai.hasGuess());
+    QCOMPARE(ai.guessText(), QStringLiteral("2026年6月29日 法释。2026第12号公告"));
+    QCOMPARE(garbled(ai.guessText()), local->source);
+    for (qsizetype i = 0; i < wrong.size(); ++i)
+        QCOMPARE(ai.guessEvidence()[i], ai.guessText()[i] == wrong[i] ? ai.evidence()[i] : MojibakeAi::GuessMark);
+    QCOMPARE(ai.text(), wrong);
+    // A complete guess starts over; corrections that never fit leave the text as it was.
+    asked.clear();
+    fills = {{"1", QJsonArray{QStringLiteral("公示")}}};
+    ai.guess();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(asked.size(), MojibakeAi::GuessRounds);
+    QVERIFY(!ai.hasGuess()); QCOMPARE(ai.text(), wrong);
+    // Nothing to fix is an answer too.
+    asked.clear(); fixes = {};
+    ai.guess();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(asked.size(), 1); QVERIFY(!ai.hasGuess());
 }
 void TestAiRefinement::deepGuessStopsAndGoesOn() {
     // Three paragraphs long enough for a request each.

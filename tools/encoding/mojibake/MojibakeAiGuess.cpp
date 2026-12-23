@@ -7,11 +7,15 @@
 #include <QJsonObject>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <numeric>
 using namespace mojibake;
 namespace {
 constexpr qsizetype GuessBefore = 300, GuessAfter = 150;  // read-only text sent on each side
 constexpr int KeptHints = 6, FittingHints = 3;
+constexpr int PossibleCharacters = 40;                      // listed per half-surviving character the model wants changed
+constexpr qsizetype FixCharacters = 24, FixesPerReply = 40;
 bool lost(const LossyRecovery& r, const qsizetype i) { return static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Unknown; }
+bool certain(const LossyRecovery& r, const qsizetype i) { return static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact; }
 int lostCount(const LossyRecovery& r) { return static_cast<int>(r.evidence.count(static_cast<char>(CharEvidence::Unknown))); }
 // A run of lost characters must stay one line of visible characters.
 bool usable(const QString& fill) {
@@ -19,21 +23,113 @@ bool usable(const QString& fill) {
         return c.isSpace() || c == QChar(LossyGbkRecovery::UnknownMark) || c == QChar(0xfffd) || c.unicode() < 0x80;
     });
 }
+// Puts wording in place of characters that were guessed earlier. Characters whose
+// bytes all survived must stay; the others keep their mark where they do not change.
+bool reword(LossyRecovery& r, const qsizetype at, const QString& wording) {
+    auto next = r;
+    for (qsizetype i = 0; i < wording.size(); ++i) {
+        if (wording[i] == r.text[at + i]) continue;
+        qsizetype last = i;
+        for (qsizetype k = i; k < wording.size() && !certain(r, at + k); ++k) if (wording[k] != r.text[at + k]) last = k;
+        const auto part = wording.mid(i, last + 1 - i);
+        if (certain(r, at + i) || !usable(part) || !LossyGbkRecovery::replaceRun(next, at + i, part, MojibakeAi::GuessMark)) return false;
+        for (qsizetype k = i; k <= last; ++k) if (wording[k] == r.text[at + k]) next.evidence[at + k] = r.evidence[at + k];
+        i = last;
+    }
+    r = std::move(next);
+    return true;
+}
+// Where a quoted passage stands: only if it is there once, without □ and with something to change.
+qsizetype locate(const LossyRecovery& r, const qsizetype begin, const qsizetype end, const QString& quote) {
+    qsizetype found = -1;
+    for (auto at = r.text.indexOf(quote, begin); at >= 0 && at + quote.size() <= end; at = r.text.indexOf(quote, at + 1)) {
+        bool open = false, all = true;
+        for (qsizetype i = at; i < at + quote.size(); ++i) { open |= lost(r, i); all &= certain(r, i); }
+        if (open || all) continue;
+        if (found >= 0) return -1;
+        found = at;
+    }
+    return found;
+}
+// The gaps the model is asked about: every run of □, and the wordings it wanted to change but did not manage to.
+QList<RepairUnit> slotsOf(const LossyRecovery& r, const qsizetype begin, const qsizetype end, const QHash<qsizetype, MojibakeAi::GuessHint>& hints) {
+    auto all = MojibakeAi::guessGaps(r, begin, end);
+    for (auto it = hints.cbegin(); it != hints.cend(); ++it)
+        if (const auto n = it->length; n > 0 && it.key() >= begin && it.key() + n <= end)
+            all.append({.textBegin = it.key(), .textEnd = it.key() + n, .minLength = n, .maxLength = n});
+    std::ranges::sort(all, {}, &RepairUnit::textBegin);
+    return all;
+}
 struct Filled {
     std::shared_ptr<const LossyRecovery> text;  // null if nothing changed or the replay failed
     QHash<qsizetype, MojibakeAi::GuessHint> hints;
-    int byModel = 0, byWordModel = 0, left = 0;
+    int byModel = 0, byWordModel = 0, changed = 0, left = 0;
 };
 // Uses the first alternative of each gap that fits. In the last round, a gap whose
-// alternatives all failed takes the fitting text closest to them.
+// alternatives all failed takes the fitting text closest to them. Fixes go first, so that
+// the gaps next to them are judged in the corrected text; one that does not fit is
+// asked about again and finally dropped, which leaves the text as it was.
 Filled fillGaps(const LossyRecovery& base, const qsizetype begin, const qsizetype end, const QHash<int, QStringList>& fills,
-                QHash<qsizetype, MojibakeAi::GuessHint> hints, const bool last) {
+                const QList<MojibakeAi::GuessFix>& fixes, QHash<qsizetype, MojibakeAi::GuessHint> hints, const bool last) {
     Filled out;
     auto r = base;
-    const auto gaps = MojibakeAi::guessGaps(r, begin, end);
+    const auto gaps = slotsOf(r, begin, end, hints);
+    const auto asked = hints;
+    // Uses the first wording that fits, or keeps the failed ones for the next request.
+    const auto change = [&](const qsizetype at, const qsizetype length, const QStringList& wordings) {
+        auto hint = hints.take(at);
+        for (const auto& wording : wordings) {
+            if (wording.size() != length) continue;
+            if (reword(r, at, wording)) return;
+            if (!hint.rejected.contains(wording)) hint.rejected.prepend(wording);
+        }
+        if (last || wordings.isEmpty() || hint.rejected.isEmpty()) return;
+        while (hint.rejected.size() > KeptHints) hint.rejected.removeLast();
+        hint.length = static_cast<int>(length);
+        hint.fitting.clear();
+        for (const auto& c : LossyGbkRecovery::candidates(r, at, at + length, FittingHints, 64, hint.rejected)) hint.fitting << c.text;
+        hints.insert(at, hint);
+        ++out.left;
+    };
+    for (qsizetype k = 0; k < gaps.size(); ++k)
+        if (asked.value(gaps[k].textBegin).length > 0) change(gaps[k].textBegin, gaps[k].textEnd - gaps[k].textBegin, fills.value(static_cast<int>(k + 1)));
+    for (const auto& fix : fixes) {
+        // The quote refers to the text the model saw.
+        const auto quoted = locate(base, begin, end, fix.from);
+        if (quoted < 0) continue;
+        const auto size = fix.from.size();
+        QStringList valid;
+        auto first = size, stop = qsizetype{0};  // the part of the quote that any wording changes
+        for (const auto& wording : fix.to) {
+            if (wording.size() != size) continue;
+            auto from = size, to = qsizetype{0};
+            bool allowed = true;
+            for (qsizetype i = 0; i < size; ++i) if (wording[i] != fix.from[i]) { allowed &= !certain(base, quoted + i); from = std::min(from, i); to = i + 1; }
+            if (!allowed || !to) continue;
+            valid << wording; first = std::min(first, from); stop = std::max(stop, to);
+        }
+        if (valid.isEmpty()) continue;
+        // Ask again about the whole run of guessed characters, as the word may be wrong as a whole.
+        while (first > 0 && !certain(base, quoted + first - 1)) --first;
+        while (stop < size && !certain(base, quoted + stop)) ++stop;
+        const auto at = quoted + first, to = quoted + stop;
+        if (to - at > FixCharacters) continue;
+        const auto overlaps = [&](const auto& hint, const qsizetype from) { return hint.length > 0 && from < to && from + hint.length > at; };
+        bool taken = false;
+        for (auto it = asked.cbegin(); it != asked.cend(); ++it) taken |= overlaps(*it, it.key());
+        for (auto it = hints.cbegin(); it != hints.cend(); ++it) taken |= overlaps(*it, it.key());
+        if (taken) continue;
+        QStringList wordings;
+        for (const auto& wording : valid) wordings << wording.mid(first, stop - first);
+        change(at, to - at, wordings);
+    }
+    for (qsizetype i = begin; i < end; ++i)
+        out.changed += !lost(base, i) && base.evidence[i] != MojibakeAi::GuessMark && r.text[i] != base.text[i];
+    const bool reworded = r.text != base.text;
     for (qsizetype k = 0; k < gaps.size(); ++k) {
         const auto at = gaps[k].textBegin;
         const auto length = gaps[k].textEnd - at;
+        if (!lost(base, at)) continue;
         auto& hint = hints[at];
         bool done = false;
         for (const auto& fill : fills.value(static_cast<int>(k + 1))) {
@@ -60,7 +156,7 @@ Filled fillGaps(const LossyRecovery& base, const qsizetype begin, const qsizetyp
         for (const auto& c : near) hint.fitting << c.text;
         out.left += static_cast<int>(length);
     }
-    if (out.byModel + out.byWordModel > 0) {
+    if (reworded || out.byModel + out.byWordModel > 0) {
         // fits() checked each gap in its surroundings; this is the promise made to the user.
         if (LossyGbkRecovery::lossyUtf8(r.bytes, r.replacement) == r.source) out.text = std::make_shared<const LossyRecovery>(std::move(r));
         else { out = {}; out.left = 1; return out; }
@@ -85,11 +181,13 @@ std::vector<MojibakeAi::GuessSection> MojibakeAi::planGuess(const LossyRecovery&
     std::vector<GuessSection> sections;
     qsizetype begin = 0;
     int gaps = 0;
+    bool open = false;  // something in this part is not certain
     const auto size = std::min(r.text.size(), r.evidence.size());
     for (qsizetype i = 0; i < size; ++i) {
-        const bool gap = lost(r, i), open = gap && i + 1 < size && lost(r, i + 1);
-        gaps += gap && !open;
-        if (open) continue;  // never cut a gap
+        const bool gap = lost(r, i), goesOn = gap && i + 1 < size && lost(r, i + 1);
+        gaps += gap && !goesOn;
+        open |= !certain(r, i);
+        if (goesOn) continue;  // never cut a gap
         const auto c = r.text[i];
         const auto length = i + 1 - begin;
         const bool full = length >= GuessCharacters || gaps >= GuessGaps;
@@ -97,8 +195,8 @@ std::vector<MojibakeAi::GuessSection> MojibakeAi::planGuess(const LossyRecovery&
         const bool sentence = !gap && QStringView(u"。！？；").contains(c);
         const bool paragraph = c == u'\n';
         if (i + 1 < size && !(full && (paragraph || (sentence && (length >= 3 * GuessCharacters / 2 || gaps >= 5 * GuessGaps / 4)))) && !overfull) continue;
-        if (gaps) sections.push_back({.textBegin = begin, .textEnd = i + 1});
-        begin = i + 1; gaps = 0;
+        if (open) sections.push_back({.textBegin = begin, .textEnd = i + 1});
+        begin = i + 1; gaps = 0; open = false;
     }
     return sections;
 }
@@ -107,16 +205,23 @@ QJsonObject MojibakeAi::guessRequest(const LossyRecovery& r, const qsizetype tex
     QString text;
     QJsonArray list;
     auto at = textBegin;
-    const auto gaps = guessGaps(r, textBegin, textEnd);
+    const auto gaps = slotsOf(r, textBegin, textEnd, hints);
     for (qsizetype k = 0; k < gaps.size(); ++k) {
         const auto& gap = gaps[k];
+        const auto current = r.text.mid(gap.textBegin, gap.textEnd - gap.textBegin);
         text += r.text.mid(at, gap.textBegin - at) + QStringLiteral("⟦%1:").arg(k + 1)
-              + QString(gap.textEnd - gap.textBegin, QChar(LossyGbkRecovery::UnknownMark)) + QStringLiteral("⟧");
+              + current + QStringLiteral("⟧");
         at = gap.textEnd;
         QJsonObject entry{{"id", QString::number(k + 1)}, {"length", gap.maxLength}};
         if (const auto hint = hints.constFind(gap.textBegin); hint != hints.cend()) {
             if (!hint->rejected.isEmpty()) entry.insert("rejected", QJsonArray::fromStringList(hint->rejected));
             if (!hint->fitting.isEmpty()) entry.insert("fitting", QJsonArray::fromStringList(hint->fitting));
+            if (hint->length > 0) {
+                QJsonArray possible;
+                for (auto i = gap.textBegin; i < gap.textEnd; ++i)
+                    possible.append(certain(r, i) ? QString(r.text[i]) : LossyGbkRecovery::alternatives(r, i, PossibleCharacters));
+                entry.insert("possible", possible);
+            }
         }
         list.append(entry);
     }
@@ -139,13 +244,28 @@ QHash<int, QStringList> MojibakeAi::parseGuesses(const QJsonObject& o) {
     }
     return parsed;
 }
+QList<MojibakeAi::GuessFix> MojibakeAi::parseGuessFixes(const QJsonObject& o) {
+    QList<GuessFix> parsed;
+    for (const auto& value : o.value("fixes").toArray()) {
+        const auto entry = value.toObject();
+        GuessFix fix{.from = entry.value("from").toString(), .to = {}};
+        const auto to = entry.value("to");
+        if (to.isString()) fix.to << to.toString();
+        for (const auto& wording : to.toArray()) if (wording.isString() && fix.to.size() < 8) fix.to << wording.toString();
+        if (!fix.from.isEmpty() && !fix.to.isEmpty() && parsed.size() < FixesPerReply) parsed.append(fix);
+    }
+    return parsed;
+}
 ai::Request MojibakeAi::buildGuessRequest(const QJsonObject& context, const QString& localeOrLanguage) {
     return {
         .systemPrompt = promptForContext(context, localeOrLanguage),
         .payload = context,
         .boundedThinking = true,
         .allowOutputLimited = true,
-        .acceptsReply = [](const QJsonObject& json, bool) { return !parseGuesses(json).isEmpty(); }
+        // Without gaps, a reply that finds nothing to fix is complete.
+        .acceptsReply = [gapless = context.value("gaps").toArray().isEmpty()](const QJsonObject& json, bool) {
+            return !parseGuesses(json).isEmpty() || !parseGuessFixes(json).isEmpty() || (gapless && json.value("fixes").isArray());
+        }
     };
 }
 int MojibakeAi::guessCount() const {
@@ -156,16 +276,20 @@ int MojibakeAi::guessCount() const {
 }
 void MojibakeAi::guess() {
     if (!configured() || !canGuess()) return;
-    if (!m_guess || m_guessBase != m_revision || !lostCount(*m_guess)) {
+    if (!m_guess || m_guessBase != m_revision || (m_guessChecked >= m_guess->text.size() && !lostCount(*m_guess))) {
         const auto base = recovery();
         if (!base) { m_status = tr("Deep guess is not possible: the current text does not reproduce the damaged text."); emit changed(); return; }
         m_guess = base; m_guessBase = m_revision; ++m_guessRevision;
         m_guessTotal = lostCount(*base);
-        m_guessFilled = m_guessLocal = 0;
+        m_guessFilled = m_guessLocal = m_guessChanged = 0; m_guessChecked = 0;
     }
     ++m_generation;
     m_verifying = 0;
     m_guessQueue = planGuess(*m_guess);
+    // Going on: parts that were read before are asked about again only if they still have gaps.
+    std::erase_if(m_guessQueue, [this](const GuessSection& part) {
+        return part.textEnd <= m_guessChecked && guessGaps(*m_guess, part.textBegin, part.textEnd).isEmpty();
+    });
     m_guessNext = 0; m_guessSplits = 0; m_requests = 0;
     m_guessStatus.clear(); m_received.clear();
     m_guessing = m_busy = true;
@@ -175,7 +299,7 @@ void MojibakeAi::guess() {
 void MojibakeAi::dispatchGuess() {
     if (!m_guessing) return;
     if (m_running.front() >= 0 || m_verifying > 0 || m_services.front()->isBusy()) { updateStatus(); emit changed(); return; }
-    if (m_guessNext >= static_cast<int>(m_guessQueue.size())) { finishGuess(tr("Deep guess finished.")); return; }
+    if (m_guessNext >= static_cast<int>(m_guessQueue.size())) { m_guessChecked = m_guess->text.size(); finishGuess(tr("Deep guess finished.")); return; }
     if (m_requests >= MaxRequestsPerRun) {
         finishGuess(tr("Deep guess paused after %1 requests in one run.").arg(MaxRequestsPerRun));
         return;
@@ -192,7 +316,7 @@ void MojibakeAi::dispatchGuess() {
     m_services.front()->analyze(config, buildGuessRequest(request, m_settings->locale()));
     if (generation == m_generation && m_guessing) { updateStatus(); emit changed(); }
 }
-void MojibakeAi::applyGuess(const QHash<int, QStringList>& fills) {
+void MojibakeAi::applyGuess(const QJsonObject& reply) {
     if (!m_guessing || !m_guess || m_guessNext >= static_cast<int>(m_guessQueue.size())) return;
     const auto section = m_guessQueue[m_guessNext];
     const bool last = section.rounds >= GuessRounds;
@@ -205,31 +329,35 @@ void MojibakeAi::applyGuess(const QHash<int, QStringList>& fills) {
         const auto filled = watcher->result();
         if (filled.text) {
             m_guess = filled.text; ++m_guessRevision;
-            m_guessFilled += filled.byModel; m_guessLocal += filled.byWordModel;
+            m_guessFilled += filled.byModel; m_guessLocal += filled.byWordModel; m_guessChanged += filled.changed;
         }
-        if (last || !filled.left) ++m_guessNext;
+        if (last || !filled.left) { m_guessChecked = std::max(m_guessChecked, m_guessQueue[m_guessNext].textEnd); ++m_guessNext; }
         else m_guessQueue[m_guessNext].hints = filled.hints;
         updateStatus(); emit changed();
         QMetaObject::invokeMethod(this, [this, generation] {
             if (generation == m_generation) dispatchGuess();
         }, Qt::QueuedConnection);
     });
-    watcher->setFuture(QtConcurrent::run([base = m_guess, section, fills, last] {
-        return fillGaps(*base, section.textBegin, section.textEnd, fills, section.hints, last);
+    watcher->setFuture(QtConcurrent::run([base = m_guess, section, fills = parseGuesses(reply), fixes = parseGuessFixes(reply), last] {
+        return fillGaps(*base, section.textBegin, section.textEnd, fills, fixes, section.hints, last);
     }));
     updateStatus(); emit changed();
 }
 void MojibakeAi::failGuess(const bool outputLimited, const QString& error) {
     auto& section = m_guessQueue[m_guessNext];
     const auto gaps = guessGaps(*m_guess, section.textBegin, section.textEnd);
-    if (!outputLimited || gaps.size() < 2 || m_guessSplits >= MaxAutomaticSplits) {
+    // Cut before a gap, or in the middle where there are none to share out.
+    auto cut = gaps.size() < 2 ? std::midpoint(section.textBegin, section.textEnd) : gaps[gaps.size() / 2].textBegin;
+    while (cut > section.textBegin && lost(*m_guess, cut) && lost(*m_guess, cut - 1)) --cut;
+    if (!outputLimited || cut - section.textBegin < 1 || (gaps.size() < 2 && section.textEnd - section.textBegin < GuessCharacters / 4)
+        || m_guessSplits >= MaxAutomaticSplits) {
         finishGuess(tr("Deep guess stopped: %1").arg(error));
         return;
     }
     ++m_guessSplits;
     GuessSection rest = section;
     section.rounds = rest.rounds = 0;
-    section.textEnd = rest.textBegin = gaps[gaps.size() / 2].textBegin;
+    section.textEnd = rest.textBegin = cut;
     m_guessQueue.insert(m_guessQueue.begin() + m_guessNext + 1, std::move(rest));
     QMetaObject::invokeMethod(this, [this, generation = m_generation] {
         if (generation == m_generation) dispatchGuess();
@@ -245,9 +373,10 @@ void MojibakeAi::finishGuess(const QString& status) {
     m_guessQueue.clear();
     const int left = m_guess ? lostCount(*m_guess) : 0;
     m_guessStatus = status + ' ' + tr("%1 of %2 lost characters are filled.").arg(m_guessTotal - left).arg(m_guessTotal);
-    if (left) m_guessStatus += ' ' + tr("Click “AI deep guess” again to continue with the rest.");
+    if (m_guessChanged) m_guessStatus += ' ' + tr("%1 characters guessed earlier were changed.").arg(m_guessChanged);
+    if (left || (m_guess && m_guessChecked < m_guess->text.size())) m_guessStatus += ' ' + tr("Click “AI deep guess” again to continue with the rest.");
     // Nothing was filled: a card with the same text as the refined one would only confuse.
-    if (m_guessTotal == left) { m_guess.reset(); ++m_guessRevision; }
+    if (m_guessTotal == left && !m_guessChanged) { m_guess.reset(); ++m_guessRevision; }
     m_status = m_guessStatus;
     emit changed();
 }
@@ -258,6 +387,7 @@ QStringList MojibakeAi::guessExplanation() const {
     lines << tr("Garbling this text again gives exactly the damaged text you started from, but so would many other texts.");
     lines << tr("Of %1 lost characters, %2 were worded by the model and %3 chosen by the local word model because no wording of the model fitted; %4 are still open.")
                  .arg(m_guessTotal).arg(m_guessFilled).arg(m_guessLocal).arg(lostCount(*m_guess));
+    if (m_guessChanged) lines << tr("%1 characters that had been guessed before, from one surviving byte or by the AI refinement, were changed because the model found that they read wrongly.").arg(m_guessChanged);
     lines << tr("All other characters are the same as in the text the guess started from.");
     if (m_guessBase != m_revision) lines << tr("The AI refined text has changed since. Run the deep guess again to start from the new one.");
     if (!m_guessStatus.isEmpty()) lines << m_guessStatus;

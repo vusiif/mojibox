@@ -187,11 +187,11 @@ void MojibakeAiPanel::update(const State& state) {
     m_review->setText(MojibakePage::tr("Review with readable context…"));
     m_review->setVisible(configured && lossyTop && !state.analyzing && m_ai->canReview());
     const bool guessable = configured && lossyTop && !state.analyzing && m_ai->canGuess();
-    m_guess->setText(MojibakePage::tr("AI deep guess (%n □)", nullptr, m_ai->guessCount()));
+    m_guess->setText(m_ai->guessCount() ? MojibakePage::tr("AI deep guess (%n □)", nullptr, m_ai->guessCount()) : MojibakePage::tr("AI deep guess"));
     m_guess->setVisible(guessable);
     m_guessHint->setVisible(guessable);
     if (guessable)
-        m_guessHint->setText(MojibakePage::tr("AI deep guess lets %1 make up wording for the remaining □ so that the text can be read. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.")
+        m_guessHint->setText(MojibakePage::tr("AI deep guess lets %1 make up wording for the remaining □ and replace guessed characters that read wrongly, so that the text can be read. Characters whose bytes survived never change. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.")
             .arg(m_ai->target()).arg(m_ai->guessSections()).arg(MojibakeAi::GuessRounds));
     m_cancel->setVisible(busy);
     m_received->setText(MojibakePage::tr("Received AI output"));

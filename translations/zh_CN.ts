@@ -1495,6 +1495,14 @@ Unavailable</source>
             <translation>「AI 精修版」之后又改过。重新深度猜测，会从新的文本开始。</translation>
         </message>
         <message>
+            <source>%1 characters guessed earlier were changed.</source>
+            <translation>改掉了 %1 个先前推测的字。</translation>
+        </message>
+        <message>
+            <source>%1 characters that had been guessed before, from one surviving byte or by the AI refinement, were changed because the model found that they read wrongly.</source>
+            <translation>另有 %1 个先前推测的字（只剩一个字节，或由 AI 精修补上）被改掉，因为模型认为读不通。</translation>
+        </message>
+        <message>
             <source>All other characters are the same as in the text the guess started from.</source>
             <translation>其余的字与猜测前的文本相同。</translation>
         </message>
@@ -1964,8 +1972,8 @@ Unavailable</source>
     <context>
         <name>MojibakePage</name>
         <message>
-            <source>AI deep guess lets %1 make up wording for the remaining □ so that the text can be read. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.</source>
-            <translation>「AI 深度猜测」让 %1 自由发挥，把剩下的 □ 填成通顺的文字。只采用重新弄乱后能得到同样乱码的填法，结果另列一张卡片，不是原文。它会把精修后的文本分 %2 段发送，每段最多 %3 次请求，会产生 API 费用。</translation>
+            <source>AI deep guess lets %1 make up wording for the remaining □ and replace guessed characters that read wrongly, so that the text can be read. Characters whose bytes survived never change. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.</source>
+            <translation>「AI 深度猜测」让 %1 自由发挥，把剩下的 □ 填成通顺的文字，并改掉读不通的推测字；字节完整的字不会动。只采用重新弄乱后能得到同样乱码的填法，结果另列一张卡片，不是原文。它会把精修后的文本分 %2 段发送，每段最多 %3 次请求，会产生 API 费用。</translation>
         </message>
         <message>
             <source>Readable wording made up by AI; gives the same garbled text</source>
