@@ -300,12 +300,20 @@ void TestUi::compactToolPages()
             QVERIFY(!scroll->isAncestorOf(generate));
         } else if (id == "prime") {
             auto* input = page->findChild<ElaLineEdit*>("primeInput");
-            auto* analyze = page->findChild<ElaPushButton*>("primeAnalyze");
+            auto* factors = page->findChild<QPlainTextEdit*>("primeFactors");
             auto* divisors = page->findChild<QPlainTextEdit*>("primeDivisors");
-            QVERIFY(input && analyze && divisors);
+            QVERIFY(input && factors && divisors);
+            // Results follow the input without a button, and none outlives its number.
             input->setText("13835058055282163712");
-            analyze->click();
             QVERIFY(divisors->toPlainText().contains("13835058055282163712"));
+            input->clear();
+            QVERIFY(factors->toPlainText().isEmpty() && divisors->toPlainText().isEmpty());
+            input->setText("12x");
+            QVERIFY(!factors->toPlainText().isEmpty() && divisors->toPlainText().isEmpty());
+            input->clear();
+            QTest::keyClicks(input, "1,2");
+            QCOMPARE(factors->toPlainText(), QStringLiteral("12 = 2^2 × 3"));
+            QVERIFY(testui::saveUiShot(page, "prime.png"));
         } else if (id == "polynomial") {
             auto* degree = page->findChild<ElaComboBox*>("polynomialDegree");
             QVERIFY(degree && degree->findData(4) >= 0);

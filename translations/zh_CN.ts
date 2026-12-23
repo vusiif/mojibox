@@ -7785,12 +7785,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>例如 75600, 2147483647, 1000000007, 或 1234567890123456789</translation>
         </message>
         <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="75" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="336" />
-            <source>🔍 Factorize &amp; Test</source>
-            <translation>🔍 分解因数与检测</translation>
-        </message>
-        <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="84" />
             <location filename="../tools/math/prime/PrimePage.cpp" line="335" />
             <source>Presets:</source>

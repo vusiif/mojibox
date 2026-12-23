@@ -6,9 +6,7 @@
 class ElaPushButton;
 class ElaLineEdit;
 class ElaPlainTextEdit;
-class QBoxLayout;
 class QLabel;
-class QResizeEvent;
 
 namespace prime {
 
@@ -21,28 +19,25 @@ public:
 
 protected:
     void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
-    void onAnalyzeClicked();
+    void onInputChanged();
     void onPrevPrimeClicked();
     void onNextPrimeClicked();
-    void onPresetClicked(const QString& val);
     void onCopyFactorsClicked();
     void onCopyDivisorsClicked();
 
 private:
     void retranslate();
     void runAnalysis(uint64_t n);
+    void showNoResult(const QString& status, const QString& explanation);
 
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
-    QBoxLayout* m_inputLayout{nullptr};
 
     // Inputs
     QLabel* m_inputHeader{nullptr};
     ElaLineEdit* m_inputEdit{nullptr};
-    ElaPushButton* m_analyzeBtn{nullptr};
 
     // Presets
     QLabel* m_presetsLabel{nullptr};

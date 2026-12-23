@@ -15,7 +15,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
-#include <QResizeEvent>
 #include <QTextOption>
 #include <QVBoxLayout>
 
@@ -61,25 +60,13 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     m_inputHeader->setWordWrap(true);
     inputCardLayout->addWidget(m_inputHeader);
 
-    auto* inputRow = new QHBoxLayout;
-    m_inputLayout = inputRow;
-    inputRow->setSpacing(10);
-
     m_inputEdit = new ElaLineEdit(inputCard);
     m_inputEdit->setObjectName("primeInput");
     m_inputHeader->setBuddy(m_inputEdit);
     m_inputEdit->setPlaceholderText(tr("e.g. 75600, 2147483647, 1000000007, or 1234567890123456789"));
     m_inputEdit->setText("75600");
 
-    m_analyzeBtn = new ElaPushButton(inputCard);
-    ui::setButtonText(m_analyzeBtn, tr("🔍 Factorize & Test"));
-    m_analyzeBtn->setObjectName("primeAnalyze");
-    ui::primaryButton(m_analyzeBtn);
-    m_analyzeBtn->setMinimumHeight(36);
-
-    inputRow->addWidget(m_inputEdit, 1);
-    inputRow->addWidget(m_analyzeBtn, 0, Qt::AlignLeft);
-    inputCardLayout->addLayout(inputRow);
+    inputCardLayout->addWidget(m_inputEdit);
 
     m_presetsLabel = ui::label(tr("Presets:"), 9, ui::Tone::Secondary, inputCard);
     inputCardLayout->addWidget(m_presetsLabel);
@@ -195,13 +182,13 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     contentLayout->addWidget(divisorCard);
 
     // Connections
-    connect(m_analyzeBtn, &ElaPushButton::clicked, this, &PrimePage::onAnalyzeClicked);
-    connect(m_inputEdit, &ElaLineEdit::returnPressed, this, &PrimePage::onAnalyzeClicked);
+    // The slowest 64-bit numbers take about 10 ms, so every edit is analyzed at once.
+    connect(m_inputEdit, &ElaLineEdit::textChanged, this, &PrimePage::onInputChanged);
 
-    connect(m_preset1Btn, &ElaPushButton::clicked, this, [this] { onPresetClicked("75600"); });
-    connect(m_preset2Btn, &ElaPushButton::clicked, this, [this] { onPresetClicked("2147483647"); });
-    connect(m_preset3Btn, &ElaPushButton::clicked, this, [this] { onPresetClicked("1000000007"); });
-    connect(m_preset4Btn, &ElaPushButton::clicked, this, [this] { onPresetClicked("1234567890123456789"); });
+    connect(m_preset1Btn, &ElaPushButton::clicked, this, [this] { m_inputEdit->setText("75600"); });
+    connect(m_preset2Btn, &ElaPushButton::clicked, this, [this] { m_inputEdit->setText("2147483647"); });
+    connect(m_preset3Btn, &ElaPushButton::clicked, this, [this] { m_inputEdit->setText("1000000007"); });
+    connect(m_preset4Btn, &ElaPushButton::clicked, this, [this] { m_inputEdit->setText("1234567890123456789"); });
 
     connect(m_prevPrimeBtn, &ElaPushButton::clicked, this, &PrimePage::onPrevPrimeClicked);
     connect(m_nextPrimeBtn, &ElaPushButton::clicked, this, &PrimePage::onNextPrimeClicked);
@@ -210,49 +197,49 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     connect(m_copyDivisorsBtn, &ElaPushButton::clicked, this, &PrimePage::onCopyDivisorsClicked);
 
     // Initial analysis
-    runAnalysis(75600);
+    onInputChanged();
 }
 
-void PrimePage::resizeEvent(QResizeEvent* event) {
-    ToolPage::resizeEvent(event);
-    m_inputLayout->setDirection(event->size().width() < 480 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-}
-
-void PrimePage::onAnalyzeClicked() {
+void PrimePage::onInputChanged() {
     QString clean = m_inputEdit->text().trimmed();
     clean.remove(',');
     clean.remove(' ');
     clean.remove('_');
 
+    if (clean.isEmpty()) {
+        showNoResult("-", {});
+        return;
+    }
     bool ok = false;
     uint64_t val = clean.toULongLong(&ok);
     if (!ok) {
-        m_statusBadge->setText(tr("INVALID NUMBER"));
+        showNoResult(tr("INVALID NUMBER"), tr("Please enter a valid 64-bit unsigned integer (0 ~ 18,446,744,073,709,551,615)."));
         ui::setTone(m_statusBadge, ui::Tone::Danger);
-        m_factorsView->setPlainText(tr("Please enter a valid 64-bit unsigned integer (0 ~ 18,446,744,073,709,551,615)."));
         return;
     }
 
     runAnalysis(val);
 }
 
+// Clears every result, so that none is left over from an earlier number.
+void PrimePage::showNoResult(const QString& status, const QString& explanation) {
+    m_lastResult = {};
+    m_formattedNumberLabel->setText("-");
+    m_statusBadge->setText(status);
+    ui::setTone(m_statusBadge, ui::Tone::Secondary);
+    m_factorsView->setPlainText(explanation);
+    m_statsLabel->setText(tr("Number of Divisors: - | Sum of Divisors: -"));
+    m_divisorsView->clear();
+    m_timeLabel->setText(tr("Ready."));
+    for (auto* button : {m_prevPrimeBtn, m_nextPrimeBtn, m_copyFactorsBtn, m_copyDivisorsBtn}) button->setEnabled(false);
+}
+
 void PrimePage::onPrevPrimeClicked() {
-    if (m_lastResult.prevPrime > 0) {
-        m_inputEdit->setText(QString::number(m_lastResult.prevPrime));
-        runAnalysis(m_lastResult.prevPrime);
-    }
+    if (m_lastResult.prevPrime > 0) m_inputEdit->setText(QString::number(m_lastResult.prevPrime));
 }
 
 void PrimePage::onNextPrimeClicked() {
-    if (m_lastResult.nextPrime > 0) {
-        m_inputEdit->setText(QString::number(m_lastResult.nextPrime));
-        runAnalysis(m_lastResult.nextPrime);
-    }
-}
-
-void PrimePage::onPresetClicked(const QString& val) {
-    m_inputEdit->setText(val);
-    onAnalyzeClicked();
+    if (m_lastResult.nextPrime > 0) m_inputEdit->setText(QString::number(m_lastResult.nextPrime));
 }
 
 void PrimePage::runAnalysis(uint64_t n) {
@@ -307,6 +294,8 @@ void PrimePage::runAnalysis(uint64_t n) {
 
     m_prevPrimeBtn->setEnabled(m_lastResult.prevPrime > 0);
     m_nextPrimeBtn->setEnabled(m_lastResult.nextPrime > 0);
+    m_copyFactorsBtn->setEnabled(true);
+    m_copyDivisorsBtn->setEnabled(!m_lastResult.allDivisors.empty());
 }
 
 void PrimePage::onCopyFactorsClicked() {
@@ -337,13 +326,13 @@ void PrimePage::retranslate() {
     m_inputHeader->setText(tr("Enter positive integer (up to 2^64 - 1):"));
     m_inputEdit->setPlaceholderText(tr("e.g. 75600, 2147483647, 1000000007, or 1234567890123456789"));
     m_presetsLabel->setText(tr("Presets:"));
-    ui::setButtonText(m_analyzeBtn, tr("🔍 Factorize & Test"));
     m_prevPrimeBtn->setText(tr("← Prev Prime"));
     m_nextPrimeBtn->setText(tr("Next Prime →"));
     m_factorTitle->setText(tr("Prime Factorization Expression (标准分解式):"));
     m_divisorTitle->setText(tr("Divisor Properties & Enumeration (因数列表):"));
     m_copyFactorsBtn->setText(tr("Copy Expression"));
     m_copyDivisorsBtn->setText(tr("Copy All Divisors"));
+    onInputChanged();
 }
 
 } // namespace prime
