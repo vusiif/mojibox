@@ -4,6 +4,7 @@
 #include <QStringConverter>
 #include "LossyGbkRecovery.h"
 #include "LossyRepairSession.h"
+#include "LossySourceMatch.h"
 #include "MojibakeAnalyzer.h"
 #include "ByteEncodingAnalyzer.h"
 using namespace mojibake;
@@ -56,6 +57,9 @@ private slots:
     void alignGuideRecoversLengthDrift();
     void guidedIsolatesParagraphsInMaximalSubpart();
     void alignGuideHandlesCrlfAndLargeFallback();
+    void foundSourceFillsWhatFits();
+    void foundSourceIsNotTrustedBlindly();
+    void foundSourceFromWebCopy();
 };
 void TestLossyGbk::decoderFollowsMaximalSubparts() {
     // Unicode 6.0+ recommended practice: one U+FFFD per maximal subpart.
@@ -568,6 +572,88 @@ void TestLossyGbk::alignGuideHandlesCrlfAndLargeFallback() {
     QVERIFY(res.success);
     QCOMPARE(LossyGbkRecovery::lossyUtf8(res.bytes, Utf8Replacement::PerByte), damaged);
     QVERIFY(res.text.endsWith(p2));
+}
+// The found source is adopted only as far as the damage agrees; the result always reproduces the damage.
+void checkSourceMatch(const SourceMatch& m, const LossyRecovery& local) {
+    QVERIFY(m.success);
+    const auto& r = m.recovery;
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(r.bytes, local.replacement), local.source);
+    QCOMPARE(gbk(r.text).size(), r.bytes.size());
+    QCOMPARE(r.evidence.size(), r.text.size());
+    QCOMPARE(r.exact + r.partial + r.guided + r.unknown, static_cast<int>(r.text.size()));
+    qsizetype damagedAt = 0, textAt = 0;
+    for (const auto& s : r.spans) {
+        QCOMPARE(s.damagedBegin, damagedAt); QCOMPARE(s.textBegin, textAt);
+        damagedAt = s.damagedEnd; textAt = s.textEnd;
+    }
+    QCOMPARE(damagedAt, local.source.size()); QCOMPARE(textAt, r.text.size());
+}
+const QString unrelated = QStringLiteral("果园在山坡的南面，每年秋天请十几个工人来摘苹果。今年雨水少，果子偏小，可是比往年甜，价钱也卖得高一些。\n");
+void TestLossyGbk::foundSourceFillsWhatFits() {
+    const auto truth = readFixture("lossy_gbk_prose.txt");
+    for (const auto replacement : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {
+        const auto local = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), replacement));
+        QVERIFY(local.success);
+        QCOMPARE(local.replacement, replacement);
+        QVERIFY(local.unknown > 0);
+        // Alone, both texts end together and nothing stays open.
+        const auto alone = LossySourceMatch::apply(local, truth);
+        checkSourceMatch(alone, local);
+        QCOMPARE(alone.recovery.text, truth);
+        QCOMPARE(alone.differences, 0);
+        QCOMPARE(alone.filled, alone.recovery.guided);
+        // Inside a longer text the lost characters before the first and after the last surviving one stay open.
+        const auto inside = LossySourceMatch::apply(local, unrelated.repeated(20) + truth + unrelated.repeated(20));
+        checkSourceMatch(inside, local);
+        for (qsizetype i = 8; i < inside.recovery.text.size() - 8; ++i) QVERIFY(static_cast<CharEvidence>(inside.recovery.evidence[i]) != CharEvidence::Unknown);
+        QCOMPARE(inside.differences, 0);
+        for (const auto& s : inside.adopted) QVERIFY(truth.contains(QStringView(inside.recovery.text).sliced(s.textBegin, s.textEnd - s.textBegin)));
+    }
+}
+void TestLossyGbk::foundSourceIsNotTrustedBlindly() {
+    const auto truth = readFixture("lossy_gbk_prose.txt");
+    const auto local = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte));
+    QCOMPARE(local.text.size(), truth.size());
+    for (const auto& found : {unrelated.repeated(50), QString(), QStringLiteral("😀□\0，。")}) {
+        const auto m = LossySourceMatch::apply(local, found);
+        checkSourceMatch(m, local);
+        QVERIFY(m.adopted.isEmpty());
+        QCOMPARE(m.recovery.text, local.text);
+        QCOMPARE(m.recovery.evidence, local.evidence);
+    }
+    // Every 40th character reworded: a change that contradicts a surviving byte is never taken over.
+    auto edited = truth;
+    QList<qsizetype> visible;
+    for (qsizetype i = 20; i < truth.size(); i += 40) {
+        if (truth[i].unicode() < 0x4e00) continue;
+        edited[i] = truth[i] == u'鑫' ? u'龘' : u'鑫';
+        if (static_cast<CharEvidence>(local.evidence[i]) == CharEvidence::Exact) visible.append(i);
+    }
+    QVERIFY(!visible.isEmpty());
+    const auto m = LossySourceMatch::apply(local, edited);
+    checkSourceMatch(m, local);
+    QVERIFY(m.differences > 0);
+    QCOMPARE(m.recovery.text.size(), truth.size());
+    for (const auto i : visible) QCOMPARE(m.recovery.text[i], truth[i]);
+    int wrong = 0, filled = 0;
+    for (const auto& s : m.adopted)
+        for (auto i = s.textBegin; i < s.textEnd; ++i) { ++filled; wrong += m.recovery.text[i] != truth[i]; }
+    QVERIFY(filled * 2 > truth.size());
+    QVERIFY(wrong * 40 <= truth.size());
+    // A cancelled check changes nothing.
+    const auto stopped = LossySourceMatch::apply(local, truth, std::make_shared<std::atomic_bool>(true));
+    QVERIFY(stopped.cancelled && !stopped.success);
+    QCOMPARE(stopped.recovery.text, local.text);
+}
+void TestLossyGbk::foundSourceFromWebCopy() {
+    QCOMPARE(LossySourceMatch::normalised("他说:\"好,走吧!\"\n\n  \n第1,000次 (a, b)", true), QStringLiteral("他说：“好，走吧！”\r\n第1,000次 (a, b)"));
+    const auto truth = QStringLiteral("老人放下手里的书，慢慢站起来：“你们终于回来了！路上还顺利吗？”\r\n孩子们围着他，争先恐后地讲起山里的见闻，谁也不肯先停下来喝口水。\r\n");
+    auto web = truth;
+    web.replace("\r\n", "\n\n").replace(u'，', u',').replace(u'：', u':').replace(u'！', u'!').replace(u'？', u'?').replace(u'“', u'"').replace(u'”', u'"');
+    const auto local = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte));
+    const auto m = LossySourceMatch::apply(local, unrelated + web + unrelated);
+    checkSourceMatch(m, local);
+    QVERIFY2(m.recovery.text.contains("慢慢站起来：“你们终于回来了！路上还顺利吗？”\r\n孩子们围着他，争先恐后地讲起山里的见闻"), qPrintable(m.recovery.text));
 }
 }  // namespace
 #if defined(_MSC_VER) && defined(_DEBUG)

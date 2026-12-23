@@ -7,6 +7,8 @@
 //   LossyGbkTool options <damaged> <id> [limit]     every character that fits each byte of a span
 //   LossyGbkTool apply <damaged> <fills.json> <out> splice {"id": "text"} in, re-solve against the bytes
 //   LossyGbkTool guide <damaged> <guide> <out> [--align]  re-solve damaged against a full guide text (exact byte replay)
+//   LossyGbkTool source <damaged> <found> <out>    put in the parts of a found original that fit the bytes (JSON line;
+//                                                   adopted: text begin, text end, damaged begin, damaged end)
 //   LossyGbkTool score <original> <damaged> <text>  compare a repair with the original
 //   LossyGbkTool validate <text> <damaged>          does text, encoded as GBK, decode to damaged? (whole text)
 //   LossyGbkTool check <damaged> <fills.json> [span] [--joint]  does each fill reproduce its span's damage? (JSON lines)
@@ -34,6 +36,7 @@
 #endif
 #include "LossyGbkRecovery.h"
 #include "LossyRepairSession.h"
+#include "LossySourceMatch.h"
 using namespace mojibake;
 namespace {
 constexpr int UnitCharacters = 8;  // as MojibakeAi::UnitCharacters
@@ -147,6 +150,17 @@ int main(int argc, char* argv[]) {
         writeText(a[4], result.text);
         out << QStringLiteral("exact %1, partial %2, guided %3, unknown %4, rejected %5\n")
                    .arg(result.exact).arg(result.partial).arg(result.guided).arg(result.unknown).arg(result.guideRejected);
+        out.flush();
+        return 0;
+    }
+    if (command == "source" && a.size() == 5) {
+        const auto l = load(a[2]);
+        const auto m = LossySourceMatch::apply(l.r, readText(a[3]));
+        if (!m.success) { out << "the reconstruction cannot be checked" << Qt::endl; return 2; }
+        writeText(a[4], m.recovery.text);
+        QJsonArray adopted;
+        for (const auto& s : m.adopted) adopted.append(QJsonArray{static_cast<int>(s.textBegin), static_cast<int>(s.textEnd), static_cast<int>(s.damagedBegin), static_cast<int>(s.damagedEnd)});
+        line({{"filled", m.filled}, {"lost", l.r.unknown}, {"differences", m.differences}, {"adopted", adopted}});
         out.flush();
         return 0;
     }
