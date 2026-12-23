@@ -135,6 +135,7 @@ EvidenceView::EvidenceView(QWidget* parent) : ElaPlainTextEdit(parent), m_highli
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { m_highlighter->rehighlight(); });
 }
 QColor EvidenceView::color(char evidence, const bool dark) {
+    if (evidence == FoundMark) return dark ? QColor("#4A2F66") : QColor("#E6D6FB");
     switch (static_cast<CharEvidence>(evidence)) {
     case CharEvidence::Partial: return dark ? QColor("#5C4B12") : QColor("#FFEDB0");
     case CharEvidence::Guided: return dark ? QColor("#1E3D66") : QColor("#D3E6FF");
@@ -166,13 +167,14 @@ RecoveryWorkspace::RecoveryWorkspace(const QString& prefix, const QString& previ
     m_listTitle = ui::label({}, 10, ui::Tone::Secondary, this);
     column->addWidget(m_listTitle);
     m_group = new QButtonGroup(this); m_group->setExclusive(true);
-    for (int i = 0; i <= LocalSlots; ++i) {
+    for (int i = 0; i <= FoundSlot; ++i) {
         auto* card = new CandidateCard(this);
-        card->setObjectName(i < LocalSlots ? QString("%1Candidate%2").arg(prefix).arg(i + 1) : prefix + "AiCandidate");
+        card->setObjectName(i < LocalSlots ? QString("%1Candidate%2").arg(prefix).arg(i + 1) : prefix + (i == AiSlot ? "AiCandidate" : "FoundCandidate"));
         card->setEnabled(false); card->hide();
         m_cards.append(card); m_group->addButton(card, i);
     }
-    column->addWidget(m_cards[LocalSlots]);  // The AI result sits above the local ones.
+    // The found original and the AI result sit above the local ones.
+    column->addWidget(m_cards[FoundSlot]); column->addWidget(m_cards[AiSlot]);
     for (int i = 0; i < LocalSlots; ++i) column->addWidget(m_cards[i]);
     column->addStretch();
     auto* list = new QWidget(this); list->setLayout(column); list->setFixedWidth(270);
@@ -192,22 +194,27 @@ RecoveryWorkspace::RecoveryWorkspace(const QString& prefix, const QString& previ
 }
 ElaPushButton* RecoveryWorkspace::card(const int index) const { return index >= 0 && index < m_cards.size() ? m_cards[index] : nullptr; }
 void RecoveryWorkspace::setPlaceholder(const QString& text) { m_preview->setPlaceholderText(text); }
-void RecoveryWorkspace::setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai) {
+const WorkspaceCandidate* RecoveryWorkspace::candidate(const int index) const {
+    if (index == AiSlot) return m_ai ? &*m_ai : nullptr;
+    if (index == FoundSlot) return m_found ? &*m_found : nullptr;
+    return index >= 0 && index < m_local.size() ? &m_local[index] : nullptr;
+}
+void RecoveryWorkspace::setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai, const WorkspaceCandidate* found) {
     m_local = local.mid(0, LocalSlots);
-    m_hasAi = ai != nullptr;
-    if (ai) m_ai = *ai; else m_ai = {};
-    for (int i = 0; i <= LocalSlots; ++i) {
-        const bool available = i < LocalSlots ? i < m_local.size() : m_hasAi;
+    m_ai = ai ? std::optional(*ai) : std::nullopt;
+    m_found = found ? std::optional(*found) : std::nullopt;
+    for (int i = 0; i <= FoundSlot; ++i) {
+        const auto* content = candidate(i);
         auto* card = m_cards[i];
-        card->setEnabled(available); card->setVisible(available);
-        if (available) card->setContent(i < LocalSlots ? m_local[i] : m_ai);
+        card->setEnabled(content); card->setVisible(content);
+        if (content) card->setContent(*content);
     }
-    if (const bool valid = m_selected == LocalSlots ? m_hasAi : m_selected >= 0 && m_selected < m_local.size(); !valid) m_selected = m_local.isEmpty() ? (m_hasAi ? LocalSlots : -1) : 0;
-    m_listTitle->setVisible(!m_local.isEmpty() || m_hasAi);
+    if (!candidate(m_selected)) m_selected = !m_local.isEmpty() ? 0 : m_ai ? AiSlot : -1;
+    m_listTitle->setVisible(!m_local.isEmpty() || m_ai || m_found);
     showSelected();
 }
 void RecoveryWorkspace::select(const int index) {
-    if (const bool valid = index == LocalSlots ? m_hasAi : index >= 0 && index < m_local.size(); !valid) return;
+    if (!candidate(index)) return;
     const bool changed = index != m_selected;
     m_selected = index;
     showSelected();
@@ -215,10 +222,9 @@ void RecoveryWorkspace::select(const int index) {
 }
 void RecoveryWorkspace::showSelected() {
     m_group->setExclusive(false);
-    for (int i = 0; i <= LocalSlots; ++i) m_cards[i]->setChecked(i == m_selected);
+    for (int i = 0; i <= FoundSlot; ++i) m_cards[i]->setChecked(i == m_selected);
     m_group->setExclusive(true);
-    const WorkspaceCandidate* current = m_selected == LocalSlots ? (m_hasAi ? &m_ai : nullptr)
-                                      : m_selected >= 0 && m_selected < m_local.size() ? &m_local[m_selected] : nullptr;
+    const auto* current = candidate(m_selected);
     if (!current) { m_preview->show({}, {}, m_limit); m_shown = 0; m_lastShown = -1; m_legend->clear(); m_stats->clear(); return; }
     // Re-showing the same card (for example as AI chunks arrive) keeps the reading position.
     const bool same = m_selected == m_lastShown;
@@ -229,21 +235,26 @@ void RecoveryWorkspace::showSelected() {
     QStringList legend, stats;
     const auto& e = current->evidence;
     const bool dark = darkTheme();
-    const auto chip = [&](CharEvidence kind, const QString& name) {
-        if (const auto count = e.count(static_cast<char>(kind)); !count) return;
-        legend << QString("<span style=\"background:%1\">&nbsp;&nbsp;&nbsp;</span>&nbsp;%2").arg(EvidenceView::color(static_cast<char>(kind), dark).name(), name.toHtmlEscaped());
+    const auto mark = [&](const char kind, const QString& name) {
+        if (!e.contains(kind)) return;
+        legend << QString("<span style=\"background:%1\">&nbsp;&nbsp;&nbsp;</span>&nbsp;%2").arg(EvidenceView::color(kind, dark).name(), name.toHtmlEscaped());
     };
+    const auto chip = [&](const CharEvidence kind, const QString& name) { mark(static_cast<char>(kind), name); };
     if (!e.isEmpty()) {
         chip(CharEvidence::Partial, tr("guessed from one surviving byte"));
         const auto agreed = e.count(static_cast<char>(CharEvidence::Agreed));
-        // Four kinds need the whole line; the counts go below.
-        m_footer->setDirection(agreed ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        m_footer->setSpacing(agreed ? 2 : 12);
+        const auto found = e.count(EvidenceView::FoundMark);
+        // Four kinds or more need the whole line; the counts go below.
+        const bool wide = agreed || found;
+        m_footer->setDirection(wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        m_footer->setSpacing(wide ? 2 : 12);
+        mark(EvidenceView::FoundMark, tr("from the found original"));
         chip(CharEvidence::Agreed, tr("AI, 3 replies agree"));
         chip(CharEvidence::Guided, agreed ? tr("AI, fewer agree") : tr("filled in by AI"));
         chip(CharEvidence::Unknown, tr("lost"));
         stats << tr("%1 certain, %2 guessed, %3 AI, %4 lost").arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial)))
                      .arg(e.count(static_cast<char>(CharEvidence::Guided)) + agreed).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
+        if (found) stats << tr("%1 from the found original").arg(found);
     }
     if (m_shown < current->text.size()) stats << tr("Preview shows the first %1 characters.").arg(m_shown);
     m_legend->setText(legend.join("&nbsp;&nbsp;&nbsp;"));

@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <atomic>
 #include <memory>
+#include "FoundSourceDialog.h"
 #include "RecoveryOperation.h"
 class AppSettings;
 class ElaPushButton;
@@ -33,13 +34,14 @@ private:
     void refreshCards();
     void showSelection();
     void requestAi();
+    void requestFoundSource();
     void aiChanged();
     void updateAiControls();
     bool lossyTop() const;
     std::optional<mojibake::Encoding> forcedEncoding() const;
     mojibake::Encoding outputEncoding() const;
     QLabel *m_fileLabel, *m_description, *m_pathLabel, *m_status, *m_sourceLabel, *m_resultLabel, *m_outputLabel, *m_newlineLabel;
-    ElaPushButton *m_open, *m_analyze, *m_cancel, *m_save, *m_detailsToggle;
+    ElaPushButton *m_open, *m_analyze, *m_cancel, *m_save, *m_foundSource, *m_detailsToggle;
     ElaComboBox *m_source, *m_output, *m_newlines;
     ElaCheckBox* m_bom;
     ElaPlainTextEdit* m_details;
@@ -56,6 +58,7 @@ private:
     QTimer m_progressPoll;
     mojibake::FileResult m_result;
     QString m_path, m_savedPath, m_pendingDestination, m_saveError;
+    std::optional<FoundSource> m_found;
     quint64 m_aiRevision = 0;
     bool m_resetOutput = true;
     AppSettings* m_settings;

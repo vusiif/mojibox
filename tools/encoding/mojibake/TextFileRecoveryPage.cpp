@@ -70,6 +70,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_workspace->setPreviewLimit(PreviewCharacters);
     m_save = button("fileRecoverySave"); ui::primaryButton(m_save);
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("fileRecovery"), resultCard, this, m_ai, settings, this);
+    m_foundSource = button("fileRecoveryFoundSource"); m_foundSource->hide();
     m_detailsToggle = button("fileRecoveryDetailsToggle"); m_detailsToggle->setCheckable(true);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
     resultActions->addWidget(m_save);
@@ -92,7 +93,8 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     detailsLayout->addWidget(m_details); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
     resultLayout->addWidget(m_resultLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
-    resultLayout->addLayout(m_aiPanel->createFollowUpLayout());
+    auto* followUp = m_aiPanel->createFollowUpLayout(); followUp->insertWidget(0, m_foundSource);
+    resultLayout->addLayout(followUp);
     resultLayout->addLayout(saveOptions);
     m_aiPanel->addFeedback(resultLayout);
     resultLayout->addWidget(m_detailsBox);
@@ -118,6 +120,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
         dialog.setOption(QFileDialog::DontConfirmOverwrite); // Backend always rejects existing paths.
         if (dialog.exec() == QDialog::Accepted && safeThis && !dialog.selectedFiles().isEmpty()) safeThis->exportCopy(dialog.selectedFiles().first());
     });
+    connect(m_foundSource, &ElaPushButton::clicked, this, &TextFileRecoveryPage::requestFoundSource);
     connect(m_aiPanel, &MojibakeAiPanel::analyzeRequested, this, &TextFileRecoveryPage::requestAi);
     connect(m_ai, &MojibakeAi::changed, this, &TextFileRecoveryPage::aiChanged);
     m_progressPoll.setInterval(150);
@@ -159,7 +162,7 @@ void TextFileRecoveryPage::openFile(const QString& path) {
     if (path.isEmpty() || m_analysis.isRunning() || m_export.isRunning()) return;
     m_ai->reset();
     m_resetOutput = m_path != path || m_result.bytes.isEmpty();
-    m_path = path; m_result = {}; m_savedPath.clear(); m_saveError.clear();
+    m_path = path; m_result = {}; m_found.reset(); m_savedPath.clear(); m_saveError.clear();
     m_cancelToken = std::make_shared<std::atomic_bool>(false);
     m_analysisProgress = std::make_shared<std::atomic_int>(0);
     const auto cancel = m_cancelToken; const auto forced = forcedEncoding(); const auto progress = m_analysisProgress;
@@ -173,10 +176,11 @@ void TextFileRecoveryPage::exportCopy(const QString& destination) {
     const int selected = m_workspace->selected();
     if (destination.isEmpty() || m_analysis.isRunning() || m_export.isRunning() || selected < 0) return;
     auto snapshot = m_result; int index = selected;
-    if (selected == RecoveryWorkspace::LocalSlots) {
-        // The AI text is saved like a candidate; the source checks stay the same.
-        FileCandidate ai; ai.text = m_ai->text(); ai.reversible = false;
-        snapshot.candidates.append(ai); index = static_cast<int>(snapshot.candidates.size()) - 1;
+    if (selected == RecoveryWorkspace::AiSlot || (selected == RecoveryWorkspace::FoundSlot && m_found)) {
+        // These texts are saved like a candidate; the source checks stay the same.
+        FileCandidate extra; extra.reversible = false;
+        extra.text = selected == RecoveryWorkspace::AiSlot ? m_ai->text() : m_found->match->recovery.text;
+        snapshot.candidates.append(extra); index = static_cast<int>(snapshot.candidates.size()) - 1;
     }
     const auto encoding = outputEncoding();
     const bool bom = m_bom->isEnabled() && m_bom->isChecked(); const auto newlines = static_cast<Newlines>(m_newlines->currentData().toInt());
@@ -211,7 +215,8 @@ void TextFileRecoveryPage::refreshCards() {
         cards << w;
     }
     const auto ai = m_aiPanel->card();
-    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr);
+    const auto found = m_found ? FoundSourceDialog::card(*m_found) : WorkspaceCandidate{};
+    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr);
     m_aiRevision = m_ai->revision();
 }
 void TextFileRecoveryPage::refresh() {
@@ -220,7 +225,7 @@ void TextFileRecoveryPage::refresh() {
     const bool local = selected >= 0 && selected < m_result.candidates.size();
     m_report->setReport(busy ? DiagnosticReport{} : DiagnosticReport::file(m_result, local ? selected : m_result.candidates.isEmpty() ? -1 : 0));
     m_open->setEnabled(!busy); m_source->setEnabled(!busy); m_analyze->setEnabled(!busy && !m_path.isEmpty());
-    m_save->setEnabled(!busy && (local || (selected == RecoveryWorkspace::LocalSlots && m_ai->hasResult())));
+    m_save->setEnabled(!busy && (local || (selected == RecoveryWorkspace::AiSlot && m_ai->hasResult()) || (selected == RecoveryWorkspace::FoundSlot && m_found)));
     m_output->setEnabled(!busy); m_newlines->setEnabled(!busy);
     m_cancel->setVisible(m_analysis.isRunning());
     const bool supportsBom = !ByteEncodingAnalyzer::bom(outputEncoding()).isEmpty();
@@ -243,7 +248,8 @@ void TextFileRecoveryPage::refresh() {
 }
 void TextFileRecoveryPage::showSelection() {
     const int selected = m_workspace->selected();
-    if (selected == RecoveryWorkspace::LocalSlots) { m_details->setPlainText(m_ai->explanation().join('\n')); updateAiControls(); return; }
+    if (selected == RecoveryWorkspace::AiSlot) { m_details->setPlainText(m_ai->explanation().join('\n')); updateAiControls(); return; }
+    if (selected == RecoveryWorkspace::FoundSlot && m_found) { m_details->setPlainText(FoundSourceDialog::explanation(*m_found).join('\n')); updateAiControls(); return; }
     if (selected < 0 || selected >= m_result.candidates.size()) { m_details->clear(); updateAiControls(); return; }
     const auto& c = m_result.candidates[selected];
     QStringList aliases; for (const auto e : c.aliases) aliases << EncodingConverter::name(e);
@@ -277,7 +283,7 @@ void TextFileRecoveryPage::requestAi() {
     if (m_analysis.isRunning() || m_result.candidates.isEmpty() || m_ai->busy()) return;
     if (lossyTop()) {
         m_ai->refine(m_result.candidates.first().lossy);
-        if (m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::LocalSlots);
+        if (m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
         return;
     }
     QList<Candidate> candidates;
@@ -287,15 +293,27 @@ void TextFileRecoveryPage::requestAi() {
     const auto original = plain != m_result.candidates.end() ? plain->text : m_result.candidates.first().text;
     m_ai->suggest(original, candidates, original.contains(QChar(0xfffd)));
 }
+void TextFileRecoveryPage::requestFoundSource() {
+    if (m_analysis.isRunning() || !lossyTop()) return;
+    const auto local = m_result.candidates.first().lossy;
+    QPointer<TextFileRecoveryPage> safeThis(this);
+    const auto found = FoundSourceDialog::ask(this, local, m_workspace->selected() == RecoveryWorkspace::AiSlot ? m_ai : nullptr, m_found ? m_found->pasted : QString());
+    // Another file may have been opened while the dialog was open.
+    if (!safeThis || !found || !lossyTop() || m_result.candidates.first().lossy != local) return;
+    m_found = found; m_savedPath.clear(); m_saveError.clear();
+    refreshCards();
+    m_workspace->select(RecoveryWorkspace::FoundSlot);
+    refresh();
+}
 void TextFileRecoveryPage::aiChanged() {
     if (m_ai->revision() != m_aiRevision) {
-        const bool first = !m_workspace->card(RecoveryWorkspace::LocalSlots)->isEnabled();
+        const bool first = !m_workspace->card(RecoveryWorkspace::AiSlot)->isEnabled();
         refreshCards();
-        if (first && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::LocalSlots);
+        if (first && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
         refresh();
         return;
     }
-    if (m_workspace->selected() == RecoveryWorkspace::LocalSlots) m_details->setPlainText(m_ai->explanation().join('\n'));
+    if (m_workspace->selected() == RecoveryWorkspace::AiSlot) m_details->setPlainText(m_ai->explanation().join('\n'));
     updateAiControls();
 }
 void TextFileRecoveryPage::updateAiControls() {
@@ -307,6 +325,7 @@ void TextFileRecoveryPage::updateAiControls() {
     if (m_result.candidates.isEmpty()) nonLossyHint = tr("Analyze a file first. AI is used only when you click it.");
     else if (!small) nonLossyHint = tr("AI suggestions are limited to 16 KiB of text. Damaged GBK files can be refined in chunks of any size.");
     else nonLossyHint = tr("Clicking AI analysis sends the decoded text and local candidates to %1.").arg(m_ai->target());
+    m_foundSource->setVisible(lossyFile && !m_analysis.isRunning());
     m_aiPanel->update({
         .analyzing = m_analysis.isRunning(),
         .canSuggest = small,
@@ -333,6 +352,7 @@ void TextFileRecoveryPage::retranslate() {
     m_outputLabel->setText(tr("Output encoding")); m_newlineLabel->setText(tr("Output newlines"));
     m_newlines->setItemText(0, tr("Preserve original")); m_newlines->setItemText(1, "LF"); m_newlines->setItemText(2, "CRLF");
     m_bom->setText(tr("Write BOM (defaults to source BOM presence)"));
+    m_foundSource->setText(MojibakePage::tr("Paste a found original…"));
     m_aiPanel->retranslate();
     m_workspace->setPlaceholder(tr("Results appear here after a file is analyzed."));
     refreshCards(); refresh();

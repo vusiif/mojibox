@@ -4,6 +4,7 @@
 #include <QBoxLayout>
 #include <QList>
 #include <QWidget>
+#include <optional>
 class QLabel;
 class QButtonGroup;
 class QVBoxLayout;
@@ -15,7 +16,7 @@ struct WorkspaceCandidate {
     bool accentBadge = true;  // primary-coloured badge; false for a neutral one
     QString subtitle;  // evidence summary
     QString text;
-    QByteArray evidence;  // optional per-QChar mojibake::CharEvidence
+    QByteArray evidence;  // optional per-QChar mojibake::CharEvidence or EvidenceView::FoundMark
     double score = -1;    // < 0 hides the score bar
 };
 // A checkable card: title and badge, one-line evidence summary, preview and score bar.
@@ -37,6 +38,8 @@ private:
 class EvidenceView : public ElaPlainTextEdit {
     Q_OBJECT
 public:
+    // Display only: a character without all its bytes, supplied by a text the user found.
+    static constexpr char FoundMark = 'S';
     explicit EvidenceView(QWidget* parent = nullptr);
     // Shows at most limit characters; returns the number shown.
     qsizetype show(const QString& text, const QByteArray& evidence, qsizetype limit);
@@ -47,12 +50,13 @@ private:
 class RecoveryWorkspace : public QWidget {
     Q_OBJECT
 public:
-    static constexpr int LocalSlots = 5;
-    // Card object names: <prefix>Candidate1..5 and <prefix>AiCandidate.
+    static constexpr int LocalSlots = 5, AiSlot = LocalSlots, FoundSlot = LocalSlots + 1;
+    // Card object names: <prefix>Candidate1..5, <prefix>AiCandidate and <prefix>FoundCandidate.
     RecoveryWorkspace(const QString& prefix, const QString& previewName, QWidget* parent = nullptr);
-    // Local candidates fill slots 1-5; an optional AI result takes the extra card at the top.
-    void setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai);
-    // -1 = nothing, 0..4 = local, LocalSlots = AI.
+    // Local candidates fill slots 1-5; an optional AI result and a result completed
+    // from a found original take the extra cards at the top.
+    void setCandidates(const QList<WorkspaceCandidate>& local, const WorkspaceCandidate* ai, const WorkspaceCandidate* found = nullptr);
+    // -1 = nothing, 0..4 = local, AiSlot or FoundSlot.
     int selected() const { return m_selected; }
     void select(int index);
     EvidenceView* preview() const { return m_preview; }
@@ -65,12 +69,12 @@ signals:
 protected:
     void changeEvent(QEvent* event) override;
 private:
+    const WorkspaceCandidate* candidate(int index) const;  // null if that slot is empty
     void showSelected();
     void retranslate();
     QList<WorkspaceCandidate> m_local;
-    WorkspaceCandidate m_ai;
-    bool m_hasAi = false;
-    QList<CandidateCard*> m_cards;  // LocalSlots local cards, then the AI card
+    std::optional<WorkspaceCandidate> m_ai, m_found;
+    QList<CandidateCard*> m_cards;  // LocalSlots local cards, then the AI and the found card
     QButtonGroup* m_group;
     EvidenceView* m_preview;
     QBoxLayout* m_footer = nullptr;

@@ -1326,6 +1326,25 @@ void MojibakeAi::rebuild() {
         }
     }
 }
+std::shared_ptr<const LossyRecovery> MojibakeAi::recovery() const {
+    if (!m_refining || !m_local || !hasResult()) return nullptr;
+    auto r = std::make_shared<LossyRecovery>();
+    r->source = m_local->source; r->replacement = m_local->replacement;
+    r->text = m_text; r->evidence = m_evidence;
+    std::vector<const Chunk*> ordered;
+    for (const auto& chunk : m_chunks) ordered.push_back(&chunk);
+    std::ranges::sort(ordered, {}, [](const Chunk* chunk) { return chunk->textBegin; });
+    qsizetype text = 0, byte = 0;  // in m_local
+    for (const auto* chunk : ordered) {
+        const auto begin = byte;
+        for (; text < chunk->textEnd; ++text) byte += m_local->text[text].unicode() < 0x80 ? 1 : 2;
+        r->bytes += chunk->state == Chunk::Done && chunk->result ? chunk->result->bytes : m_local->bytes.mid(begin, byte - begin);
+    }
+    if (LossyGbkRecovery::lossyUtf8(r->bytes, r->replacement) != r->source) return nullptr;
+    r->spans = {{.damagedBegin = 0, .damagedEnd = r->source.size(), .textBegin = 0, .textEnd = r->text.size()}};
+    r->count(); r->success = true;
+    return r;
+}
 void MojibakeAi::finish() {
     if (!m_busy || !m_refining || m_verifying) return;
     for (int i = 0; i < Parallel; ++i) if (m_running[i] >= 0) return;

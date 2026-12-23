@@ -1764,7 +1764,94 @@ Unavailable</source>
         </message>
     </context>
     <context>
+        <name>FoundSourceDialog</name>
+        <message>
+            <source>Use a found original</source>
+            <translation>使用找到的原文</translation>
+        </message>
+        <message>
+            <source>Paste the original, or any text that contains part of it, such as a web page. Extra text does no harm. It is compared on this computer and not sent anywhere.</source>
+            <translation>粘贴找到的原文，或包含其中一部分的文字，例如整个网页。多贴了无妨。比对只在本机进行，不会发送到任何地方。</translation>
+        </message>
+        <message>
+            <source>Matching parts go into the AI result; the rest of it stays as it is.</source>
+            <translation>吻合的部分会补进 AI 结果，其余保持不变。</translation>
+        </message>
+        <message>
+            <source>Matching parts go into the local result. To keep AI fills as well, select the AI result first.</source>
+            <translation>吻合的部分会补进本地结果。如果想同时保留 AI 补的字，请先选中 AI 结果。</translation>
+        </message>
+        <message>
+            <source>Use matching parts</source>
+            <translation>采用吻合的部分</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Comparing…</source>
+            <translation>正在比对…</translation>
+        </message>
+        <message>
+            <source>Fits in %1 places and supplies %2 of the %3 characters that lost all their bytes.</source>
+            <translation>有 %1 处吻合，可补上 %3 个全丢字中的 %2 个。</translation>
+        </message>
+        <message>
+            <source>It visibly differs in %1 places; those are left as they were.</source>
+            <translation>看得出有 %1 处不同，这些地方保持原样。</translation>
+        </message>
+        <message>
+            <source>With this many differences it may be another version. Check the supplied characters before relying on them.</source>
+            <translation>不同之处较多，可能是另一个版本。采用前请核对补上的字。</translation>
+        </message>
+        <message>
+            <source>Fitting the bytes is not proof: a different wording cannot be noticed where no byte survived.</source>
+            <translation>与残留字节吻合并不等于确认：字节全丢的地方，即使用字不同也看不出来。</translation>
+        </message>
+        <message>
+            <source>This result cannot be compared with a found text.</source>
+            <translation>这份结果无法与找到的原文比对。</translation>
+        </message>
+        <message>
+            <source>No part of this text fits the surviving bytes. It may be a different text, a version in other characters (such as Traditional Chinese), or too short to tell.</source>
+            <translation>这段文字没有任何部分与残留字节吻合。可能不是同一篇，可能字形不同（例如繁体版），也可能太短，无法判断。</translation>
+        </message>
+        <message>
+            <source>With the found original</source>
+            <translation>按找到的原文补全</translation>
+        </message>
+        <message>
+            <source>Compared</source>
+            <translation>已比对</translation>
+        </message>
+        <message>
+            <source>%1 characters supplied, %2 differences</source>
+            <translation>补上 %1 字，%2 处不同</translation>
+        </message>
+        <message>
+            <source>%1 characters supplied</source>
+            <translation>补上 %1 字</translation>
+        </message>
+        <message>
+            <source>A text you pasted was compared with the damaged text and put into the AI result.</source>
+            <translation>已将你粘贴的文字与受损文本比对，并补进 AI 结果。</translation>
+        </message>
+        <message>
+            <source>A text you pasted was compared with the damaged text and put into the local result.</source>
+            <translation>已将你粘贴的文字与受损文本比对，并补进本地结果。</translation>
+        </message>
+        <message>
+            <source>It was damaged in the same way, and only parts whose damage is identical were used. The result still reproduces the damaged text exactly.</source>
+            <translation>比对时把它按同样的方式弄坏，只采用损坏结果完全相同的部分。补全后的文本仍能完全重现受损文本。</translation>
+        </message>
+    </context>
+    <context>
         <name>MojibakePage</name>
+        <message>
+            <source>Paste a found original…</source>
+            <translation>粘贴找到的原文…</translation>
+        </message>
     <message>
         <source>Ask once</source>
         <translation>请求 1 次</translation>
@@ -2279,6 +2366,14 @@ Unavailable</source>
     </context>
     <context>
         <name>RecoveryWorkspace</name>
+        <message>
+            <source>from the found original</source>
+            <translation>来自找到的原文</translation>
+        </message>
+        <message>
+            <source>%1 from the found original</source>
+            <translation>来自原文 %1 字</translation>
+        </message>
         <message>
             <location filename="../tools/encoding/mojibake/RecoveryWorkspace.cpp" line="236" />
             <source>guessed from one surviving byte</source>

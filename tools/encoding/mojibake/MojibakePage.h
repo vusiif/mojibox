@@ -1,5 +1,6 @@
 #pragma once
 #include "tool/ToolPage.h"
+#include "FoundSourceDialog.h"
 #include "MojibakeCandidate.h"
 #include <QFutureWatcher>
 #include <QTimer>
@@ -46,6 +47,7 @@ private:
     void showSelection();
     void invalidate();
     void requestAi();
+    void requestFoundSource();
     void aiChanged();
     void updateAiControls();
     void refreshCards();
@@ -62,7 +64,7 @@ private:
     QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status;
     QLabel* m_emptyStateLabel = nullptr;
     ElaPlainTextEdit *m_input, *m_process;
-    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details;
+    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_foundSource, *m_details;
     ui::FunProgressBar* m_progress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;
@@ -75,6 +77,7 @@ private:
     QTimer m_progressPoll;
     mojibake::Result m_result;
     QString m_submitted;
+    std::optional<FoundSource> m_found;
     bool m_stale = false, m_copied = false;
     quint64 m_aiRevision = 0;
     std::function<bool(const QString&)> m_clipboardWriter;

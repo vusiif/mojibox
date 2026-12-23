@@ -134,6 +134,8 @@ public:
     QString receivedText() const;
     quint64 revision() const { return m_revision; }  // changes whenever text() or evidence() does
     QByteArray evidence() const { return m_evidence; }
+    // The refined text with its bytes, or null if there is none that reproduces the damaged text.
+    std::shared_ptr<const mojibake::LossyRecovery> recovery() const;
     QString status() const { return m_status; }
     QStringList explanation() const;
     int progress() const {

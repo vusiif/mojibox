@@ -37,6 +37,7 @@ private slots:
     void aiWorkflow();
     void lossyRecoveryWorkflow();
     void lossyVoteColours();
+    void foundSourceWorkflow();
     void modelListingWorkflow();
     void fileRecoveryWorkflow();
     void batchFileRecoveryWorkflow();

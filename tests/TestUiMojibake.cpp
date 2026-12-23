@@ -33,6 +33,7 @@
 #include "BatchFileRecoveryPage.h"
 #include "ByteEncodingAnalyzer.h"
 #include "MojibakeAi.h"
+#include "FoundSourceDialog.h"
 #include "FilenameRecoveryPage.h"
 #include "ZipArchiveRecoveryPage.h"
 #include "ClipboardSourcePage.h"
@@ -493,6 +494,132 @@ void TestUi::lossyRecoveryWorkflow()
     const auto sentWithThinking = QJsonDocument::fromJson(server.lastBody).object();
     QCOMPARE(sentWithThinking.value("thinking").toObject().value("type").toString(), QString("enabled"));
     QCOMPARE(sentWithThinking.value("max_completion_tokens").toInt(), ai::AiService::MiMoRepairMaxOutput);
+}
+void TestUi::foundSourceWorkflow()
+{
+    QTemporaryDir dir; AppSettings settings(dir.filePath("found-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    TestHttpServer server;
+    const QString first = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板正把最后几个面包装进纸袋。");
+    const QString second = QString::fromUtf8("我在门口站了一会儿，听见屋檐上的雨水一滴一滴落进铁桶里，忽然想起许多年前的那个夏天。");
+    const QString truth = first + second;
+    const QString other = QString::fromUtf8("果园在山坡的南面，每年秋天请十几个工人来摘苹果。今年雨水少，果子偏小，可是比往年甜。\n");
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const QString damaged = utf8(gbk(truth));
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
+    auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput");
+    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
+    auto* paste = page.findChild<ElaPushButton*>("mojibakeFoundSource");
+    auto* card = page.findChild<ElaPushButton*>("mojibakeFoundCandidate");
+    QVERIFY(paste && !paste->isVisible() && card && !card->isVisible());
+    input->setPlainText(damaged); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
+    QVERIFY(paste->isVisible());
+    const QString local = output->toPlainText();
+    QVERIFY(local.contains(QChar(0x25a1)));
+    // Opens the dialog with button, runs steps in it and closes it.
+    const auto withDialog = [&](ElaPushButton* button, const std::function<void(FoundSourceDialog*)>& steps) {
+        bool ran = false;
+        QTimer::singleShot(0, &page, [&] {
+            auto* dialog = page.findChild<FoundSourceDialog*>();
+            if (!dialog) for (auto* w : QApplication::topLevelWidgets()) if (auto* d = qobject_cast<FoundSourceDialog*>(w)) dialog = d;
+            if (!dialog) return;
+            ran = true; steps(dialog);
+            if (dialog->isVisible()) dialog->reject();
+        });
+        button->click();
+        QVERIFY(ran);
+    };
+    const auto parts = [](const FoundSourceDialog* d) {
+        return std::tuple{d->findChild<QPlainTextEdit*>("foundSourceText"), d->findChild<QPushButton*>("foundSourceUse"), d->findChild<QLabel*>("foundSourceStatus")};
+    };
+    // Unrelated text cannot be used, and a match no longer counts once the text is edited. Cancelling changes nothing.
+    withDialog(paste, [&](FoundSourceDialog* dialog) {
+        const auto [text, use, status] = parts(dialog);
+        QVERIFY(!use->isEnabled());
+        text->setPlainText(other);
+        QTRY_VERIFY_WITH_TIMEOUT(status->text().contains(QString::fromUtf8("没有任何部分")), 5000);
+        QVERIFY(!use->isEnabled());
+        text->setPlainText(truth);
+        QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), 5000);
+        QVERIFY(status->text().contains(QString::fromUtf8("吻合")) && status->text().contains(QString::fromUtf8("不等于确认")));
+        text->setPlainText(other);
+        QVERIFY(!use->isEnabled());
+    });
+    QVERIFY(!card->isVisible());
+    QCOMPARE(output->toPlainText(), local);
+    // Only the second half was found, among other text: it is filled in and the first half stays as it was.
+    withDialog(paste, [&](FoundSourceDialog* dialog) {
+        const auto [text, use, status] = parts(dialog);
+        text->setPlainText(other + second + '\n' + other);
+        QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), 5000);
+        QVERIFY(status->height() >= status->heightForWidth(status->width()));
+        QVERIFY(testui::saveUiShot(dialog, "found-source-dialog.png"));
+        use->click();
+    });
+    QVERIFY(card->isVisible() && card->isChecked());
+    QVERIFY(output->toPlainText().contains(second.mid(4, second.size() - 8)));
+    QCOMPARE(output->toPlainText().left(first.size() - 4), local.left(first.size() - 4));
+    QVERIFY(page.findChild<QLabel*>("mojibakeEvidenceStats")->text().contains(QString::fromUtf8("来自原文")));
+    QVERIFY(page.findChild<ElaPlainTextEdit*>("mojibakeProcess")->toPlainText().contains(QString::fromUtf8("补进本地结果")));
+    for (const bool dark : {false, true})
+        for (const auto e : {mojibake::CharEvidence::Partial, mojibake::CharEvidence::Guided, mojibake::CharEvidence::Agreed, mojibake::CharEvidence::Unknown})
+            QVERIFY(EvidenceView::color(EvidenceView::FoundMark, dark) != EvidenceView::color(static_cast<char>(e), dark));
+    QString copied; page.setClipboardWriter([&](const QString& text) { copied = text; return true; });
+    page.findChild<ElaPushButton*>("mojibakeCopy")->click();
+    QCOMPARE(copied, output->toPlainText());
+    {
+        const auto mode = eTheme->getThemeMode();
+        const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
+        eTheme->setThemeMode(ElaThemeType::Light); QCoreApplication::processEvents();
+        QVERIFY(testui::saveUiShot(&page, "found-source-light.png"));
+        eTheme->setThemeMode(ElaThemeType::Dark); QCoreApplication::processEvents();
+        QVERIFY(testui::saveUiShot(&page, "found-source-dark.png"));
+    }
+    QCOMPARE(server.requests, 0);  // nothing of this was sent
+    // On top of an AI result: the AI got the second half wrong, the found text corrects it and the first half is kept.
+    QString reply = truth;
+    const auto draft = mojibake::LossyGbkRecovery::recover(damaged);
+    QCOMPARE(draft.text.size(), truth.size());
+    for (qsizetype i = first.size() + 4; i < truth.size() - 4; ++i)
+        if (static_cast<mojibake::CharEvidence>(draft.evidence[i]) == mojibake::CharEvidence::Unknown) reply[i] = u'人';
+    server.response = TestHttpServer::success(reply);
+    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
+    auto* aiCard = page.findChild<ElaPushButton*>("mojibakeAiCandidate");
+    QVERIFY(aiCard->isVisible() && card->isVisible());
+    aiCard->click();
+    QVERIFY(output->toPlainText() != truth);
+    withDialog(paste, [&](FoundSourceDialog* dialog) {
+        const auto [text, use, status] = parts(dialog);
+        QVERIFY(text->toPlainText().contains(second));  // the earlier text is offered again
+        QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), 5000);
+        use->click();
+    });
+    QVERIFY(card->isChecked());
+    QCOMPARE(output->toPlainText(), truth);
+    QVERIFY(page.findChild<ElaPlainTextEdit*>("mojibakeProcess")->toPlainText().contains(QString::fromUtf8("补进 AI 结果")));
+    // Other input: the found text belongs to the old one.
+    input->setPlainText(other);
+    QVERIFY(!card->isVisible() && !paste->isVisible());
+    // The file page offers the same and saves the completed text.
+    const auto source = dir.filePath("damaged.txt"), saved = dir.filePath("repaired.txt");
+    { QFile file(source); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
+    page.findChild<ElaPushButton*>("mojibakeFileMode")->click();
+    auto* filePage = page.findChild<TextFileRecoveryPage*>();
+    filePage->openFile(source);
+    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
+    auto* filePaste = page.findChild<ElaPushButton*>("fileRecoveryFoundSource");
+    QVERIFY(filePaste->isVisible());
+    withDialog(filePaste, [&](FoundSourceDialog* dialog) {
+        const auto [text, use, status] = parts(dialog);
+        text->setPlainText(truth);
+        QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), 5000);
+        use->click();
+    });
+    QCOMPARE(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText(), truth);
+    filePage->exportCopy(saved); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 5000);
+    { QFile file(saved); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(file.readAll()), truth); }
 }
 void TestUi::modelListingWorkflow()
 {

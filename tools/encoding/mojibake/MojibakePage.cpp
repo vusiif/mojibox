@@ -229,6 +229,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);
     m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), resultCard, this, m_ai, settings, this);
+    m_foundSource = button("mojibakeFoundSource"); m_foundSource->hide();
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
     resultActions->addWidget(m_copy);
@@ -244,7 +245,8 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     resultLayout->addWidget(m_emptyStateLabel, 1);
     resultLayout->addWidget(m_workspace, 1);
     resultLayout->addLayout(resultActions);
-    resultLayout->addLayout(m_aiPanel->createFollowUpLayout());
+    auto* followUp = m_aiPanel->createFollowUpLayout(); followUp->insertWidget(0, m_foundSource);
+    resultLayout->addLayout(followUp);
     m_aiPanel->addFeedback(resultLayout);
     resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
@@ -278,6 +280,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         m_copied = m_clipboardWriter(text);
         showResult();
     });
+    connect(m_foundSource, &ElaPushButton::clicked, this, &MojibakePage::requestFoundSource);
     connect(m_aiPanel, &MojibakeAiPanel::analyzeRequested, this, &MojibakePage::requestAi);
     connect(m_ai, &MojibakeAi::changed, this, &MojibakePage::aiChanged);
     m_progressPoll.setInterval(150);
@@ -316,14 +319,15 @@ QString MojibakePage::inputText() const {
 }
 QString MojibakePage::selectedText() const {
     const int index = m_workspace->selected();
-    if (index == RecoveryWorkspace::LocalSlots) return m_ai->text();
+    if (index == RecoveryWorkspace::AiSlot) return m_ai->text();
+    if (index == RecoveryWorkspace::FoundSlot) return m_found ? m_found->match->recovery.text : QString();
     return index >= 0 && index < m_result.candidates.size() ? m_result.candidates[index].text : QString();
 }
 void MojibakePage::invalidate() {
     m_ai->reset();
     m_stale = true; m_copied = false;
     if (m_cancellation) m_cancellation->store(true);
-    m_result = {};
+    m_result = {}; m_found.reset();
     m_details->setChecked(false);
     if (!m_watcher.isRunning()) showResult();
     else {
@@ -358,7 +362,8 @@ void MojibakePage::refreshCards() {
     for (int i = 0; i < m_result.candidates.size(); ++i) cards << describe(m_result.candidates[i], i == 0 && m_result.likelyMojibake);
     const auto ai = m_aiPanel->card();
     const bool hasResults = !cards.isEmpty() || m_ai->hasResult();
-    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr);
+    const auto found = m_found ? FoundSourceDialog::card(*m_found) : WorkspaceCandidate{};
+    m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr);
     if (m_emptyStateLabel) m_emptyStateLabel->setVisible(!hasResults);
     m_workspace->setVisible(hasResults);
     m_aiRevision = m_ai->revision();
@@ -388,7 +393,8 @@ void MojibakePage::showSelection() {
     const bool local = index >= 0 && index < m_result.candidates.size();
     m_copy->setEnabled(!selectedText().isEmpty() && !m_watcher.isRunning());
     m_report->setReport(m_watcher.isRunning() ? DiagnosticReport{} : DiagnosticReport::text(m_result, local ? index : m_result.candidates.isEmpty() ? -1 : 0));
-    if (index == RecoveryWorkspace::LocalSlots) m_process->setPlainText(m_ai->explanation().join('\n'));
+    if (index == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
+    else if (index == RecoveryWorkspace::FoundSlot && m_found) m_process->setPlainText(FoundSourceDialog::explanation(*m_found).join('\n'));
     else if (local) m_process->setPlainText(processLines(m_result.candidates[index], m_result.generated, m_result.searchLimited).join('\n'));
     else m_process->clear();
     updateAiControls();
@@ -398,21 +404,34 @@ void MojibakePage::requestAi() {
     if (const auto& top = m_result.candidates.first(); lossy(top) && top.lossy) m_ai->refine(top.lossy);
     else m_ai->suggest(m_submitted, m_result.candidates, m_result.possibleLoss);
     // A refinement shows its partial result at once: put it in front of the user.
-    if (m_ai->refined() && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::LocalSlots);
+    if (m_ai->refined() && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
+}
+void MojibakePage::requestFoundSource() {
+    if (m_watcher.isRunning() || m_result.candidates.isEmpty()) return;
+    const auto local = m_result.candidates.first().lossy;
+    QPointer<MojibakePage> safeThis(this);
+    const auto found = FoundSourceDialog::ask(this, local, m_workspace->selected() == RecoveryWorkspace::AiSlot ? m_ai : nullptr, m_found ? m_found->pasted : QString());
+    // The text may have been replaced while the dialog was open.
+    if (!safeThis || !found || m_result.candidates.isEmpty() || m_result.candidates.first().lossy != local) return;
+    m_found = found; m_copied = false;
+    refreshCards();
+    m_workspace->select(RecoveryWorkspace::FoundSlot);
+    showSelection();
 }
 void MojibakePage::aiChanged() {
     if (m_ai->revision() != m_aiRevision) {
-        const bool first = !m_workspace->card(RecoveryWorkspace::LocalSlots)->isEnabled();
+        const bool first = !m_workspace->card(RecoveryWorkspace::AiSlot)->isEnabled();
         refreshCards();
         // A finished suggestion is shown right away; later updates keep the user's choice.
-        if (first && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::LocalSlots);
-        if (m_workspace->selected() == RecoveryWorkspace::LocalSlots) m_process->setPlainText(m_ai->explanation().join('\n'));
+        if (first && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
+        if (m_workspace->selected() == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
         m_copy->setEnabled(!selectedText().isEmpty() && !m_watcher.isRunning());
-    } else if (m_workspace->selected() == RecoveryWorkspace::LocalSlots) m_process->setPlainText(m_ai->explanation().join('\n'));
+    } else if (m_workspace->selected() == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
     updateAiControls();
 }
 void MojibakePage::updateAiControls() {
     const bool lossyTop = !m_result.candidates.isEmpty() && lossy(m_result.candidates.first()) && m_result.candidates.first().lossy;
+    m_foundSource->setVisible(lossyTop && !m_watcher.isRunning());
     m_aiPanel->update({
         .analyzing = m_watcher.isRunning(),
         .canSuggest = !m_result.candidates.isEmpty(),
@@ -462,6 +481,7 @@ void MojibakePage::retranslate() {
     m_input->setPlaceholderText(tr("Paste garbled text here…"));
     m_workspace->setPlaceholder(tr("Results appear here after analysis."));
     if (m_emptyStateLabel) m_emptyStateLabel->setText(tr("Results appear here after analysis."));
+    m_foundSource->setText(tr("Paste a found original…"));
     m_aiPanel->retranslate();
     showResult();
 }
