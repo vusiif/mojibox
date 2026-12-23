@@ -27,6 +27,9 @@ class TestAi : public QObject {
     Q_OBJECT
 private slots:
     void configuration();
+#ifdef Q_OS_WIN
+    void configurationSaveFailure();
+#endif
     void parsing();
     void modelListing();
     void streaming();
@@ -107,6 +110,28 @@ void TestAi::configuration() {
     QCOMPARE(restored.pinnedTools().size(), AppSettings::MaxPinnedTools);
     QVERIFY(restored.isToolPinned(QString("tool.%1").arg(AppSettings::MaxPinnedTools)));
 }
+#ifdef Q_OS_WIN
+void TestAi::configurationSaveFailure() {
+    QTemporaryDir dir;
+    const auto path = dir.filePath("settings.ini");
+    AppSettings settings(path);
+    QVERIFY(settings.setAiConfiguration({.baseUrl = "https://old.example.com/v1", .model = "old", .apiKey = ""}));
+    QSignalSpy changed(&settings, &AppSettings::aiConfigurationChanged);
+    // Windows refuses to replace a file that is open, so this failure lasts through every retry.
+    QFile held(path); QVERIFY(held.open(QIODevice::ReadOnly));
+    settings.setLastPage("unsaved");
+    QVERIFY(!settings.setAiConfiguration({.baseUrl = "https://new.example.com/v1", .model = "new", .apiKey = ""}));
+    QCOMPARE(changed.size(), 0);
+    const auto stored = held.readAll(); held.close();
+    QVERIFY(stored.contains("old.example.com") && !stored.contains("new.example.com"));
+    // The earlier error must not make later saves fail, nor lose other unsaved settings.
+    QVERIFY(settings.setAiConfiguration({.baseUrl = "https://new.example.com/v1", .model = "new", .apiKey = ""}));
+    QCOMPARE(changed.size(), 1);
+    QVERIFY(held.open(QIODevice::ReadOnly));
+    const auto saved = held.readAll();
+    QVERIFY(saved.contains("new.example.com") && saved.contains("page=unsaved"));
+}
+#endif
 void TestAi::parsing() {
     const auto parsed = AiService::parse(TestHttpServer::success());
     QVERIFY(parsed);
