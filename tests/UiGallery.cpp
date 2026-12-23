@@ -7,6 +7,7 @@
 // window geometry and last page are unchanged.
 #include "Application.h"
 #include "MainWindow.h"
+#include "HomeToolCard.h"
 #include "LazyToolPage.h"
 #include "UiTheme.h"
 #include "theme/ThemeManager.h"
@@ -34,6 +35,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QScopeGuard>
+#include <QSet>
 #include <QTabWidget>
 #include <QThread>
 
@@ -71,7 +73,6 @@ QJsonArray inspect(QWidget* window, QWidget* page)
                 const QString obj = child->objectName();
                 const bool isCardOrHero = obj.startsWith(QLatin1String("themeCard_"))
                     || obj == QLatin1String("homeBentoHero")
-                    || obj == QLatin1String("homeWorkbenchStrip")
                     || child->property("tbCard").toBool()
                     || child->property("tbThemeCard").toBool();
                 const bool isControl = qobject_cast<QAbstractButton*>(child)
@@ -128,6 +129,9 @@ QJsonArray inspect(QWidget* window, QWidget* page)
         if (actual != expected[tone.toInt()])
             add("stale-label-colour", label, QString("%1 instead of %2: %3").arg(actual.name(), expected[tone.toInt()].name(), label->text().left(20)));
     }
+    // A widget whose painting stays switched off looks empty.
+    for (auto* child : page->findChildren<QWidget*>())
+        if (child->isVisibleTo(window) && child->testAttribute(Qt::WA_ForceUpdatesDisabled)) add("not-painted", child, {});
     // One main button, in view without scrolling.
     QList<QWidget*> mains;
     for (auto* button : page->findChildren<QAbstractButton*>())
@@ -148,6 +152,15 @@ QJsonArray inspect(QWidget* window, QWidget* page)
         inspectSubtree(chrome, false);
     }
     return issues;
+}
+
+// How many tools the home page offers without scrolling.
+int toolsInView(const QWidget* page)
+{
+    QSet<QString> ids;
+    for (const auto* card : page->findChildren<HomeToolCard*>())
+        if (card->isVisible() && card->visibleRegion().boundingRect() == card->rect()) ids << card->toolId();
+    return static_cast<int>(ids.size());
 }
 
 // Puts example content into the pages that --pages can fill.
@@ -241,7 +254,7 @@ int main(int argc, char* argv[])
             QStringLiteral("zenith-inset")
         };
         const QStringList pages{QStringLiteral("home"), QStringLiteral("settings")};
-        const QList<QSize> sizes{{1280, 800}, {640, 480}};
+        const QList<QSize> sizes{{1000, 700}, {640, 480}, {1400, 900}};
         QJsonArray report;
         for (const QString& tid : themeIds) {
             mgr->setActiveTheme(tid, {});
@@ -255,7 +268,7 @@ int main(int argc, char* argv[])
                     settle(160);
                     for (const QString& pid : pages) {
                         window->navigation(window->pageKey(pid));
-                        settle(220);
+                        settle(550);  // Ela's selection marker moves for up to half a second
                         const QString file = QStringLiteral("%1-%2-%3x%4-%5.png")
                             .arg(tid, modeStr).arg(size.width()).arg(size.height()).arg(pid);
                         window->grab().save(out.filePath(file));
@@ -272,6 +285,7 @@ int main(int argc, char* argv[])
                             {"size", QStringLiteral("%1x%2").arg(size.width()).arg(size.height())},
                             {"page", pid},
                             {"file", file},
+                            {"toolsInView", page ? toolsInView(page) : 0},
                             {"issues", page ? inspect(window, page) : QJsonArray{}}
                         });
                     }

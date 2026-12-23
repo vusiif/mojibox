@@ -25,6 +25,7 @@
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTreeView>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -40,6 +41,7 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     if (m_settings.hasNavigationConfig()) {
         m_navigation.applyJson(m_settings.navigationConfigJson());
     }
+    m_navigationExpanded = m_settings.navigationExpanded();
     m_workbenchSidebarVisible = m_settings.workbenchSidebarVisible();
     m_railDrawerUserExpanded = m_settings.railDrawerExpanded();
 
@@ -51,7 +53,7 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     setUserInfoCardVisible(false);
     setIsAllowPageOpenInNewWindow(false);
     setNavigationBarWidth(220);
-    // Populate/expand groups in full mode; Compact expansion opens popup menus.
+    // Populate groups in full mode; expanding one in Compact mode opens a popup menu.
     setNavigationBarDisplayMode(ElaNavigationType::Maximal);
     setStackSwitchMode(ElaWindowType::None);
     setThemeChangeTime(180);
@@ -69,19 +71,12 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
 
     if (bar) {
         connect(bar, &ElaAppBar::navigationButtonClicked, this, [this] {
-            if (m_activeShell == QLatin1String("rail-drawer") && m_railDrawer) {
-                const bool next = !m_railDrawer->isDrawerExpanded();
-                m_railDrawer->setDrawerExpanded(next);
-                if (width() >= 900) {
-                    m_railDrawerUserExpanded = next;
-                    m_settings.setRailDrawerExpanded(next);
-                }
-            } else if (m_activeShell == QLatin1String("workbench") && m_workbenchSidebar) {
-                m_workbenchSidebarVisible = !m_workbenchSidebarVisible;
-                m_workbenchSidebar->setVisible(m_workbenchSidebarVisible);
-                m_settings.setWorkbenchSidebarVisible(m_workbenchSidebarVisible);
-            }
-            updateSidebarToggleState();
+            // Ela has already switched its own bar; the other sidebars follow here.
+            const auto* nav = findChild<ElaNavigationBar*>();
+            const bool ownBar = m_activeShell != QLatin1String("rail-drawer") && m_activeShell != QLatin1String("workbench");
+            rememberSidebar(ownBar && nav ? nav->getDisplayMode() == ElaNavigationType::Maximal : !sidebarExpanded());
+            updateResponsiveShellLayout();
+            if (ownBar) showOnlyGroup(m_toolGroupIds.value(m_pageKeys.key(getCurrentNavigationPageKey())));
         });
     }
 
@@ -107,7 +102,6 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     connect(m_homePage, &HomePage::openThemeStudioRequested, this, [this] {
         navigateToPageId(QStringLiteral("utility.theme_studio"));
     });
-    connect(m_homePage, &HomePage::commandPaletteRequested, this, &MainWindow::openCommandPalette);
 
     const QString firstPageKey = populateNavigationGroups();
 
@@ -125,7 +119,6 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     topChromeLayout->setSpacing(0);
 
     m_shellTopBar = new ShellTopBar(m_topChromeHost);
-    m_shellTopBar->setToolCount(m_toolNames.size());
     m_shellTopBar->hide();
     topChromeLayout->addWidget(m_shellTopBar);
 
@@ -179,14 +172,10 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     }
     connect(m_railDrawer, &RailDrawerBar::pageSelected, this, &MainWindow::navigateToPageId);
     connect(m_railDrawer, &RailDrawerBar::drawerToggled, this, [this](const bool expanded) {
-        if (width() >= 900) {
-            m_railDrawerUserExpanded = expanded;
-            m_settings.setRailDrawerExpanded(expanded);
-        }
+        rememberSidebar(expanded);
         updateSidebarToggleState();
     });
     connect(m_workbenchSidebar, &WorkbenchSidebar::pageSelected, this, &MainWindow::navigateToPageId);
-    connect(m_shellStatusBar, &ShellStatusBar::commandPaletteRequested, this, &MainWindow::openCommandPalette);
 
     connect(m_settingsPage, &SettingsPage::navigationResetRequested, this, [this] {
         m_navigation = m_defaultNavigation;
@@ -235,7 +224,11 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
         m_settings.setLastPage(initialId);
         syncChromeCurrentPage(initialId);
     }
-    setNavigationBarDisplayMode(settings.navigationExpanded() ? ElaNavigationType::Maximal : ElaNavigationType::Compact);
+    if (auto* tree = findChild<QTreeView*>(QStringLiteral("ElaNavigationView"))) {
+        connect(tree, &QTreeView::expanded, this, &MainWindow::keepOneGroupOpen, Qt::QueuedConnection);
+    }
+    m_navigationReady = true;
+    updateResponsiveShellLayout();
 }
 
 QString MainWindow::populateNavigationGroups()
@@ -268,7 +261,6 @@ QString MainWindow::populateNavigationGroups()
                 delete page;
             }
         }
-        expandNavigationNode(groupKey);
     }
     return firstPageKey;
 }
@@ -304,6 +296,7 @@ void MainWindow::rebuildNavigationTree()
     for (auto* page : m_toolPages) {
         if (page) page->hide();
     }
+    m_openGroupId.clear();
     m_groupKeys.clear();
     m_groupNames.clear();
     m_toolNames.clear();
@@ -317,7 +310,6 @@ void MainWindow::rebuildNavigationTree()
     if (m_railDrawer) m_railDrawer->reloadNavigation(m_tools, m_navigation);
     if (m_workbenchSidebar) m_workbenchSidebar->reloadNavigation(m_tools, m_navigation);
     if (m_topNavBar) m_topNavBar->reloadNavigation(m_tools, m_navigation);
-    if (m_shellTopBar) m_shellTopBar->setToolCount(m_toolNames.size());
     if (m_settingsPage) m_settingsPage->refreshNavigationView();
 
     QString targetKey = pageKey(currentId);
@@ -347,6 +339,7 @@ void MainWindow::syncChromeCurrentPage(const QString& pageId)
     if (m_railDrawer) m_railDrawer->setCurrentPage(pageId);
     if (m_workbenchSidebar) m_workbenchSidebar->setCurrentPage(pageId);
     if (m_topNavBar) m_topNavBar->setCurrentPage(pageId);
+    showOnlyGroup(m_toolGroupIds.value(pageId));
 
     QString groupTitle;
     QString pageTitle;
@@ -367,10 +360,7 @@ void MainWindow::syncChromeCurrentPage(const QString& pageId)
         m_shellTopBar->setBreadcrumb(pageId, groupTitle, pageTitle);
     }
     if (m_shellStatusBar) {
-        const QString themeName = m_themeManager
-            ? m_themeManager->activeTheme().localizedName(m_settings.locale())
-            : QStringLiteral("Classic");
-        m_shellStatusBar->setContext(pageId, pageTitle, m_toolNames.size(), themeName);
+        m_shellStatusBar->setContext(pageTitle, m_toolNames.size());
     }
 }
 
@@ -386,7 +376,6 @@ void MainWindow::applyActiveThemeLayout()
     const bool isWorkbench = (shell == QLatin1String("workbench"));
     const bool isTopNav = (shell == QLatin1String("top-nav"));
     const bool isRailDrawer = (shell == QLatin1String("rail-drawer"));
-    const bool isInset = (shell == QLatin1String("inset-canvas"));
     const bool usesElaNav = !isWorkbench && !isTopNav && !isRailDrawer;
     m_activeInsetRadius = qMax(0, active.metrics.radiusLg);
 
@@ -395,15 +384,13 @@ void MainWindow::applyActiveThemeLayout()
     }
 
     setIsNavigationBarEnable(usesElaNav);
-    if (m_railDrawer) m_railDrawer->setVisible(isRailDrawer);
-    if (m_workbenchSidebar) m_workbenchSidebar->setVisible(isWorkbench && m_workbenchSidebarVisible);
+    if (m_railDrawer) m_railDrawer->setDrawerAvailable(isRailDrawer);
     if (m_shellStatusBar) m_shellStatusBar->setVisible(isWorkbench);
     if (m_sidebarToggle) m_sidebarToggle->setVisible(!isTopNav);
 
     updateResponsiveShellLayout();
 
     if (m_shellTopBar) {
-        m_shellTopBar->setToolCount(m_toolNames.size());
         m_shellTopBar->setShellMode(shell, active, m_themeManager->activeAccentId());
     }
     if (m_topNavBar) {
@@ -414,6 +401,7 @@ void MainWindow::applyActiveThemeLayout()
         m_topChromeHost->setVisible(showTopHost);
     }
 
+    if (m_homePage) m_homePage->setCategoryButtonsShown(isTopNav);
     if (m_homePage && m_lastAppliedHomeLayout != active.layout.homeLayout) {
         m_lastAppliedHomeLayout = active.layout.homeLayout;
         m_homePage->setLayoutMode(active.layout.homeLayout);
@@ -431,10 +419,21 @@ void MainWindow::updateResponsiveShellLayout()
     const bool isInset = (m_activeShell == QLatin1String("inset-canvas"));
     const bool usesElaNav = !isWorkbench && !isTopNav && !isRailDrawer;
 
-    if (isRailDrawer && m_railDrawer) {
-        const bool shouldExpand = (width() >= 900) ? m_railDrawerUserExpanded : false;
-        if (m_railDrawer->isDrawerExpanded() != shouldExpand) {
-            m_railDrawer->setDrawerExpanded(shouldExpand);
+    if (const bool narrow = width() < (isRailDrawer ? 900 : 800); narrow != m_narrow) {
+        m_narrow = narrow;
+        m_narrowExpanded = false;
+    }
+    const bool expanded = sidebarExpanded();
+    if (m_railDrawer && m_workbenchSidebar) {
+        if (isRailDrawer && m_railDrawer->isDrawerExpanded() != expanded) m_railDrawer->setDrawerExpanded(expanded);
+        m_railDrawer->setVisible(isRailDrawer || (isWorkbench && !expanded));
+        m_workbenchSidebar->setVisible(isWorkbench && expanded);
+    }
+    if (const auto* nav = findChild<ElaNavigationBar*>(); nav && usesElaNav && m_navigationReady) {
+        const auto mode = expanded ? ElaNavigationType::Maximal : ElaNavigationType::Compact;
+        if (nav->getDisplayMode() != mode) {
+            setNavigationBarDisplayMode(mode);
+            showOnlyGroup(m_toolGroupIds.value(m_pageKeys.key(getCurrentNavigationPageKey())));
         }
     }
 
@@ -476,17 +475,58 @@ void MainWindow::updateResponsiveShellLayout()
 void MainWindow::updateSidebarToggleState()
 {
     if (!m_sidebarToggle) return;
-    bool expanded = false;
-    if (m_activeShell == QLatin1String("rail-drawer") && m_railDrawer) {
-        expanded = m_railDrawer->isDrawerExpanded();
-    } else if (m_activeShell == QLatin1String("workbench")) {
-        expanded = m_workbenchSidebarVisible;
-    } else if (const auto* nav = findChild<ElaNavigationBar*>()) {
-        expanded = (nav->getDisplayMode() == ElaNavigationType::Maximal);
-    }
-    const QString label = expanded ? tr("Collapse navigation sidebar") : tr("Expand navigation sidebar");
+    const QString label = sidebarExpanded() ? tr("Collapse navigation sidebar") : tr("Expand navigation sidebar");
     m_sidebarToggle->setToolTip(label);
     m_sidebarToggle->setAccessibleName(label);
+}
+
+bool MainWindow::sidebarExpanded() const
+{
+    if (m_narrow) return m_narrowExpanded;
+    if (m_activeShell == QLatin1String("rail-drawer")) return m_railDrawerUserExpanded;
+    if (m_activeShell == QLatin1String("workbench")) return m_workbenchSidebarVisible;
+    return m_navigationExpanded;
+}
+
+void MainWindow::rememberSidebar(const bool expanded)
+{
+    if (m_narrow) {
+        m_narrowExpanded = expanded;
+    } else if (m_activeShell == QLatin1String("rail-drawer")) {
+        m_railDrawerUserExpanded = expanded;
+        m_settings.setRailDrawerExpanded(expanded);
+    } else if (m_activeShell == QLatin1String("workbench")) {
+        m_workbenchSidebarVisible = expanded;
+        m_settings.setWorkbenchSidebarVisible(expanded);
+    } else {
+        m_navigationExpanded = expanded;
+        m_settings.setNavigationExpanded(expanded);
+    }
+}
+
+// Pages without a category, such as Home, leave the sidebar as it is.
+void MainWindow::showOnlyGroup(const QString& groupId)
+{
+    const auto* nav = findChild<ElaNavigationBar*>();
+    if (groupId.isEmpty() || !nav || nav->getDisplayMode() != ElaNavigationType::Maximal) return;
+    m_openGroupId = groupId;
+    for (auto it = m_groupKeys.cbegin(); it != m_groupKeys.cend(); ++it) {
+        const bool open = it.key() == groupId;
+        if (getNavigationNodeIsExpanded(it.value()) == open) continue;
+        if (open) expandNavigationNode(it.value());
+        else collapseNavigationNode(it.value());
+    }
+}
+
+void MainWindow::keepOneGroupOpen()
+{
+    QStringList open;
+    for (auto it = m_groupKeys.cbegin(); it != m_groupKeys.cend(); ++it) {
+        if (getNavigationNodeIsExpanded(it.value())) open.append(it.key());
+    }
+    if (open.isEmpty()) return;
+    if (open.size() > 1) open.removeAll(m_openGroupId);
+    showOnlyGroup(open.constFirst());
 }
 
 void MainWindow::openCommandPalette()
@@ -543,7 +583,7 @@ void MainWindow::changeEvent(QEvent* event)
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     m_settings.setWindowGeometry(saveGeometry());
-    if (const auto* nav = findChild<ElaNavigationBar*>()) m_settings.setNavigationExpanded(nav->getDisplayMode() == ElaNavigationType::Maximal);
+    m_settings.setNavigationExpanded(m_navigationExpanded);
     m_settings.setWorkbenchSidebarVisible(m_workbenchSidebarVisible);
     m_settings.setRailDrawerExpanded(m_railDrawerUserExpanded);
     m_settings.sync();

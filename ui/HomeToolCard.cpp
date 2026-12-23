@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QEnterEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -41,7 +42,7 @@ HomeToolCard::HomeToolCard(const HomeToolEntry& entry, const bool pinned,
     setProperty("cardKind", QStringLiteral("homeToolCard"));
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setMinimumWidth(0);
 
     m_layout = new QVBoxLayout(this);
@@ -49,13 +50,13 @@ HomeToolCard::HomeToolCard(const HomeToolEntry& entry, const bool pinned,
     m_layout->setSpacing(8);
 
     auto* header = new QHBoxLayout;
-    header->setSpacing(10);
+    header->setSpacing(8);
 
     m_iconBadge = new QLabel(this);
     m_iconBadge->setFixedSize(34, 34);
     m_iconBadge->setAlignment(Qt::AlignCenter);
     m_iconBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
-    header->addWidget(m_iconBadge, 0, Qt::AlignTop);
+    header->addWidget(m_iconBadge, 0, Qt::AlignVCenter);
 
     m_indexBadge = new QLabel(this);
     m_indexBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -67,7 +68,7 @@ HomeToolCard::HomeToolCard(const HomeToolEntry& entry, const bool pinned,
 
     m_titleLabel = new QLabel(this);
     m_titleLabel->setTextFormat(Qt::PlainText);
-    m_titleLabel->setWordWrap(true);
+    m_titleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     header->addWidget(m_titleLabel, 1, Qt::AlignVCenter);
 
@@ -79,16 +80,17 @@ HomeToolCard::HomeToolCard(const HomeToolEntry& entry, const bool pinned,
     m_pinButton->setAutoRaise(true);
     m_pinButton->setFocusPolicy(Qt::StrongFocus);
     m_pinButton->setCursor(Qt::PointingHandCursor);
-    header->addWidget(m_pinButton, 0, Qt::AlignTop);
+    m_pinButton->installEventFilter(this);
+    header->addWidget(m_pinButton, 0, Qt::AlignVCenter);
 
     m_layout->addLayout(header);
 
     m_descLabel = ui::label({}, 9, ui::Tone::Secondary, this);
     m_descLabel->setTextFormat(Qt::PlainText);
-    m_descLabel->setWordWrap(true);
+    m_descLabel->setWordWrap(false);
+    m_descLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_descLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_layout->addWidget(m_descLabel);
-    m_layout->addStretch(1);
 
     retranslate();
     applyViewModeLayout();
@@ -112,12 +114,12 @@ void HomeToolCard::setPinned(const bool pinned)
 
 void HomeToolCard::retranslate()
 {
-    const QString title = translatedToolName(m_entry.descriptor.name);
-    const QString desc = translatedToolDescription(m_entry.descriptor.description);
-    m_titleLabel->setText(title);
-    m_descLabel->setText(desc);
-    m_descLabel->setVisible(!desc.isEmpty());
-    setAccessibleName(desc.isEmpty() ? title : QStringLiteral("%1 - %2").arg(title, desc));
+    m_title = translatedToolName(m_entry.descriptor.name);
+    m_description = translatedToolDescription(m_entry.descriptor.description);
+    m_descLabel->setVisible(!m_description.isEmpty() && !singleLine());
+    setToolTip(m_description.isEmpty() ? m_title : m_title + u'\n' + m_description);
+    setAccessibleName(m_description.isEmpty() ? m_title : QStringLiteral("%1 - %2").arg(m_title, m_description));
+    elideTexts();
     updatePinVisuals();
 }
 
@@ -170,7 +172,7 @@ void HomeToolCard::refreshTheme()
     m_iconBadge->setStyleSheet(QStringLiteral("background: rgba(%1, %2, %3, %4); border: none; border-radius: %5px;")
         .arg(badgeBg.red()).arg(badgeBg.green()).arg(badgeBg.blue()).arg(badgeBg.alpha()).arg(iconRadius));
     const auto iconName = m_entry.descriptor.icon == ElaIconType::None ? ElaIconType::Grid2 : m_entry.descriptor.icon;
-    const int iconPx = (m_viewMode == QLatin1String("list") || isWorkbench) ? 14 : 16;
+    const int iconPx = (singleLine() || isWorkbench) ? 14 : 16;
     const qreal dpr = std::max<qreal>(1.0, devicePixelRatioF());
     const int pixSize = iconPx + 2;
     m_iconBadge->setPixmap(
@@ -184,14 +186,6 @@ void HomeToolCard::refreshTheme()
             .arg(bw)
             .arg(p.primary.name())
             .arg(std::min(m.radiusSm, 2)));
-    } else if (isWorkbench) {
-        m_indexBadge->setText(QStringLiteral("#%1").arg(m_entry.globalIndex, 2, 10, QLatin1Char('0')));
-        m_indexBadge->setStyleSheet(QStringLiteral(
-            "background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 0 4px;")
-            .arg(p.wellBg.name(), p.textMuted.name())
-            .arg(bw)
-            .arg(p.border.name())
-            .arg(std::min(m.radiusSm, 3)));
     }
 
     if (isChapters) {
@@ -201,13 +195,49 @@ void HomeToolCard::refreshTheme()
     } else {
         QFont tf = qApp ? qApp->font() : QFont();
         tf.setPointSize(isBento ? 11 : 10);
-        tf.setBold(true);
+        tf.setBold(!singleLine());
         m_titleLabel->setFont(tf);
     }
     m_titleLabel->setStyleSheet(QStringLiteral("background: transparent; border: none; color: %1;").arg(p.textPrimary.name()));
     ui::setTone(m_descLabel, ui::Tone::Secondary);
     m_descLabel->setStyleSheet(QStringLiteral("background: transparent; border: none;"));
+    elideTexts();
     updatePinVisuals();
+}
+
+void HomeToolCard::elideTexts()
+{
+    const auto fit = [](QLabel* label, const QString& text) {
+        label->setText(label->fontMetrics().elidedText(text, Qt::ElideRight, std::max(20, label->width())));
+    };
+    fit(m_titleLabel, m_title);
+    fit(m_descLabel, m_description);
+}
+
+void HomeToolCard::resizeEvent(QResizeEvent* event)
+{
+    QFrame::resizeEvent(event);
+    // The labels get their new width from the layout only now.
+    m_layout->activate();
+    elideTexts();
+}
+
+void HomeToolCard::enterEvent(QEnterEvent* event)
+{
+    QFrame::enterEvent(event);
+    updatePinVisuals();
+}
+
+void HomeToolCard::leaveEvent(QEvent* event)
+{
+    QFrame::leaveEvent(event);
+    updatePinVisuals();
+}
+
+bool HomeToolCard::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_pinButton && (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)) updatePinVisuals();
+    return QFrame::eventFilter(watched, event);
 }
 
 void HomeToolCard::mousePressEvent(QMouseEvent* event)
@@ -243,38 +273,27 @@ void HomeToolCard::keyPressEvent(QKeyEvent* event)
 
 void HomeToolCard::applyViewModeLayout()
 {
-    const bool isList = (m_viewMode == QLatin1String("list"));
     const bool isMatrix = (m_viewMode == QLatin1String("matrix"));
     const bool isChapters = (m_viewMode == QLatin1String("chapters"));
     const bool isWorkbench = (m_viewMode == QLatin1String("workbench"));
     const bool isBento = (m_viewMode == QLatin1String("bento"));
 
-    if (isList) {
-        m_layout->setContentsMargins(12, 8, 12, 8);
-        m_layout->setSpacing(3);
+    if (singleLine()) {
+        m_layout->setContentsMargins(8, 4, 6, 4);
+        m_iconBadge->setFixedSize(24, 24);
+    } else if (isWorkbench || isMatrix) {
+        m_layout->setContentsMargins(10, 6, 8, 7);
         m_iconBadge->setFixedSize(26, 26);
-    } else if (isWorkbench) {
-        m_layout->setContentsMargins(11, 10, 11, 10);
-        m_layout->setSpacing(5);
-        m_iconBadge->setFixedSize(28, 28);
-    } else if (isChapters) {
-        m_layout->setContentsMargins(18, 16, 18, 16);
-        m_layout->setSpacing(9);
-        m_iconBadge->setFixedSize(34, 34);
-    } else if (isBento) {
-        m_layout->setContentsMargins(16, 16, 16, 16);
-        m_layout->setSpacing(9);
-        m_iconBadge->setFixedSize(36, 36);
-    } else if (isMatrix) {
-        m_layout->setContentsMargins(11, 11, 11, 11);
-        m_layout->setSpacing(6);
-        m_iconBadge->setFixedSize(28, 28);
+    } else if (isChapters || isBento) {
+        m_layout->setContentsMargins(14, 10, 10, 11);
+        m_iconBadge->setFixedSize(30, 30);
     } else {
-        m_layout->setContentsMargins(14, 14, 14, 14);
-        m_layout->setSpacing(8);
-        m_iconBadge->setFixedSize(34, 34);
+        m_layout->setContentsMargins(12, 8, 8, 9);
+        m_iconBadge->setFixedSize(28, 28);
     }
-    m_indexBadge->setVisible((isMatrix || isWorkbench) && m_entry.globalIndex > 0);
+    m_layout->setSpacing(4);
+    m_descLabel->setVisible(!m_description.isEmpty() && !singleLine());
+    m_indexBadge->setVisible(isMatrix && m_entry.globalIndex > 0);
 }
 
 void HomeToolCard::updatePinVisuals()
@@ -286,10 +305,12 @@ void HomeToolCard::updatePinVisuals()
     const QString tip = m_pinned
         ? QCoreApplication::translate("HomePage", "Unpin")
         : QCoreApplication::translate("HomePage", "Pin to top");
-    m_pinButton->setIcon(ElaIcon::getInstance()->getElaIcon(ElaIconType::Thumbtack, 13, pinColor));
+    // One pin per tool is a lot of noise, so an unused one shows only where the user is.
+    const bool shown = m_pinned || underMouse() || m_pinButton->hasFocus();
+    m_pinButton->setIcon(shown ? ElaIcon::getInstance()->getElaIcon(ElaIconType::Thumbtack, 13, pinColor) : QIcon());
     m_pinButton->setIconSize(QSize(14, 14));
     m_pinButton->setToolTip(tip);
-    m_pinButton->setAccessibleName(QStringLiteral("%1: %2").arg(tip, m_titleLabel->text()));
+    m_pinButton->setAccessibleName(QStringLiteral("%1: %2").arg(tip, m_title));
     m_pinButton->setStyleSheet(m_pinned
         ? QStringLiteral(
               "QToolButton { background: rgba(%1, %2, %3, 36); border: 1px solid transparent; border-radius: %4px; }"

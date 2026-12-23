@@ -328,7 +328,7 @@ void RailDrawerBar::rebuildRailButtons()
         const QString label = trGroup(entry.group.name);
         btn->setToolTip(label);
         btn->setAccessibleName(label);
-        connect(btn, &QToolButton::clicked, this, [this, gid] { selectGroup(gid, true); });
+        connect(btn, &QToolButton::clicked, this, [this, gid] { selectGroup(gid); });
         m_railGroupsLayout->addWidget(btn, 0, Qt::AlignHCenter);
         m_groupButtons.insert(gid, btn);
     }
@@ -397,17 +397,44 @@ void RailDrawerBar::rebuildDrawerItems()
     updateSelectionVisuals();
 }
 
-void RailDrawerBar::selectGroup(const QString& groupId, const bool ensureExpanded)
+void RailDrawerBar::selectGroup(const QString& groupId)
 {
+    if (!m_drawerExpanded) {
+        updateSelectionVisuals();
+        openGroupMenu(groupId);
+        return;
+    }
     if (m_activeGroupId != groupId) {
         m_activeGroupId = groupId;
         rebuildDrawerItems();
     }
-    if (ensureExpanded && !m_drawerExpanded) {
-        setDrawerExpanded(true);
-        emit drawerToggled(true);
-    }
     updateSelectionVisuals();
+}
+
+void RailDrawerBar::openGroupMenu(const QString& groupId)
+{
+    const auto entry = std::ranges::find_if(m_groups, [&](const GroupEntry& g) { return g.group.id == groupId; });
+    auto* anchor = m_groupButtons.value(groupId, nullptr);
+    if (entry == m_groups.end() || !anchor) return;
+    if (m_groupMenu) m_groupMenu->close();
+    m_groupMenu = new QMenu(this);
+    m_groupMenu->setObjectName(QStringLiteral("railGroupMenu"));
+    m_groupMenu->setAttribute(Qt::WA_DeleteOnClose);
+    m_groupMenu->setStyleSheet(ui::menuStyleSheet());
+    for (const auto& item : entry->tools) {
+        const QString tid = item.descriptor.id;
+        auto* act = m_groupMenu->addAction(trTool(item.descriptor.name));
+        act->setCheckable(true);
+        act->setChecked(tid == m_currentPageId);
+        connect(act, &QAction::triggered, this, [this, tid] { emit pageSelected(tid); });
+    }
+    m_groupMenu->popup(anchor->mapToGlobal(QPoint(anchor->width() + 4, 0)));
+}
+
+void RailDrawerBar::setDrawerAvailable(const bool available)
+{
+    m_drawerToggleBtn->setVisible(available);
+    if (!available) setDrawerExpanded(false);
 }
 
 void RailDrawerBar::updateDrawerTexts()
@@ -670,6 +697,11 @@ void WorkbenchSidebar::reloadNavigation(const ToolRegistry& tools, const Navigat
 void WorkbenchSidebar::setCurrentPage(const QString& pageId)
 {
     m_currentPageId = pageId;
+    // Home and Settings belong to no category: leave the list as the user had it.
+    if (const auto group = m_toolGroupMap.value(pageId); !group.isEmpty() && group != m_openGroupId) {
+        m_openGroupId = group;
+        applyFilter();
+    }
     updateSelectionVisuals();
 }
 
@@ -683,21 +715,23 @@ void WorkbenchSidebar::rebuildList()
         delete item;
     }
     m_groupHeaders.clear();
-    m_groupHeaderMap.clear();
     m_toolButtons.clear();
     m_toolGroupMap.clear();
     m_toolSearchKeys.clear();
     m_emptyLabel = nullptr;
 
     for (const auto& entry : m_groups) {
-        auto* header = makePlainLabel(trGroup(entry.group.name).toUpper(), m_listHost);
-        header->setObjectName(QStringLiteral("workbenchGroup_") + entry.group.id);
-        header->setFont(ui::monoFont(8, true));
-        header->setProperty("groupNameRaw", entry.group.name);
-        header->setContentsMargins(6, 10, 4, 3);
+        auto* header = new QPushButton(m_listHost);
+        const QString gid = entry.group.id;
+        header->setObjectName(QStringLiteral("workbenchGroup_") + gid);
+        header->setFixedHeight(28);
+        header->setCursor(Qt::PointingHandCursor);
+        connect(header, &QPushButton::clicked, this, [this, gid] {
+            m_openGroupId = m_openGroupId == gid ? QString() : gid;
+            applyFilter();
+        });
         m_listLayout->addWidget(header);
-        m_groupHeaders.append(header);
-        m_groupHeaderMap.insert(entry.group.id, header);
+        m_groupHeaders.insert(gid, header);
 
         for (const auto& tool : entry.tools) {
             auto* btn = new QPushButton(m_listHost);
@@ -737,23 +771,22 @@ void WorkbenchSidebar::rebuildList()
 void WorkbenchSidebar::applyFilter()
 {
     const QString query = m_filterEdit ? m_filterEdit->text().trimmed().toLower() : QString();
-    QMap<QString, int> visiblePerGroup;
-    int totalVisible = 0;
+    QMap<QString, int> matchesPerGroup;
     for (auto it = m_toolButtons.cbegin(); it != m_toolButtons.cend(); ++it) {
-        const QString& tid = it.key();
-        const bool match = query.isEmpty() || m_toolSearchKeys.value(tid).contains(query);
-        it.value()->setVisible(match);
-        if (match) {
-            visiblePerGroup[m_toolGroupMap.value(tid)]++;
-            ++totalVisible;
-        }
+        const auto group = m_toolGroupMap.value(it.key());
+        const bool match = query.isEmpty() || m_toolSearchKeys.value(it.key()).contains(query);
+        if (match) ++matchesPerGroup[group];
+        // A search looks into every category, open or not.
+        it.value()->setVisible(match && (!query.isEmpty() || group == m_openGroupId));
     }
-    for (auto it = m_groupHeaderMap.cbegin(); it != m_groupHeaderMap.cend(); ++it) {
-        it.value()->setVisible(visiblePerGroup.value(it.key(), 0) > 0);
+    const auto muted = ui::activePalette().textMuted;
+    for (auto it = m_groupHeaders.cbegin(); it != m_groupHeaders.cend(); ++it) {
+        const bool open = !query.isEmpty() || it.key() == m_openGroupId;
+        it.value()->setVisible(matchesPerGroup.contains(it.key()));
+        it.value()->setIcon(ElaIcon::getInstance()->getElaIcon(
+            open ? ElaIconType::ChevronDown : ElaIconType::ChevronRight, 10, muted));
     }
-    if (m_emptyLabel) {
-        m_emptyLabel->setVisible(!query.isEmpty() && totalVisible == 0);
-    }
+    if (m_emptyLabel) m_emptyLabel->setVisible(!query.isEmpty() && matchesPerGroup.isEmpty());
 }
 
 void WorkbenchSidebar::retranslate()
@@ -767,8 +800,9 @@ void WorkbenchSidebar::retranslate()
     if (m_emptyLabel) m_emptyLabel->setText(tr("No matching tools"));
 
     for (const auto& entry : m_groups) {
-        if (auto* hdr = qobject_cast<QLabel*>(m_groupHeaderMap.value(entry.group.id, nullptr))) {
-            hdr->setText(trGroup(entry.group.name).toUpper());
+        if (auto* header = m_groupHeaders.value(entry.group.id, nullptr)) {
+            header->setText(trGroup(entry.group.name));
+            header->setAccessibleName(header->text());
         }
         const QString gTitle = trGroup(entry.group.name);
         for (const auto& tool : entry.tools) {
@@ -843,10 +877,18 @@ void WorkbenchSidebar::refreshTheme()
     m_settingsBtn->setIcon(dualStateIcon(ElaIconType::Gear, 13, p.textSecondary, p.primary));
     m_settingsBtn->setIconSize(QSize(14, 14));
 
-    const QString headerQss = QStringLiteral("background: transparent; color: %1; letter-spacing: 0.8px;").arg(p.textMuted.name());
-    for (auto* hdr : m_groupHeaders) {
-        if (hdr) hdr->setStyleSheet(headerQss);
+    const QString headerQss = QStringLiteral(
+        "QPushButton { text-align: left; padding: 3px 8px; background: transparent; color: %1; "
+        "border: 1px solid transparent; border-radius: %2px; font-size: 12px; font-weight: 600; }"
+        "QPushButton:hover { background: %3; color: %4; }"
+        "QPushButton:focus { border: 1px solid %5; }")
+        .arg(p.textSecondary.name()).arg(m.radiusSm)
+        .arg(hoverBg.name(), p.textPrimary.name(), p.primary.name());
+    for (auto* header : m_groupHeaders) {
+        header->setStyleSheet(headerQss);
+        header->setIconSize(QSize(12, 12));
     }
+    applyFilter();
 
     if (m_emptyLabel) {
         m_emptyLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 12px;").arg(p.textMuted.name()));
@@ -1217,70 +1259,29 @@ ShellStatusBar::ShellStatusBar(QWidget* parent)
     layout->setContentsMargins(12, 0, 10, 0);
     layout->setSpacing(10);
 
-    m_dot = makePlainLabel(QStringLiteral("●"), this);
-    m_dot->setFont(ui::monoFont(8, true));
-    layout->addWidget(m_dot);
-
     m_routeLabel = makePlainLabel(QString(), this);
     m_routeLabel->setObjectName(QStringLiteral("statusBarRoute"));
-    m_routeLabel->setFont(ui::monoFont(8, true));
     layout->addWidget(m_routeLabel);
-
-    m_pageLabel = makePlainLabel(QString(), this);
-    m_pageLabel->setFont(ui::monoFont(8, false));
-    m_pageLabel->hide();
-    layout->addWidget(m_pageLabel);
-
     layout->addStretch(1);
-
-    m_offlineBadge = makePlainLabel(QString(), this);
-    m_offlineBadge->setFont(ui::monoFont(8, true));
-    layout->addWidget(m_offlineBadge);
-
-    m_modulesLabel = makePlainLabel(QString(), this);
-    m_modulesLabel->setFont(ui::monoFont(8, false));
-    layout->addWidget(m_modulesLabel);
-
-    m_themeLabel = makePlainLabel(QString(), this);
-    m_themeLabel->setFont(ui::monoFont(8, false));
-    layout->addWidget(m_themeLabel);
+    m_toolsLabel = makePlainLabel(QString(), this);
+    layout->addWidget(m_toolsLabel);
 
     ui::onThemeChanged(this, [this] { refreshTheme(); });
     retranslate();
     refreshTheme();
 }
 
-void ShellStatusBar::setContext(const QString& pageId, const QString& pageTitle, const int toolCount, const QString& themeName)
+void ShellStatusBar::setContext(const QString& pageTitle, const int toolCount)
 {
-    m_pageId = pageId.isEmpty() ? QStringLiteral("home") : pageId;
     m_pageTitle = pageTitle;
     m_toolCount = toolCount;
-    m_themeName = themeName;
     m_routeLabel->setText(m_pageTitle.isEmpty() ? tr("Home") : m_pageTitle);
-    m_pageLabel->clear();
-    m_modulesLabel->setText(tr("%1 MOD").arg(m_toolCount, 2, 10, QLatin1Char('0')));
-    m_themeLabel->setText(m_themeName);
-    updateResponsiveItems();
-}
-
-void ShellStatusBar::resizeEvent(QResizeEvent* event)
-{
-    QFrame::resizeEvent(event);
-    updateResponsiveItems();
-}
-
-void ShellStatusBar::updateResponsiveItems()
-{
-    const int w = width();
-    if (m_themeLabel) m_themeLabel->setVisible(w >= 560 && !m_themeName.isEmpty());
-    if (m_offlineBadge) m_offlineBadge->setVisible(w >= 470);
-    if (m_pageLabel) m_pageLabel->setVisible(false);
+    m_toolsLabel->setText(tr("%1 tools").arg(m_toolCount));
 }
 
 void ShellStatusBar::retranslate()
 {
-    m_offlineBadge->setText(tr("LOCAL · OFFLINE"));
-    setContext(m_pageId, m_pageTitle, m_toolCount, m_themeName);
+    setContext(m_pageTitle, m_toolCount);
 }
 
 void ShellStatusBar::refreshTheme()
@@ -1295,16 +1296,12 @@ void ShellStatusBar::refreshTheme()
         .arg(bw)
         .arg(p.border.name()));
 
-    m_dot->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.primary.name()));
-    m_routeLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textPrimary.name()));
-    m_pageLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textSecondary.name()));
-    m_offlineBadge->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.success.name()));
-    m_modulesLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textMuted.name()));
-    m_themeLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textMuted.name()));
+    m_routeLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 12px;").arg(p.textPrimary.name()));
+    m_toolsLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 12px;").arg(p.textMuted.name()));
 }
 
 // ============================================================================
-// ShellTopBar (Breadcrumbs + Accent Dots + Industrial Telemetry)
+// ShellTopBar (Breadcrumbs + Accent Dots)
 // ============================================================================
 
 ShellTopBar::ShellTopBar(QWidget* parent)
@@ -1317,12 +1314,6 @@ ShellTopBar::ShellTopBar(QWidget* parent)
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(16, 4, 16, 4);
     layout->setSpacing(6);
-
-    m_industrialTag = makePlainLabel(QString(), this);
-    m_industrialTag->setObjectName(QStringLiteral("shellIndustrialTag"));
-    m_industrialTag->setFont(ui::monoFont(8, true));
-    m_industrialTag->hide();
-    layout->addWidget(m_industrialTag);
 
     m_crumbHomeBtn = new QToolButton(this);
     m_crumbHomeBtn->setObjectName(QStringLiteral("shellCrumbHome"));
@@ -1389,12 +1380,6 @@ void ShellTopBar::setBreadcrumb(const QString& pageId, const QString& groupTitle
     updateBreadcrumbVisuals();
 }
 
-void ShellTopBar::setToolCount(const int count)
-{
-    m_toolCount = count;
-    updateBreadcrumbVisuals();
-}
-
 void ShellTopBar::rebuildAccentDots()
 {
     for (auto* btn : m_accentButtons) {
@@ -1435,35 +1420,31 @@ void ShellTopBar::resizeEvent(QResizeEvent* event)
 void ShellTopBar::updateBreadcrumbVisuals()
 {
     const int w = width();
-    const bool isRail = (m_shell == QLatin1String("rail-drawer"));
-    const bool showTag = isRail && (w == 0 || w >= 520);
-    m_industrialTag->setVisible(showTag);
-    if (isRail) {
-        m_industrialTag->setText(tr("TOOLBOX // LOCAL · %1 MODULES")
-            .arg(m_toolCount, 2, 10, QLatin1Char('0')));
-    }
-    if (m_cmdBtn) {
-        m_cmdBtn->setText((w > 0 && w < 460) ? tr("Ctrl+K") : tr("Search…  Ctrl+K"));
-    }
-
-    const bool onHome = (m_pageId == QLatin1String("home") || m_pageId.isEmpty());
-    const bool hasGroup = !m_groupTitle.isEmpty();
-
+    const bool onHome = m_pageId == QLatin1String("home") || m_pageId.isEmpty();
+    const bool showGroup = !onHome && !m_groupTitle.isEmpty() && w >= 560;
+    m_cmdBtn->setText(w < 560 ? tr("Ctrl+K") : tr("Search…  Ctrl+K"));
     m_crumbHomeBtn->setText(tr("Home"));
-    m_crumbHomeBtn->setVisible(!showTag || !onHome);
     m_crumbSep1->setVisible(!onHome);
-    m_crumbGroupLabel->setVisible(!onHome && hasGroup && (w == 0 || w >= 460));
+    m_crumbGroupLabel->setVisible(showGroup);
     m_crumbGroupLabel->setText(m_groupTitle);
-    m_crumbSep2->setVisible(!onHome && hasGroup && (w == 0 || w >= 460));
+    m_crumbSep2->setVisible(showGroup);
     m_crumbPageLabel->setVisible(!onHome);
-    m_crumbPageLabel->setText(m_pageTitle);
+
+    // The page name takes what the other items leave and is shortened if need be.
+    const auto* row = layout();
+    int room = w - row->contentsMargins().left() - row->contentsMargins().right();
+    for (int i = 0; i < row->count(); ++i) {
+        const auto* item = row->itemAt(i)->widget();
+        if (item && item != m_crumbPageLabel && !item->isHidden()) room -= item->sizeHint().width() + row->spacing();
+    }
+    m_crumbPageLabel->setText(m_crumbPageLabel->fontMetrics().elidedText(m_pageTitle, Qt::ElideRight, std::max(24, room - 8)));
+    m_crumbPageLabel->setToolTip(m_crumbPageLabel->text() == m_pageTitle ? QString() : m_pageTitle);
 }
 
 void ShellTopBar::retranslate()
 {
     m_crumbHomeBtn->setText(tr("Home"));
     m_crumbHomeBtn->setAccessibleName(tr("Home"));
-    m_cmdBtn->setText(tr("Search…  Ctrl+K"));
     m_cmdBtn->setToolTip(tr("Open Command Palette (Ctrl+K)"));
     m_cmdBtn->setAccessibleName(tr("Open Command Palette (Ctrl+K)"));
     updateBreadcrumbVisuals();
@@ -1483,13 +1464,6 @@ void ShellTopBar::refreshTheme()
         .arg(barBg.name())
         .arg(bw)
         .arg(p.border.name()));
-
-    m_industrialTag->setStyleSheet(QStringLiteral(
-        "background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 2px 7px;")
-        .arg(p.wellBg.name(), p.textSecondary.name())
-        .arg(bw)
-        .arg(p.border.name())
-        .arg(m.radiusSm));
 
     m_crumbHomeBtn->setStyleSheet(QStringLiteral(
         "QToolButton { background: transparent; color: %1; border: 1px solid transparent; border-radius: %2px; padding: 3px 6px; font-weight: 500; }"

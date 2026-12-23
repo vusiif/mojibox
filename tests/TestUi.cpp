@@ -14,7 +14,9 @@
 #include <QCoreApplication>
 #include <QFrame>
 #include <QKeyEvent>
+#include <QAction>
 #include <QLabel>
+#include <QMenu>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMap>
@@ -309,6 +311,10 @@ void TestUi::homePageWorkflow()
     auto* base64Card = home->findChild<QFrame*>("homeCard_encoding.base64");
     auto* regexCard = home->findChild<QFrame*>("homeCard_dev.regex");
     QVERIFY(base64Card && regexCard);
+    // The sidebar lists the categories, so the page has its own buttons only without one.
+    QVERIFY(!devPill->isVisibleTo(&window));
+    home->setCategoryButtonsShown(true);
+    QVERIFY(devPill->isVisibleTo(&window));
 
     // Pinning updates settings and stays on the Home page without loading the tool.
     auto* regexPin = home->findChild<QToolButton*>("homePin_dev.regex");
@@ -367,6 +373,7 @@ void TestUi::homePageWorkflow()
     auto* scroll = home->findChild<QScrollArea*>();
     QVERIFY(scroll);
     QVERIFY(!scroll->horizontalScrollBar()->isVisible());
+    QVERIFY(!home->findChild<ElaPushButton*>("homeCategory_dev")->isVisibleTo(&window));
     window.close();
 }
 
@@ -615,18 +622,16 @@ void TestUi::themeAndNavigationWorkflow()
     QCoreApplication::processEvents();
     auto* settingsPage = window.findChild<SettingsPage*>();
     QVERIFY(settingsPage);
-    auto* uiThemeCombo = settingsPage->findChild<ElaComboBox*>("uiThemeCombo");
-    QVERIFY(uiThemeCombo);
-    const int obsIdx = uiThemeCombo->findData(QStringLiteral("obsidian-workbench"));
-    QVERIFY(obsIdx >= 0);
-    uiThemeCombo->setCurrentIndex(obsIdx);
+    auto* obsidianCard = settingsPage->findChild<QFrame*>("themeCard_obsidian-workbench");
+    QVERIFY(obsidianCard);
+    QTest::mouseClick(obsidianCard, Qt::LeftButton);
     QCoreApplication::processEvents();
     QCOMPARE(themeMgr.activeThemeId(), QStringLiteral("obsidian-workbench"));
     QCOMPARE(settings.activeThemeId(), QStringLiteral("obsidian-workbench"));
     QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#2DD4BF")));
 
     // 2. Customize navigation: hide encoding.url and verify live sync to sidebar & HomePage.
-    auto* navTabBtn = settingsPage->findChild<ElaPushButton*>("settingsTabNavigation");
+    auto* navTabBtn = settingsPage->findChild<QPushButton*>("settingsTabNavigation");
     QVERIFY(navTabBtn);
     navTabBtn->click();
     QCoreApplication::processEvents();
@@ -747,7 +752,7 @@ void TestUi::multiShellAndHomeViewsWorkflow()
     QVERIFY(hamburger->isVisibleTo(&window));
     QVERIFY(!window.windowIcon().isNull());
 
-    // 2. Obsidian Workbench shell: WorkbenchSidebar (236px) + ShellStatusBar + workbench home strip.
+    // 2. Obsidian Workbench shell: WorkbenchSidebar (236px) + ShellStatusBar.
     themeMgr.setActiveTheme(QStringLiteral("obsidian-workbench"));
     QCoreApplication::processEvents();
     QVERIFY(!elaNav->isVisibleTo(&window));
@@ -757,8 +762,6 @@ void TestUi::multiShellAndHomeViewsWorkflow()
     QVERIFY(topBar->isVisibleTo(&window));
     QVERIFY(!topNav->isVisibleTo(&window));
     QCOMPARE(home->layoutMode(), QStringLiteral("workbench"));
-    auto* wbStrip = home->findChild<QFrame*>("homeWorkbenchStrip");
-    QVERIFY(wbStrip && wbStrip->isVisibleTo(&window));
     auto* wbFilter = wbSidebar->findChild<QLineEdit*>("workbenchFilterEdit");
     auto* wbRegexBtn = wbSidebar->findChild<QPushButton*>("workbenchBtn_dev.regex");
     auto* wbBase64Btn = wbSidebar->findChild<QPushButton*>("workbenchBtn_encoding.base64");
@@ -814,9 +817,9 @@ void TestUi::multiShellAndHomeViewsWorkflow()
     QVERIFY(hamburger->isVisibleTo(&window));
     QCOMPARE(home->layoutMode(), QStringLiteral("matrix"));
 
-    auto* importBtn = settingsPage->findChild<ElaPushButton*>("importThemeButton");
-    QVERIFY(importBtn);
-    QCOMPARE(importBtn->getDarkDefaultColor(), QColor(QStringLiteral("#212220")));
+    auto* resetBtn = settingsPage->findChild<ElaPushButton*>("navResetButton");
+    QVERIFY(resetBtn);
+    QCOMPARE(resetBtn->getDarkDefaultColor(), QColor(QStringLiteral("#212220")));
 
     // Navigate via RailDrawerBar: select 'dev' group icon, click drawer button for dev.regex.
     auto* devRailBtn = railDrawer->findChild<QToolButton*>("railBtn_dev");
@@ -870,9 +873,10 @@ void TestUi::multiShellAndHomeViewsWorkflow()
              {"homeViewBento", "bento"},
              {"homeViewList", "list"},
              {"homeViewCards", "cards"}}) {
-        auto* btn = home->findChild<QToolButton*>(btnName);
-        QVERIFY(btn);
-        btn->click();
+        auto* action = home->findChild<QAction*>(btnName);
+        QVERIFY(action);
+        action->trigger();
+        QVERIFY(action->isChecked());
         QCoreApplication::processEvents();
         QCOMPARE(home->layoutMode(), mode);
         QVERIFY(!scroll->horizontalScrollBar()->isVisible());
@@ -949,14 +953,21 @@ void TestUi::shellGeometryAndOverflowGate()
         auto* scroll = page->findChild<QScrollArea*>();
         QVERIFY2(scroll, qPrintable(label + " missing scroll area"));
         QVERIFY2(!scroll->horizontalScrollBar()->isVisible(), qPrintable(label + " horizontal scrollbar visible"));
-        QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0, qPrintable(label + " horizontal overflow"));
+        QString widest;
+        if (scroll->horizontalScrollBar()->maximum() > 0) {
+            for (const auto* child : scroll->viewport()->findChildren<QWidget*>()) {
+                if (const int need = child->minimumSizeHint().width(); need > 200)
+                    widest += QString("\n%1#%2 needs %3").arg(child->metaObject()->className(), child->objectName()).arg(need);
+            }
+        }
+        QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0,
+                 qPrintable(QString("%1 horizontal overflow, view %2:%3").arg(label).arg(scroll->viewport()->width()).arg(widest)));
         const QRect vpRect = scroll->viewport()->rect();
         for (auto* child : scroll->viewport()->findChildren<QWidget*>()) {
             if (!child->isVisibleTo(scroll->viewport()) || child->width() <= 0 || child->height() <= 0) continue;
             const QString obj = child->objectName();
             const bool isCardOrHero = obj.startsWith(QLatin1String("themeCard_"))
                 || obj == QLatin1String("homeBentoHero")
-                || obj == QLatin1String("homeWorkbenchStrip")
                 || child->property("tbCard").toBool()
                 || child->property("tbThemeCard").toBool();
             const bool isViewBtn = obj.startsWith(QLatin1String("homeView"));
@@ -1010,9 +1021,10 @@ void TestUi::shellGeometryAndOverflowGate()
                     QVERIFY(hero && hero->isVisibleTo(&window));
                     for (const auto& btnName : {"homeViewCards", "homeViewWorkbench", "homeViewChapters",
                                                 "homeViewMatrix", "homeViewBento", "homeViewList"}) {
-                        auto* btn = home->findChild<QToolButton*>(btnName);
-                        QVERIFY(btn && btn->isVisibleTo(&window));
+                        QVERIFY(home->findChild<QAction*>(btnName));
                     }
+                    auto* viewButton = home->findChild<QPushButton*>("homeViewButton");
+                    QVERIFY(viewButton && viewButton->isVisibleTo(&window) && viewButton->menu());
                 }
                 if (themeId == QLatin1String("editorial-paper")) {
                     auto* moreBtn = topNav->findChild<QToolButton*>("topNavMoreBtn");
@@ -1074,8 +1086,10 @@ void TestUi::shellGeometryAndOverflowGate()
     auto* wbFilter = wbSidebar->findChild<QLineEdit*>("workbenchFilterEdit");
     auto* wbEmpty = wbSidebar->findChild<QLabel*>("workbenchEmptyLabel");
     auto* wbFirstBtn = wbSidebar->findChild<QPushButton*>("workbenchBtn_encoding.tool");
-    auto* wbFirstHeader = wbSidebar->findChild<QLabel*>("workbenchGroup_encoding");
+    auto* wbFirstHeader = wbSidebar->findChild<QPushButton*>("workbenchGroup_encoding");
     QVERIFY(wbFilter && wbEmpty && wbFirstBtn && wbFirstHeader);
+    if (!wbFirstBtn->isVisibleTo(wbSidebar)) wbFirstHeader->click();
+    QVERIFY(wbFirstBtn->isVisibleTo(wbSidebar));
     wbFilter->setText(QStringLiteral("no-such-tool-zzz"));
     QCoreApplication::processEvents();
     QVERIFY(wbEmpty->isVisibleTo(wbSidebar));

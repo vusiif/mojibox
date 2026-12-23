@@ -7,10 +7,12 @@
 class AppSettings;
 class ElaComboBox;
 class ElaFlowLayout;
-class ElaPushButton;
 class ElaScrollArea;
 class NavigationManager;
+class QAction;
+class QFrame;
 class QLabel;
+class QPushButton;
 class QStackedWidget;
 class SettingsApiTab;
 class SettingsNavigationTab;
@@ -21,6 +23,8 @@ class ThemeManager;
 }
 namespace ui {
 class FunProgressBar;
+class Segmented;
+enum class Tone;
 }
 
 class SettingsPage : public QWidget {
@@ -45,8 +49,8 @@ protected:
 
 private:
     QWidget* buildAppearanceTab();
-    void selectTab(int index);
-    void applyTabStyles();
+    void refreshRules();
+    void showThemeStatus(const QString& text, ui::Tone tone);
     void retranslate();
     void synchronize();
     void synchronizeThemeUi();
@@ -59,11 +63,8 @@ private:
 
     ElaScrollArea* m_scroll = nullptr;
     QLabel* m_title = nullptr;
-    ElaPushButton* m_tabAppearance = nullptr;
-    ElaPushButton* m_tabApi = nullptr;
-    ElaPushButton* m_tabNavigation = nullptr;
+    ui::Segmented* m_tabBar = nullptr;
     QStackedWidget* m_tabs = nullptr;
-    int m_currentTab = 0;
 
     // Appearance & Theme tab
     QLabel* m_languageLabel = nullptr;
@@ -71,7 +72,7 @@ private:
     QLabel* m_error = nullptr;
     ElaComboBox* m_language = nullptr;
     ElaComboBox* m_theme = nullptr;
-    QLabel* m_uiThemeHeading = nullptr;
+    QList<QFrame*> m_rules;
     QWidget* m_themeCardHost = nullptr;
     ElaFlowLayout* m_themeCardLayout = nullptr;
     QList<QWidget*> m_themeCards;
@@ -81,19 +82,19 @@ private:
     QLabel* m_uiAccentLabel = nullptr;
     QLabel* m_uiThemeDesc = nullptr;
     QLabel* m_uiThemeStatus = nullptr;
-    ElaComboBox* m_uiThemeCombo = nullptr;
     ElaComboBox* m_uiAccentCombo = nullptr;
-    ElaPushButton* m_importThemeBtn = nullptr;
-    ElaPushButton* m_cloneThemeBtn = nullptr;
-    ElaPushButton* m_exportThemeBtn = nullptr;
-    ElaPushButton* m_deleteThemeBtn = nullptr;
-    ElaPushButton* m_openStudioBtn = nullptr;
+    QWidget* m_accentRow = nullptr;
+    QFrame* m_accentRule = nullptr;
+    QPushButton* m_manageThemesBtn = nullptr;
+    QAction* m_openStudio = nullptr;
+    QAction* m_importTheme = nullptr;
+    QAction* m_exportTheme = nullptr;
+    QAction* m_cloneTheme = nullptr;
+    QAction* m_deleteTheme = nullptr;
 
-    QLabel* m_progressHeading = nullptr;
     QLabel* m_progressStyleLabel = nullptr;
-    QLabel* m_progressDesc = nullptr;
     ElaComboBox* m_progressStyleCombo = nullptr;
-    ElaPushButton* m_openProgressGalleryBtn = nullptr;
+    QPushButton* m_openProgressGalleryBtn = nullptr;
     ui::FunProgressBar* m_progressPreview = nullptr;
 
     SettingsApiTab* m_apiTab = nullptr;

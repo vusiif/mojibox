@@ -32,6 +32,8 @@ public:
     void setCurrentPage(const QString& pageId);
     void setDrawerExpanded(bool expanded);
     bool isDrawerExpanded() const;
+    // Without a drawer only the icon rail remains; its icons open menus.
+    void setDrawerAvailable(bool available);
     void retranslate();
     void refreshTheme();
 
@@ -52,7 +54,8 @@ private:
 
     void rebuildRailButtons();
     void rebuildDrawerItems();
-    void selectGroup(const QString& groupId, bool ensureExpanded);
+    void selectGroup(const QString& groupId);
+    void openGroupMenu(const QString& groupId);
     void updateSelectionVisuals();
     void updateDrawerTexts();
 
@@ -61,6 +64,7 @@ private:
     QString m_activeGroupId;
     QString m_currentPageId = QStringLiteral("home");
     bool m_drawerExpanded = true;
+    QPointer<QMenu> m_groupMenu;
 
     QFrame* m_rail = nullptr;
     QToolButton* m_homeBtn = nullptr;
@@ -110,14 +114,14 @@ private:
 
     QList<GroupEntry> m_groups;
     QString m_currentPageId = QStringLiteral("home");
+    QString m_openGroupId;
 
     QLineEdit* m_filterEdit = nullptr;
     QPushButton* m_homeBtn = nullptr;
     QScrollArea* m_scroll = nullptr;
     QWidget* m_listHost = nullptr;
     QVBoxLayout* m_listLayout = nullptr;
-    QList<QWidget*> m_groupHeaders;
-    QMap<QString, QWidget*> m_groupHeaderMap;
+    QMap<QString, QPushButton*> m_groupHeaders;
     QMap<QString, QPushButton*> m_toolButtons;
     QMap<QString, QString> m_toolGroupMap;
     QMap<QString, QString> m_toolSearchKeys;
@@ -179,29 +183,15 @@ class ShellStatusBar : public QFrame {
 public:
     explicit ShellStatusBar(QWidget* parent = nullptr);
 
-    void setContext(const QString& pageId, const QString& pageTitle, int toolCount, const QString& themeName);
+    void setContext(const QString& pageTitle, int toolCount);
     void retranslate();
     void refreshTheme();
 
-signals:
-    void commandPaletteRequested();
-
-protected:
-    void resizeEvent(QResizeEvent* event) override;
-
 private:
-    void updateResponsiveItems();
-    QString m_pageId = QStringLiteral("home");
     QString m_pageTitle;
-    QString m_themeName;
     int m_toolCount = 0;
-
-    QLabel* m_dot = nullptr;
     QLabel* m_routeLabel = nullptr;
-    QLabel* m_pageLabel = nullptr;
-    QLabel* m_offlineBadge = nullptr;
-    QLabel* m_modulesLabel = nullptr;
-    QLabel* m_themeLabel = nullptr;
+    QLabel* m_toolsLabel = nullptr;
 };
 
 class ShellTopBar : public QFrame {
@@ -212,7 +202,6 @@ public:
 
     void setShellMode(const QString& shell, const theme::ThemeManifest& manifest, const QString& activeAccentId);
     void setBreadcrumb(const QString& pageId, const QString& groupTitle, const QString& pageTitle);
-    void setToolCount(int count);
     void retranslate();
     void refreshTheme();
 
@@ -234,14 +223,12 @@ private:
     QString m_pageId = QStringLiteral("home");
     QString m_groupTitle;
     QString m_pageTitle;
-    int m_toolCount = 0;
 
     QToolButton* m_crumbHomeBtn = nullptr;
     QLabel* m_crumbSep1 = nullptr;
     QLabel* m_crumbGroupLabel = nullptr;
     QLabel* m_crumbSep2 = nullptr;
     QLabel* m_crumbPageLabel = nullptr;
-    QLabel* m_industrialTag = nullptr;
 
     QWidget* m_accentContainer = nullptr;
     QHBoxLayout* m_accentLayout = nullptr;

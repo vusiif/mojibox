@@ -1428,28 +1428,32 @@ Unavailable</source>
             <translation>清除篩選</translation>
         </message>
         <message>
-            <source>Cards view</source>
-            <translation>卡片檢視</translation>
+            <source>View</source>
+            <translation>檢視</translation>
         </message>
         <message>
-            <source>Workbench view</source>
-            <translation>工作臺檢視</translation>
+            <source>Compact list</source>
+            <translation>緊湊清單</translation>
         </message>
         <message>
-            <source>Chapters view</source>
-            <translation>章節檢視</translation>
+            <source>Cards</source>
+            <translation>卡片</translation>
         </message>
         <message>
-            <source>Numbered matrix view</source>
-            <translation>編號矩陣檢視</translation>
+            <source>Workbench</source>
+            <translation>工作臺</translation>
         </message>
         <message>
-            <source>Bento dashboard view</source>
-            <translation>Bento 儀表板檢視</translation>
+            <source>Chapters</source>
+            <translation>章節</translation>
         </message>
         <message>
-            <source>Compact list view</source>
-            <translation>緊湊列表檢視</translation>
+            <source>Numbered matrix</source>
+            <translation>編號矩陣</translation>
+        </message>
+        <message>
+            <source>Bento dashboard</source>
+            <translation>Bento 儀表板</translation>
         </message>
     </context>
     <context>
@@ -2615,26 +2619,6 @@ Unavailable</source>
             <translation>顯示語言</translation>
         </message>
         <message>
-            <source>Appearance &amp; Themes</source>
-            <translation>外觀與主題</translation>
-        </message>
-        <message>
-            <source>AI &amp; Audio APIs</source>
-            <translation>AI 與音訊介面</translation>
-        </message>
-        <message>
-            <source>Navigation</source>
-            <translation>導覽自訂</translation>
-        </message>
-        <message>
-            <source>UI Theme Packages</source>
-            <translation>UI 主題套件</translation>
-        </message>
-        <message>
-            <source>Active theme</source>
-            <translation>目前主題</translation>
-        </message>
-        <message>
             <source>Accent preset</source>
             <translation>強調色預設</translation>
         </message>
@@ -2649,10 +2633,6 @@ Unavailable</source>
         <message>
             <source>Export .tbtheme…</source>
             <translation>匯出 .tbtheme…</translation>
-        </message>
-        <message>
-            <source>Delete</source>
-            <translation>刪除</translation>
         </message>
         <message>
             <source>Import UI Theme Package</source>
@@ -2796,8 +2776,28 @@ Unavailable</source>
             <translation>隨機趣味（預設）</translation>
         </message>
         <message>
-            <source>Style</source>
-            <translation>動畫風格</translation>
+            <source>Appearance</source>
+            <translation>外觀</translation>
+        </message>
+        <message>
+            <source>AI services</source>
+            <translation>AI 介面</translation>
+        </message>
+        <message>
+            <source>Sidebar</source>
+            <translation>側欄</translation>
+        </message>
+        <message>
+            <source>Light or dark</source>
+            <translation>明暗</translation>
+        </message>
+        <message>
+            <source>Manage themes</source>
+            <translation>管理主題</translation>
+        </message>
+        <message>
+            <source>Delete this custom theme</source>
+            <translation>刪除這個自訂主題</translation>
         </message>
     </context>
     <context>
@@ -11185,10 +11185,6 @@ Unavailable</source>
             <translation>開啟命令面板 (Ctrl+K)</translation>
         </message>
         <message>
-            <source>TOOLBOX // LOCAL · %1 MODULES</source>
-            <translation>TOOLBOX // 本機 · %1 個模組</translation>
-        </message>
-        <message>
             <source>Ctrl+K</source>
             <translation>Ctrl+K</translation>
         </message>
@@ -11677,26 +11673,6 @@ Unavailable</source>
     <context>
         <name>HomeHeaderChrome</name>
         <message>
-            <source>Showing %1 of %2 tools</source>
-            <translation>顯示 %1 / %2 個工具</translation>
-        </message>
-        <message>
-            <source>Search, filter, and launch all %1 local tools.</source>
-            <translation>搜尋、篩選並快速開啟全部 %1 個本機工具。</translation>
-        </message>
-        <message>
-            <source>%1 TOOLS · %2 GROUPS</source>
-            <translation>%1 個工具 · %2 個分類</translation>
-        </message>
-        <message>
-            <source>%1 tools · %2 groups</source>
-            <translation>%1 個工具 · %2 個分類</translation>
-        </message>
-        <message>
-            <source>%1 modules · %2 categories · Local offline</source>
-            <translation>%1 個模組 · %2 個分類 · 本機離線</translation>
-        </message>
-        <message>
             <source>Toolbox</source>
             <translation>Toolbox 工具箱</translation>
         </message>
@@ -11705,8 +11681,8 @@ Unavailable</source>
             <translation>主題工作室</translation>
         </message>
         <message>
-            <source>WORKBENCH</source>
-            <translation>工作臺</translation>
+            <source>%1 tools</source>
+            <translation>%1 個工具</translation>
         </message>
     </context>
     <context>
@@ -11870,12 +11846,8 @@ Unavailable</source>
             <translation>主頁</translation>
         </message>
         <message>
-            <source>%1 MOD</source>
-            <translation>%1 模組</translation>
-        </message>
-        <message>
-            <source>LOCAL · OFFLINE</source>
-            <translation>本機 · 離線</translation>
+            <source>%1 tools</source>
+            <translation>%1 個工具</translation>
         </message>
     </context>
     <context>

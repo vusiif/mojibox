@@ -17,7 +17,7 @@
   "default_mode": "system",
   "layout": {
     "shell": "classic",
-    "home_layout": "cards",
+    "home_layout": "list",
     "sidebar_width": 220,
     "density": "comfortable"
   },

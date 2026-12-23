@@ -15,11 +15,11 @@ class ElaLineEdit;
 class ElaPushButton;
 class ElaScrollArea;
 class HomeHeaderChrome;
-class QBoxLayout;
+class QAction;
 class QFrame;
 class QGridLayout;
 class QLabel;
-class QToolButton;
+class QPushButton;
 class QVBoxLayout;
 class ToolRegistry;
 
@@ -32,11 +32,12 @@ public:
     void reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigationConfig);
     void setLayoutMode(const QString& mode);
     QString layoutMode() const;
+    // Category buttons repeat what a sidebar already offers, so only shells without one show them.
+    void setCategoryButtonsShown(bool shown);
 
 signals:
     void toolSelected(const QString& toolId);
     void openThemeStudioRequested();
-    void commandPaletteRequested();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -59,7 +60,7 @@ private:
     };
 
     int columnCountForWidth(int width) const;
-    void updateResponsiveLayout(int viewportWidth);
+    void updateResponsiveLayout();
     void updateContentMarginsForMode();
     HomeToolCard* createCard(const HomeToolEntry& entry, bool pinned, const QString& objectNamePrefix, QWidget* parent);
     void syncQuickAccessGrid(QGridLayout* grid, QList<HomeToolCard*>& pool,
@@ -71,10 +72,10 @@ private:
     void rebuildCatalog();
     void rebuildCategoryPills();
     void updateCategoryPillSelection();
-    void updateViewButtons();
+    void updateViewMenu();
+    void updateCategoryButtons();
     void refreshThemeStyles();
     void retranslate();
-    void updateSubtitle(int visibleCount);
 
     AppSettings& m_settings;
     QList<SectionData> m_sections;
@@ -83,8 +84,7 @@ private:
     QString m_layoutMode = QStringLiteral("cards");
     QString m_firstVisibleToolId;
     int m_columns = 2;
-    int m_lastVisibleCount = 0;
-    bool m_compactViewport = false;
+    bool m_categoryButtonsShown = false;
 
     std::unique_ptr<QWidget> m_cardPool;
     QList<CatalogSection> m_catalogSections;
@@ -97,10 +97,9 @@ private:
     QVBoxLayout* m_contentLayout = nullptr;
     HomeHeaderChrome* m_headerChrome = nullptr;
 
-    QBoxLayout* m_searchRow = nullptr;
     ElaLineEdit* m_searchEdit = nullptr;
-    QWidget* m_viewBtnHost = nullptr;
-    QList<QToolButton*> m_viewButtons;
+    QPushButton* m_viewButton = nullptr;
+    QList<QAction*> m_viewActions;
     QWidget* m_pillContainer = nullptr;
     ElaFlowLayout* m_pillLayout = nullptr;
     QList<ElaPushButton*> m_categoryButtons;

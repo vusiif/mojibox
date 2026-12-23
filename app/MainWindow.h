@@ -35,6 +35,10 @@ private:
     void applyActiveThemeLayout();
     void updateResponsiveShellLayout();
     void updateSidebarToggleState();
+    bool sidebarExpanded() const;
+    void rememberSidebar(bool expanded);
+    void showOnlyGroup(const QString& groupId);
+    void keepOneGroupOpen();
     void syncChromeCurrentPage(const QString& pageId);
     void navigateToPageId(const QString& pageId);
     void retranslate();
@@ -63,6 +67,13 @@ private:
     QString m_lastAppliedHomeLayout;
     int m_activeInsetRadius = 0;
     bool m_rebuildingNav = false;
+    // The user's choice for a wide window, per kind of sidebar.
+    bool m_navigationExpanded = true;
     bool m_workbenchSidebarVisible = true;
     bool m_railDrawerUserExpanded = true;
+    // A narrow window starts with icons only; opening the sidebar there is not remembered.
+    bool m_narrow = false;
+    bool m_narrowExpanded = false;
+    bool m_navigationReady = false;
+    QString m_openGroupId;
 };

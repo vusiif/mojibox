@@ -33,6 +33,8 @@ private slots:
     void compactToolPages_data();
     void compactToolPages();
     void base64Page();
+    void sidebarFollowsPageAndWidth();
+    void homeShowsShortLists();
     void renamePage();
     void phantomPage();
     void densityChangesToolPages();
