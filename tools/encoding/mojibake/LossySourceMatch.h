@@ -23,5 +23,9 @@ public:
     // The found text with full-width punctuation around Chinese, curly quotes,
     // no blank lines and the given line ends: the usual differences of a web copy.
     static QString normalised(const QString& found, bool crlf);
+    // Chinese phrases whose bytes all survived, to search for the original with:
+    // the most telling first, different ones, at most limit. No guessed
+    // character, nothing that may be misread, and no digits or Latin text (addresses, numbers, paths).
+    static QStringList searchPhrases(const LossyRecovery& recovery, int limit);
 };
 }

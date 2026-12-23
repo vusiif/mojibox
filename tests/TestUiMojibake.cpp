@@ -33,6 +33,10 @@
 #include "BatchFileRecoveryPage.h"
 #include "ByteEncodingAnalyzer.h"
 #include "MojibakeAi.h"
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QLineEdit>
+#include <QUrl>
 #include "FoundSourceDialog.h"
 #include "FilenameRecoveryPage.h"
 #include "ZipArchiveRecoveryPage.h"
@@ -495,8 +499,20 @@ void TestUi::lossyRecoveryWorkflow()
     QCOMPARE(sentWithThinking.value("thinking").toObject().value("type").toString(), QString("enabled"));
     QCOMPARE(sentWithThinking.value("max_completion_tokens").toInt(), ai::AiService::MiMoRepairMaxOutput);
 }
+// Stands in for the browser.
+class OpenedUrls : public QObject
+{
+    Q_OBJECT
+public:
+    OpenedUrls() { QDesktopServices::setUrlHandler("https", this, "open"); }
+    ~OpenedUrls() override { QDesktopServices::unsetUrlHandler("https"); }
+    QList<QUrl> urls;
+public slots:
+    void open(const QUrl& url) { urls << url; }
+};
 void TestUi::foundSourceWorkflow()
 {
+    OpenedUrls browser;
     QTemporaryDir dir; AppSettings settings(dir.filePath("found-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
     TestHttpServer server;
     const QString first = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板正把最后几个面包装进纸袋。");
@@ -548,6 +564,47 @@ void TestUi::foundSourceWorkflow()
     });
     QVERIFY(!card->isVisible());
     QCOMPARE(output->toPlainText(), local);
+    // Searching: only surviving phrases are suggested, and nothing leaves before the button is pressed.
+    withDialog(paste, [&](FoundSourceDialog* dialog) {
+        auto* query = dialog->findChild<QLineEdit*>("foundSourceQuery");
+        auto* go = dialog->findChild<QPushButton*>("foundSourceSearch");
+        auto* others = dialog->findChild<QPushButton*>("foundSourceOtherPhrases");
+        auto* engine = dialog->findChild<QComboBox*>("foundSourceEngine");
+        QVERIFY(query && go && others && engine);
+        QVERIFY(query->text().isEmpty() && !go->isEnabled() && !others->isVisible());  // too little survived to search with
+        engine->setCurrentIndex(1);
+        QVERIFY(browser.urls.isEmpty());
+        const auto edited = QString::fromUtf8("\"雨水\" a+b&c=d#e 100%");
+        query->setText(edited);
+        const auto [text, use, status] = parts(dialog);
+        text->setPlainText(truth); QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), 5000);
+        query->setFocus(); QTest::keyClick(query, Qt::Key_Return);  // searches; does not use the text
+        QVERIFY(dialog->isVisible());
+        QCOMPARE(browser.urls.size(), 1);
+        QCOMPARE(browser.urls[0].host(), QString("www.baidu.com"));
+        QCOMPARE(browser.urls[0].fragment(), QString());
+        QCOMPARE(QUrl::fromPercentEncoding(browser.urls[0].query(QUrl::FullyEncoded).toLatin1()), "wd=" + edited);
+        QCOMPARE(browser.urls[0].query(QUrl::FullyEncoded).count('&'), 0);
+        query->setText("  "); QVERIFY(!go->isEnabled());
+    });
+    QCOMPARE(output->toPlainText(), local);
+    // A longer text has more phrases to try, one set after the other and round again.
+    {
+        const auto longer = truth + other + QString::fromUtf8("小猫在屋顶上看着远处的山，一直到天黑才慢慢走回家。大家都说今年的雪来得很早，山路也不好走。");
+        FoundSourceDialog dialog(std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(QString(utf8(gbk(longer))))), false, {}, &page);
+        dialog.setVisible(true);
+        auto* query = dialog.findChild<QLineEdit*>("foundSourceQuery");
+        auto* others = dialog.findChild<QPushButton*>("foundSourceOtherPhrases");
+        QVERIFY(others->isVisible());
+        const auto suggested = query->text();
+        QVERIFY(!suggested.isEmpty() && dialog.findChild<QPushButton*>("foundSourceSearch")->isEnabled());
+        for (const auto& phrase : suggested.split('"', Qt::SkipEmptyParts)) QVERIFY2(phrase == " " || longer.contains(phrase), qPrintable(phrase));
+        others->click(); QVERIFY(!query->text().isEmpty() && query->text() != suggested);
+        for (int i = 0; i < FoundSourceDialog::SearchSets && query->text() != suggested; ++i) others->click();
+        QCOMPARE(query->text(), suggested);
+        QVERIFY(testui::saveUiShot(&dialog, "found-source-search.png"));
+        QCOMPARE(browser.urls.size(), 1);
+    }
     // Only the second half was found, among other text: it is filled in and the first half stays as it was.
     withDialog(paste, [&](FoundSourceDialog* dialog) {
         const auto [text, use, status] = parts(dialog);
@@ -997,3 +1054,4 @@ void TestUi::zipArchiveRecoveryWorkflow()
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents();
     QCOMPARE(mode->text(), QString("ZIP archive"));
 }
+#include "TestUiMojibake.moc"

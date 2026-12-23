@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <limits>
 #include <unordered_map>
 #include <vector>
 
@@ -322,5 +324,73 @@ SourceMatch LossySourceMatch::apply(const LossyRecovery& recovery, const QString
         out.differences += (gap > 0 && gap <= BesideGap) || (gap == 0 && foundGap > 0 && foundGap <= BesideGap);
     }
     return out;
+}
+namespace {
+// A phrase is offered only if it reads like Chinese, and clearly better than its
+// bytes paired one byte off. On nine texts and 42 excerpts of them this kept
+// 506 of 635 right phrases and none of the 6 misread ones; a misread phrase in
+// quotes would find nothing.
+constexpr double FluentPhrase = -9, PairingMargin = 1;
+// Average log probability of a character of text in the word model, which may start or stop inside a word.
+double fluency(const QString& text) {
+    const auto& t = tables();
+    std::vector<std::pair<quint32, double>> states{{Root, 0.0}};
+    for (const auto c : text) {
+        std::vector<std::pair<quint32, double>> after;
+        for (const auto& [state, score] : states)
+            transitions(t, state, c.unicode(), [&](const double p, const quint32 to) {
+                const auto it = std::ranges::find(after, to, &std::pair<quint32, double>::first);
+                if (it == after.end()) after.push_back({to, score + p});
+                else it->second = std::max(it->second, score + p);
+            });
+        states = std::move(after);
+    }
+    double best = -1e9;
+    for (const auto& s : states) best = std::max(best, s.second);
+    return best / static_cast<double>(text.size());
+}
+// How much better a run of GBK byte pairs reads than the same bytes paired one
+// byte later. Infinite if they cannot be paired like that.
+double pairingMargin(const QString& phrase, const QByteArrayView bytes) {
+    QString shifted;
+    for (qsizetype i = 1; i + 1 < bytes.size(); i += 2) {
+        const auto c = tables().gbkChar(static_cast<quint8>(bytes[i]), static_cast<quint8>(bytes[i + 1]));
+        if (!c) return std::numeric_limits<double>::infinity();
+        shifted += QChar(c);
+    }
+    return fluency(phrase) - fluency(shifted);
+}
+}
+QStringList LossySourceMatch::searchPhrases(const LossyRecovery& recovery, const int limit) {
+    // Characters found in any text say little about this one.
+    static const QString common = QStringLiteral("的一是不了在有和为之其与这那就也而但或及到时中上下");
+    struct Phrase { QString text; int weight = 0; };
+    // Without the number of lost bytes a surviving run may have been paired one byte off.
+    const bool pairingOpen = recovery.replacement == Utf8Replacement::MaximalSubpart;
+    qsizetype byteAt = 0;
+    std::vector<Phrase> phrases;
+    const auto& text = recovery.text;
+    if (recovery.evidence.size() != text.size()) return {};
+    for (qsizetype i = 0; i < text.size();) {
+        auto end = i;
+        int weight = 0;
+        for (; end < text.size() && text[end] >= QChar(0x4e00) && text[end] <= QChar(0x9fff) && static_cast<CharEvidence>(recovery.evidence[end]) == CharEvidence::Exact; ++end)
+            weight += common.contains(text[end]) ? 1 : 2;
+        const auto next = std::max(end, i + 1);
+        if (end - i >= 2) {
+            const auto phrase = text.mid(i, end - i);
+            const auto bytes = QByteArrayView(recovery.bytes).sliced(byteAt, 2 * (end - i));
+            if (!pairingOpen || (fluency(phrase) >= FluentPhrase && pairingMargin(phrase, bytes) >= PairingMargin)) phrases.push_back({phrase, weight});
+        }
+        for (; i < next; ++i) byteAt += text[i].unicode() < 0x80 ? 1 : 2;
+    }
+    std::ranges::stable_sort(phrases, std::greater{}, &Phrase::weight);
+    QStringList chosen;
+    for (const auto& phrase : phrases) {
+        if (chosen.size() >= limit) break;
+        // A part of a chosen phrase adds nothing to it.
+        if (std::ranges::none_of(chosen, [&](const QString& c) { return c.contains(phrase.text); })) chosen << phrase.text;
+    }
+    return chosen;
 }
 }

@@ -9,6 +9,7 @@
 //   LossyGbkTool guide <damaged> <guide> <out> [--align]  re-solve damaged against a full guide text (exact byte replay)
 //   LossyGbkTool source <damaged> <found> <out>    put in the parts of a found original that fit the bytes (JSON line;
 //                                                   adopted: text begin, text end, damaged begin, damaged end)
+//   LossyGbkTool phrases <damaged> [limit]         surviving phrases to search for the original with, best first
 //   LossyGbkTool score <original> <damaged> <text>  compare a repair with the original
 //   LossyGbkTool validate <text> <damaged>          does text, encoded as GBK, decode to damaged? (whole text)
 //   LossyGbkTool check <damaged> <fills.json> [span] [--joint]  does each fill reproduce its span's damage? (JSON lines)
@@ -162,6 +163,10 @@ int main(int argc, char* argv[]) {
         for (const auto& s : m.adopted) adopted.append(QJsonArray{static_cast<int>(s.textBegin), static_cast<int>(s.textEnd), static_cast<int>(s.damagedBegin), static_cast<int>(s.damagedEnd)});
         line({{"filled", m.filled}, {"lost", l.r.unknown}, {"differences", m.differences}, {"adopted", adopted}});
         out.flush();
+        return 0;
+    }
+    if (command == "phrases" && a.size() >= 3) {
+        for (const auto& phrase : LossySourceMatch::searchPhrases(load(a[2]).r, a.size() > 3 ? a[3].toInt() : 12)) out << phrase << Qt::endl;
         return 0;
     }
     if (command == "vote" && a.size() >= 5) {

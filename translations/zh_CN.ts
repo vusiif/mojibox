@@ -1766,6 +1766,42 @@ Unavailable</source>
     <context>
         <name>FoundSourceDialog</name>
         <message>
+            <source>Not found yet? Look for it with a few phrases that survived complete. Pressing the button opens your browser and sends this line, and nothing else, to the search engine. Check it for private words first.</source>
+            <translation>还没找到原文？可以用几句完整留下的短语去搜。点按钮会打开浏览器，只把这一行文字交给搜索引擎。搜索前请先看看里面有没有隐私内容。</translation>
+        </message>
+        <message>
+            <source>Words to search for</source>
+            <translation>要搜索的文字</translation>
+        </message>
+        <message>
+            <source>Other phrases</source>
+            <translation>换一组</translation>
+        </message>
+        <message>
+            <source>Search engine</source>
+            <translation>搜索引擎</translation>
+        </message>
+        <message>
+            <source>Bing</source>
+            <translation>必应</translation>
+        </message>
+        <message>
+            <source>Baidu</source>
+            <translation>百度</translation>
+        </message>
+        <message>
+            <source>Google</source>
+            <translation>Google</translation>
+        </message>
+        <message>
+            <source>Search in the browser</source>
+            <translation>在浏览器中搜索</translation>
+        </message>
+        <message>
+            <source>The browser could not be opened. Copy the words and search for them yourself.</source>
+            <translation>无法打开浏览器。请复制这些文字自行搜索。</translation>
+        </message>
+        <message>
             <source>Use a found original</source>
             <translation>使用找到的原文</translation>
         </message>

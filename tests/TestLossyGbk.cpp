@@ -60,6 +60,7 @@ private slots:
     void foundSourceFillsWhatFits();
     void foundSourceIsNotTrustedBlindly();
     void foundSourceFromWebCopy();
+    void searchPhrasesAreCertain();
 };
 void TestLossyGbk::decoderFollowsMaximalSubparts() {
     // Unicode 6.0+ recommended practice: one U+FFFD per maximal subpart.
@@ -589,6 +590,27 @@ void checkSourceMatch(const SourceMatch& m, const LossyRecovery& local) {
     QCOMPARE(damagedAt, local.source.size()); QCOMPARE(textAt, r.text.size());
 }
 const QString unrelated = QStringLiteral("果园在山坡的南面，每年秋天请十几个工人来摘苹果。今年雨水少，果子偏小，可是比往年甜，价钱也卖得高一些。\n");
+void TestLossyGbk::searchPhrasesAreCertain() {
+    const auto truth = readFixture("lossy_gbk_prose.txt");
+    // Contact details survive complete, being ASCII, and must not be offered.
+    const auto text = truth + QStringLiteral("\n联系人邮箱 someone@example.com，电话 13800000000，C:\\Users\\someone\n");
+    // One U+FFFD per maximal subpart hides how many bytes were lost, and here a surviving run is misread as 纸堑.
+    for (const auto replacement : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {
+        const auto local = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(text), replacement));
+        QVERIFY(local.success);
+        QCOMPARE(local.replacement, replacement);
+        const auto phrases = LossySourceMatch::searchPhrases(local, 12);
+        QVERIFY(phrases.size() >= 3 && phrases.size() <= 12);
+        QCOMPARE(LossySourceMatch::searchPhrases(local, 2), phrases.mid(0, 2));
+        for (const auto& phrase : phrases) {
+            QVERIFY2(text.contains(phrase), qPrintable(phrase));
+            QVERIFY(phrase.size() >= 2);
+            for (const auto c : phrase) QVERIFY(c >= QChar(0x4e00) && c <= QChar(0x9fff));
+            for (const auto& other : phrases) QVERIFY(&other == &phrase || !other.contains(phrase));
+        }
+    }
+    QVERIFY(LossySourceMatch::searchPhrases({}, 12).isEmpty());
+}
 void TestLossyGbk::foundSourceFillsWhatFits() {
     const auto truth = readFixture("lossy_gbk_prose.txt");
     for (const auto replacement : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {

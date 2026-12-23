@@ -1,11 +1,16 @@
 #include "FoundSourceDialog.h"
 #include "MojibakeAi.h"
 #include "RecoveryWorkspace.h"
+#include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 using namespace mojibake;
@@ -14,13 +19,15 @@ FoundSourceDialog::FoundSourceDialog(std::shared_ptr<const LossyRecovery> base, 
     m_result.overAi = overAi;
     if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) setAttribute(Qt::WA_DontShowOnScreen);
     setObjectName("foundSourceDialog");
-    setWindowTitle(tr("Use a found original")); resize(640, 480);
+    setWindowTitle(tr("Use a found original")); resize(680, 560);
     auto* layout = new QVBoxLayout(this);
     const auto label = [this, layout](const QString& text) {
         auto* l = new QLabel(text, this);
         l->setTextFormat(Qt::PlainText); l->setWordWrap(true); layout->addWidget(l);
         return l;
     };
+    label(tr("Not found yet? Look for it with a few phrases that survived complete. Pressing the button opens your browser and sends this line, and nothing else, to the search engine. Check it for private words first."));
+    layout->addWidget(searchRow());
     label(tr("Paste the original, or any text that contains part of it, such as a web page. Extra text does no harm. It is compared on this computer and not sent anywhere."));
     label(overAi ? tr("Matching parts go into the AI result; the rest of it stays as it is.")
                  : tr("Matching parts go into the local result. To keep AI fills as well, select the AI result first."));
@@ -53,6 +60,43 @@ FoundSourceDialog::FoundSourceDialog(std::shared_ptr<const LossyRecovery> base, 
 FoundSourceDialog::~FoundSourceDialog() {
     if (m_cancel) m_cancel->store(true);
     static_cast<void>(m_watcher.disconnect(this));
+}
+QWidget* FoundSourceDialog::searchRow() {
+    auto* row = new QWidget(this);
+    auto* layout = new QHBoxLayout(row); layout->setContentsMargins(0, 0, 0, 0);
+    m_query = new QLineEdit(row); m_query->setObjectName("foundSourceQuery"); m_query->setMaxLength(100);
+    m_query->setPlaceholderText(tr("Words to search for")); m_query->setAccessibleName(m_query->placeholderText());
+    auto* other = new QPushButton(tr("Other phrases"), row); other->setObjectName("foundSourceOtherPhrases");
+    m_engine = new QComboBox(row); m_engine->setObjectName("foundSourceEngine"); m_engine->setAccessibleName(tr("Search engine"));
+    m_engine->addItem(tr("Bing"), QStringLiteral("https://www.bing.com/search?q="));
+    m_engine->addItem(tr("Baidu"), QStringLiteral("https://www.baidu.com/s?wd="));
+    m_engine->addItem(tr("Google"), QStringLiteral("https://www.google.com/search?q="));
+    auto* go = new QPushButton(tr("Search in the browser"), row); go->setObjectName("foundSourceSearch");
+    layout->addWidget(m_query, 1); layout->addWidget(other); layout->addWidget(m_engine); layout->addWidget(go);
+    go->setDefault(true);  // Enter in the line searches; it must not accept the dialog
+    connect(m_query, &QLineEdit::textChanged, go, [go](const QString& text) { go->setEnabled(!text.trimmed().isEmpty()); });
+    connect(other, &QPushButton::clicked, this, &FoundSourceDialog::suggestSearch);
+    connect(go, &QPushButton::clicked, this, &FoundSourceDialog::search);
+    go->setEnabled(false);
+    m_phrases = LossySourceMatch::searchPhrases(*m_base, SearchPhrases * SearchSets);
+    other->setVisible(m_phrases.size() > SearchPhrases);
+    suggestSearch();
+    return row;
+}
+void FoundSourceDialog::suggestSearch() {
+    // A short text may leave a word or less, which would find anything: better to let the user type.
+    if (m_phrases.join(QString()).size() < FewCharacters) return;
+    QStringList quoted;
+    for (const auto& phrase : m_phrases.mid(m_nextPhrase, SearchPhrases)) quoted << u'"' + phrase + u'"';
+    m_nextPhrase += SearchPhrases;
+    if (m_nextPhrase >= m_phrases.size()) m_nextPhrase = 0;
+    m_query->setText(quoted.join(u' ')); m_query->setCursorPosition(0);
+}
+void FoundSourceDialog::search() {
+    const auto query = m_query->text().trimmed();
+    if (query.isEmpty()) return;
+    const auto url = QUrl::fromEncoded(m_engine->currentData().toString().toLatin1() + QUrl::toPercentEncoding(query), QUrl::StrictMode);
+    if (!QDesktopServices::openUrl(url)) m_status->setText(tr("The browser could not be opened. Copy the words and search for them yourself."));
 }
 void FoundSourceDialog::check() {
     m_checking = m_text->toPlainText();
