@@ -2,6 +2,7 @@
 #include <QTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QElapsedTimer>
 #include "TestHttpServer.h"
 #include "ai/AiService.h"
 #include "services/AppSettings.h"
@@ -33,6 +34,8 @@ private slots:
     void parsing();
     void modelListing();
     void streaming();
+    void streamSeparators();
+    void streamBacklogStaysResponsive();
     void networkSuccess();
     void networkFailures();
     void cancellationAndTimeout();
@@ -157,6 +160,50 @@ void TestAi::parsing() {
     QVERIFY(allowed); QVERIFY(allowed->outputLimited); QCOMPARE(allowed->json.value("value").toInt(), 42);
     choice.insert("finish_reason", "content_filter"); choices[0] = choice; capped.insert("choices", choices);
     QVERIFY(!AiService::parse(QJsonDocument(capped).toJson(), true));
+}
+namespace {
+QByteArray streamEvent(const QJsonObject& delta, const QJsonValue& finish, const QByteArray& separator) {
+    return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + separator;
+}
+}
+void TestAi::streamSeparators() {
+    const QByteArray lf = "\n\n", crlf = "\r\n\r\n";
+    QByteArray mixed;
+    int n = 0;
+    for (const auto& part : {R"({"va)", R"(lue")", R"(:4)", R"(2})"}) mixed += streamEvent({{"content", part}}, {}, n++ % 2 ? lf : crlf);
+    mixed += streamEvent({}, "stop", lf) + "data: [DONE]" + crlf;
+    // Cut inside and next to every kind of separator.
+    const auto firstCrlf = mixed.indexOf(crlf), firstLf = mixed.indexOf(lf);
+    QVERIFY(firstCrlf > 0 && firstLf > firstCrlf);
+    for (const auto cut : {firstCrlf, firstCrlf + 1, firstCrlf + 2, firstCrlf + 3, firstCrlf + 4, firstLf, firstLf + 1, firstLf + 2}) {
+        TestHttpServer server;
+        server.contentType = "text/event-stream"; server.omitContentLength = true;
+        server.chunks = {mixed.left(cut), mixed.mid(cut)};
+        AiService provider;
+        QSignalSpy complete(&provider, &AiService::completed), failed(&provider, &AiService::failed);
+        provider.analyze({.baseUrl = server.url(), .model = "m", .apiKey = "k"}, genericRequest());
+        QTRY_COMPARE(complete.count() + failed.count(), 1);
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(complete.first().first().value<ai::Reply>().json.value("value").toInt(), 42);
+    }
+}
+void TestAi::streamBacklogStaysResponsive() {
+    // Many events delivered at once: the work must grow with their number, not its square.
+    // The limit leaves room for slow machines, yet the old quadratic search exceeds it.
+    constexpr int Events = 40000;
+    for (const QByteArray& separator : {QByteArray("\n\n"), QByteArray("\r\n\r\n")}) {
+        TestHttpServer server;
+        server.contentType = "text/event-stream";
+        for (int i = 0; i < Events; ++i) server.response += streamEvent({{"reasoning_content", QString::number(i) + ' '}}, {}, separator);
+        server.response += streamEvent({{"content", R"({"value":42})"}}, "stop", separator) + "data: [DONE]" + separator;
+        AiService provider;
+        QSignalSpy complete(&provider, &AiService::completed), failed(&provider, &AiService::failed);
+        QElapsedTimer elapsed; elapsed.start();
+        provider.analyze({.baseUrl = server.url(), .model = "m", .apiKey = "k"}, genericRequest());
+        QTRY_COMPARE_WITH_TIMEOUT(complete.count() + failed.count(), 1, 60000);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY2(elapsed.elapsed() < 8000, qPrintable(QString("%1 ms").arg(elapsed.elapsed())));
+    }
 }
 void TestAi::networkSuccess() {
     TestHttpServer server; server.response = TestHttpServer::success(); QVERIFY(server.isListening());

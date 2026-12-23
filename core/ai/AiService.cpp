@@ -41,6 +41,18 @@ bool shouldAbortNonJsonStream(const QString& streamText) {
     const QString visible = stripLeadingThinkBlocks(trimmed);
     return visible.size() >= EarlyNonJsonAbortChars && !visible.contains(QLatin1Char('{'));
 }
+struct EventEnd { qsizetype at = -1; int separator = 2; };
+// The first blank line. It must not look past it: with many events waiting, a
+// search of the whole buffer for each of them froze the window for minutes.
+EventEnd findEventEnd(const QByteArray& buffer) {
+    const QByteArrayView view(buffer);
+    for (auto at = view.indexOf('\n'); at >= 0; at = view.indexOf('\n', at + 1)) {
+        const auto rest = view.sliced(at + 1);
+        if (rest.startsWith("\n")) return {at, 2};
+        if (at > 0 && view[at - 1] == '\r' && rest.startsWith("\r\n")) return {at - 1, 4};
+    }
+    return {};
+}
 std::optional<QJsonObject> parseJsonObjectText(const QString& raw) {
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(raw.toUtf8(), &error);
@@ -255,16 +267,16 @@ void AiService::read() {
 }
 void AiService::readEvents(const QByteArray& bytes) {
     m_eventBuffer += bytes;
+    bool progressed = false;
     const auto abortLarge = [this] { m_abortReason = tr("AI response exceeded the 1 MiB limit."); m_reply->abort(); };
     while (true) {
         if (!m_reply || m_cancelled || !m_abortReason.isEmpty()) return;
         // Content as for a plain reply; reasoning is not shown, so allow it more.
         if (m_streamText.size() * 2 > MaxResponseBytes || m_reasoningCharacters > 2 * MaxResponseBytes) { abortLarge(); return; }
-        auto end = m_eventBuffer.indexOf("\n\n");
-        const auto crlf = m_eventBuffer.indexOf("\r\n\r\n");
-        int separator = 2;
-        if (crlf >= 0 && (end < 0 || crlf < end)) { end = crlf; separator = 4; }
+        const auto [end, separator] = findEventEnd(m_eventBuffer);
         if (end < 0) {
+            // Once for all the events that arrived together: restarting a timer is not free.
+            if (progressed) m_timeout.start();
             if (m_eventBuffer.size() > MaxResponseBytes) abortLarge();  // one event that never ends
             return;
         }
@@ -303,7 +315,7 @@ void AiService::readEvents(const QByteArray& bytes) {
         // budget. Heartbeats alone do not keep a silent request alive.
         if (waitingForMiMoAnswer) {
             if (!m_streamText.trimmed().isEmpty()) m_timeout.start(m_timeoutMs);
-        } else if (!reasoning.isEmpty() || !content.isEmpty()) m_timeout.start();
+        } else if (!reasoning.isEmpty() || !content.isEmpty()) progressed = true;
         const bool repeated = m_reasoningGuard.append(reasoning);
         if (repeated && m_streamText.trimmed().isEmpty()) {
             m_reasoningRepeated = true;
