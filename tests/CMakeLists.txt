@@ -183,6 +183,7 @@ set_tests_properties(TestUi PROPERTIES TIMEOUT 120)
 set_tests_properties(TestApplication PROPERTIES TIMEOUT 60)
 set_tests_properties(TestMojibake PROPERTIES TIMEOUT 90)
 set_tests_properties(TestLossyGbk PROPERTIES TIMEOUT 120)
+set_tests_properties(TestAiRefinement PROPERTIES TIMEOUT 90)
 # Hundreds of generated analyses; Debug builds are roughly ten times slower than Release.
 set_tests_properties(TestMojibakeBenchmark PROPERTIES TIMEOUT 300)
 # Whole documents through every repair path, several of them lossy reconstructions.

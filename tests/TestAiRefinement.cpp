@@ -677,7 +677,7 @@ void TestAiRefinement::draftsAreShownButNeverKept() {
     server.chunks = {event({{"content", json.left(40)}}), event({{"content", json.mid(40)}}, "stop"), "data: [DONE]\n\n"};
     ai.refine(local);
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
-    QVERIFY(!ai.hasDraft()); QCOMPARE(ai.text(), checkedText(*local, draftTruth, mojibake::Utf8Replacement::PerByte)); QCOMPARE(ai.displayText(), ai.text());
+    QVERIFY(!ai.hasDraft()); QCOMPARE(ai.text(), checkedText(*local, draftTruth, mojibake::Utf8Replacement::PerByte)); QCOMPARE(ai.displayText(), ai.text()); QCOMPARE(ai.text(), draftTruth);  // the indent of its second paragraph included
     QVERIFY(ai.text().endsWith(draftTruth.section(u'\n', -1))); QVERIFY(!ai.displayEvidence().contains(MojibakeAi::DraftMark));
 }
 void TestAiRefinement::residualPolishImprovesAndGuardsRegression() {

@@ -507,6 +507,17 @@ QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsi
     return aligned;
 }
 }
+QString LossyGbkRecovery::paragraphGuide(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const QString& line) {
+    constexpr QChar Indent(0x3000);
+    auto body = line.trimmed();
+    const auto lead = std::min(QStringView(line).left(line.indexOf(body)).count(Indent), textEnd - textBegin);
+    body.replace(Indent, QChar(UnknownMark));  // inside a line it means "cannot read this", as in guided()
+    // GBK writes an ideographic space as A1 A1, which UTF-8 never keeps: a
+    // paragraph indented in the original starts with characters that lost both bytes.
+    for (qsizetype i = textBegin; i < textBegin + lead; ++i)
+        if (r.text[i] != Indent && static_cast<CharEvidence>(r.evidence.at(i)) != CharEvidence::Unknown) return body;
+    return QString(lead, Indent) + body;
+}
 QString LossyGbkRecovery::alignGuide(const LossyRecovery& r, qsizetype textBegin, qsizetype textEnd, const QString& guide) {
     textBegin = std::clamp<qsizetype>(textBegin, 0, r.text.size());
     textEnd = std::clamp<qsizetype>(textEnd, textBegin, r.text.size());
@@ -538,7 +549,7 @@ QString LossyGbkRecovery::alignGuide(const LossyRecovery& r, qsizetype textBegin
     for (const auto& line : guide.split(u'\n')) {
         auto clean = line;
         clean.remove(u'\r');
-        if (!clean.trimmed().isEmpty()) hypNonEmpty.append(clean.trimmed());
+        if (!clean.trimmed().isEmpty()) hypNonEmpty.append(clean);
     }
     const qsizetype locNonEmpty = std::ranges::count_if(locParas, [](const Para& p) { return p.nonEmpty; });
     if (locParas.size() > 1 && locNonEmpty > 0 && locNonEmpty == hypNonEmpty.size()) {
@@ -552,7 +563,7 @@ QString LossyGbkRecovery::alignGuide(const LossyRecovery& r, qsizetype textBegin
                 out += r.text.mid(p.begin, p.end - p.begin);
                 continue;
             }
-            out += alignSlice(r, p.begin, p.bodyEnd, p.byteBegin, hypNonEmpty[hIdx++]);
+            out += alignSlice(r, p.begin, p.bodyEnd, p.byteBegin, paragraphGuide(r, p.begin, p.bodyEnd, hypNonEmpty[hIdx++]));
             if (p.bodyEnd < p.end) out += r.text.mid(p.bodyEnd, p.end - p.bodyEnd);
         }
         return out;

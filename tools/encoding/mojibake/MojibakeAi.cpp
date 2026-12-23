@@ -1382,8 +1382,8 @@ MojibakeAi::Draft MojibakeAi::draftSection(const LossyRecovery& local, const qsi
         }
         if (at >= textEnd) break;
         const auto stop = n + 1 == lines.size() ? std::min(end, at + line.size()) : end;
-        // Trimmed like the paragraphs of a complete answer, so the checked result agrees with what was shown.
-        const auto aligned = LossyGbkRecovery::alignGuide(local, at, stop, line.trimmed());
+        // Prepared like the paragraphs of a complete answer, so the checked result agrees with what was shown.
+        const auto aligned = LossyGbkRecovery::alignGuide(local, at, stop, LossyGbkRecovery::paragraphGuide(local, at, stop, line));
         if (aligned.size() == stop - at) {
             const auto put = [&](const qsizetype i, const QChar c) { draft.text[i - textBegin] = c; draft.evidence[i - textBegin] = DraftMark; };
             for (qsizetype i = at; i < stop; ++i) {

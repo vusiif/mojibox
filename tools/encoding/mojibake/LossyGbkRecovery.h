@@ -64,6 +64,10 @@ public:
     // surviving-byte-compatible Partial positions, preventing guided() from
     // derailing when an AI reply inserts or deletes several characters.
     static QString alignGuide(const LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd, const QString& guide);
+    // One line of a guide without the space around it, but with the indent of
+    // ideographic spaces if the damage of the paragraph [textBegin, textEnd) allows one.
+    // Such spaces inside the line become unknown marks.
+    static QString paragraphGuide(const LossyRecovery& r, qsizetype textBegin, qsizetype textEnd, const QString& line);
     static QString lossyUtf8(QByteArrayView bytes, Utf8Replacement replacement = Utf8Replacement::MaximalSubpart);
     // candidate, encoded as GBK and decoded with lossyUtf8, reproduces damaged.
     static bool consistent(const QString& candidate, const QString& damaged,

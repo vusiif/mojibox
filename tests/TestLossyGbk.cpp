@@ -57,6 +57,7 @@ private slots:
     void alignGuideRecoversLengthDrift();
     void guidedIsolatesParagraphsInMaximalSubpart();
     void alignGuideHandlesCrlfAndLargeFallback();
+    void paragraphIndentsSurvive();
     void foundSourceFillsWhatFits();
     void foundSourceIsNotTrustedBlindly();
     void foundSourceFromWebCopy();
@@ -556,6 +557,37 @@ void TestLossyGbk::guidedIsolatesParagraphsInMaximalSubpart() {
     const QStringList outLines = res.text.split(u'\n');
     QCOMPARE(outLines.size(), 2);
     QCOMPARE(outLines[1], p2);
+}
+void TestLossyGbk::paragraphIndentsSurvive() {
+    const QString plain = QStringLiteral("经过几年不懈的努力，扫盲运动取得了显著的成效。\n警察到达现场的时候，房间里的灯还开着。\n死者倒在书桌旁边，手里握着一支钢笔。");
+    const QString indented = QStringLiteral("　　") + QString(plain).replace("\n", QStringLiteral("\n　　"));
+    const auto repair = [](const QString& truth, const QString& reply, const Utf8Replacement kind) {
+        QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+        const QByteArray bytes = gbk(truth);
+        const auto damaged = LossyGbkRecovery::lossyUtf8(bytes, kind);
+        const auto local = LossyGbkRecovery::recover(damaged);
+        return LossyGbkRecovery::guided(damaged, LossyGbkRecovery::alignGuide(local, 0, local.text.size(), reply), kind);
+    };
+    for (const auto kind : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {
+        const auto lines = repair(indented, indented, kind).text.split(u'\n');
+        QCOMPARE(lines.size(), 3);
+        for (const auto& line : lines) QVERIFY2(line.startsWith(QStringLiteral("　　")), qPrintable(line));
+    }
+    const auto text = [&](const QString& truth, const QString& reply) { return repair(truth, reply, Utf8Replacement::PerByte).text; };
+    QCOMPARE(text(indented, indented), indented);
+    QCOMPARE(text(plain, plain), plain);
+    // One paragraph takes another path through alignGuide().
+    QCOMPARE(text(indented.section(u'\n', 0, 0), indented.section(u'\n', 0, 0)), indented.section(u'\n', 0, 0));
+    // An indent the reply left out is not made up.
+    QVERIFY(!text(indented, plain).contains(QChar(0x3000)));
+    // Inside a line the space is a weak reply's "cannot read this", not a character.
+    const auto gaps = text(plain, QString(plain).replace(u'努', QChar(0x3000)).replace(u'现', QChar(0x3000)));
+    QCOMPARE(gaps.size(), plain.size()); QVERIFY(!gaps.contains(QChar(0x3000)));
+    // Where a byte of the first characters survived, there was no indent: one the reply made up is dropped.
+    LossyRecovery known; known.text = QStringLiteral("石板路"); known.evidence = "EPU";
+    QCOMPARE(LossyGbkRecovery::paragraphGuide(known, 0, 3, QStringLiteral("　　石板路 ")), QStringLiteral("石板路"));
+    known.evidence = "UUE";
+    QCOMPARE(LossyGbkRecovery::paragraphGuide(known, 0, 3, QStringLiteral("　　石　路 ")), QStringLiteral("　　石□路"));
 }
 void TestLossyGbk::alignGuideHandlesCrlfAndLargeFallback() {
     const QString p1 = QStringLiteral("经过几年不懈的努力，扫盲运动取得了显著的成效。");

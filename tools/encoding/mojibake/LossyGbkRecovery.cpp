@@ -197,7 +197,7 @@ double punctuation(const char16_t c) {
     case u'，': return 0.35; case u'。': return 0.2; case u'、': return 0.04; case u'“': case u'”': return 0.03;
     case u'！': case u'？': case u'：': return 0.02; case u'…': return 0.01; case u'；': case u'—': return 0.005;
     case u'‘': case u'’': case u'（': case u'）': case u'《': case u'》': return 0.003;
-    case u'\n': return 0.05; case u' ': return 0.01;
+    case u'\n': return 0.05; case u' ': case u'\u3000': return 0.01;
     default: return c < 0x80 ? 0.002 : 0.0;
     }
 }
@@ -586,15 +586,19 @@ LossyRecovery LossyGbkRecovery::guided(const QString& damaged, const QString& gu
     if (!tokenize(damaged, tokens, offsets) || tokens.empty()) return {};
     // Compare like with like: the guide is matched character by character. A
     // marker group the AI copied back counts as its first option, and an
-    // unknown mark keeps its position without matching any character.
+    // unknown mark keeps its position without matching any character. So does an
+    // ideographic space inside a line: weak replies write it for "cannot read this".
+    // Only at the start of a line is it an indent.
     QString flatGuide; flatGuide.reserve(guide.size());
-    bool inGroup = false, optionTaken = false;
+    bool inGroup = false, optionTaken = false, lineStart = true;
     for (auto c : guide) {
         if (c.isSurrogate()) continue;
         if (c == QChar(0x3014)) { inGroup = true; optionTaken = false; continue; }
         if (c == QChar(0x3015)) { inGroup = false; continue; }
         if (inGroup) { if (c == u'|') optionTaken = true; else if (!optionTaken) flatGuide += c; continue; }
-        flatGuide += c == QChar(UnknownMark) ? QChar(GuideGap) : c;
+        const bool wideSpace = c == QChar(0x3000);
+        flatGuide += c == QChar(UnknownMark) || (wideSpace && !lineStart) ? QChar(GuideGap) : c;
+        lineStart = c == u'\n' || (lineStart && wideSpace);
     }
     // Newlines (0x0A) are unambiguous single-byte boundaries in both GBK and UTF-8.
     // When damaged and flatGuide have matching line counts, solve each line independently
