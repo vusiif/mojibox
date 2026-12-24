@@ -1,13 +1,13 @@
 #include "ThemeStudioPage.h"
 
 #include "ThemeStudioAudit.h"
-#include "UiTheme.h"
+#include "WrapLayout.h"
 #include "theme/ThemeColorMath.h"
 
 #include <ElaComboBox.h>
-#include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
+#include <ElaSpinBox.h>
 
 #include <QColorDialog>
 #include <QFormLayout>
@@ -17,7 +17,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
-#include <QSpinBox>
+#include <QPushButton>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -39,135 +39,60 @@ void styleSwatch(QToolButton* btn, const QColor& color)
         .arg(p.primary.name()));
 }
 
-QWidget* makeMetricPair(QWidget* parent, QLabel* label, QSpinBox* spin)
-{
-    auto* wrap = new QWidget(parent);
-    auto* row = new QHBoxLayout(wrap);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(6);
-    row->addWidget(label);
-    row->addWidget(spin);
-    return wrap;
-}
-
 }  // namespace
 
-QWidget* ThemeStudioPage::buildIdentityTab()
+QWidget* ThemeStudioPage::buildIdentityPart()
 {
-    auto* page = new QWidget(this);
+    auto* page = new QWidget(m_frame->content());
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 4, 0, 0);
-    layout->setSpacing(12);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    auto* form = ui::makeForm();
+    layout->addLayout(form);
+    auto* more = new ui::MoreOptions(page);
+    auto* moreForm = ui::makeForm();
+    more->box()->setLayout(moreForm);
+    layout->addWidget(more);
 
-    auto* metaCard = ui::makeCard(page);
-    auto* form = new QFormLayout(metaCard);
-    form->setContentsMargins(16, 14, 16, 14);
-    form->setSpacing(10);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-
-    auto addEdit = [&](QLabel*& lbl, ElaLineEdit*& edit, const char* objName) {
-        lbl = ui::label({}, 10, ui::Tone::Secondary, metaCard);
-        edit = new ElaLineEdit(metaCard);
-        edit->setObjectName(QString::fromLatin1(objName));
-        edit->setMinimumWidth(140);
-        form->addRow(lbl, edit);
+    const auto addField = [](QFormLayout* into, QLabel*& name, QWidget* field, const char* objectName) {
+        name = ui::label({}, ui::kBodySize, ui::Tone::Secondary, field->parentWidget());
+        field->setObjectName(QString::fromLatin1(objectName));
+        into->addRow(name, field);
     };
-    addEdit(m_idLabel, m_idEdit, "studioIdEdit");
-    addEdit(m_nameEnLabel, m_nameEnEdit, "studioNameEnEdit");
-    addEdit(m_nameZhCnLabel, m_nameZhCnEdit, "studioNameZhCnEdit");
-    addEdit(m_nameZhTwLabel, m_nameZhTwEdit, "studioNameZhTwEdit");
-    addEdit(m_descEnLabel, m_descEnEdit, "studioDescEnEdit");
-    addEdit(m_authorLabel, m_authorEdit, "studioAuthorEdit");
-    addEdit(m_versionLabel, m_versionEdit, "studioVersionEdit");
-    layout->addWidget(metaCard);
+    const auto addEdit = [&](QFormLayout* into, QWidget* parent, QLabel*& name, ElaLineEdit*& edit, const char* objectName) {
+        edit = new ElaLineEdit(parent);
+        edit->setMinimumWidth(140);
+        addField(into, name, edit, objectName);
+    };
+    const auto addChoice = [&](QLabel*& name, ElaComboBox*& combo, const char* objectName, const std::initializer_list<const char*> values) {
+        combo = new ElaComboBox(page);
+        for (const char* value : values) combo->addItem(QString(), QString::fromLatin1(value));
+        addField(form, name, combo, objectName);
+    };
+    const auto addNumber = [&](QLabel*& name, ElaSpinBox*& spin, const char* objectName, const int low, const int high) {
+        spin = new ElaSpinBox(more->box());
+        spin->setRange(low, high);
+        spin->setSuffix(QStringLiteral(" px"));
+        addField(moreForm, name, spin, objectName);
+    };
+    addEdit(form, page, m_nameEnLabel, m_nameEnEdit, "studioNameEnEdit");
+    addEdit(form, page, m_idLabel, m_idEdit, "studioIdEdit");
+    addChoice(m_shellLabel, m_shellCombo, "studioShellCombo", {"classic", "workbench", "top-nav", "rail-drawer", "inset-canvas", "sidebar"});
+    addChoice(m_homeLayoutLabel, m_homeLayoutCombo, "studioHomeLayoutCombo", {"cards", "workbench", "chapters", "matrix", "bento", "list"});
+    addChoice(m_densityLabel, m_densityCombo, "studioDensityCombo", {"compact", "comfortable", "spacious"});
+    addChoice(m_typographyLabel, m_typographyCombo, "studioTypographyCombo", {"sans", "serif", "mono"});
+    addChoice(m_buttonStyleLabel, m_buttonStyleCombo, "studioButtonStyleCombo", {"fluent", "flat", "industrial", "pill"});
 
-    auto* layoutCard = ui::makeCard(page);
-    auto* lform = new QFormLayout(layoutCard);
-    lform->setContentsMargins(16, 14, 16, 14);
-    lform->setSpacing(10);
-    lform->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    lform->setRowWrapPolicy(QFormLayout::WrapLongRows);
-
-    m_shellLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
-    m_shellCombo = new ElaComboBox(layoutCard);
-    m_shellCombo->setObjectName(QStringLiteral("studioShellCombo"));
-    m_shellCombo->addItem(QString(), QStringLiteral("classic"));
-    m_shellCombo->addItem(QString(), QStringLiteral("workbench"));
-    m_shellCombo->addItem(QString(), QStringLiteral("top-nav"));
-    m_shellCombo->addItem(QString(), QStringLiteral("rail-drawer"));
-    m_shellCombo->addItem(QString(), QStringLiteral("inset-canvas"));
-    m_shellCombo->addItem(QString(), QStringLiteral("sidebar"));
-    lform->addRow(m_shellLabel, m_shellCombo);
-
-    m_homeLayoutLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
-    m_homeLayoutCombo = new ElaComboBox(layoutCard);
-    m_homeLayoutCombo->setObjectName(QStringLiteral("studioHomeLayoutCombo"));
-    m_homeLayoutCombo->addItem(QString(), QStringLiteral("cards"));
-    m_homeLayoutCombo->addItem(QString(), QStringLiteral("workbench"));
-    m_homeLayoutCombo->addItem(QString(), QStringLiteral("chapters"));
-    m_homeLayoutCombo->addItem(QString(), QStringLiteral("matrix"));
-    m_homeLayoutCombo->addItem(QString(), QStringLiteral("bento"));
-    m_homeLayoutCombo->addItem(QString(), QStringLiteral("list"));
-    lform->addRow(m_homeLayoutLabel, m_homeLayoutCombo);
-
-    m_sidebarWidthLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
-    m_sidebarWidthSpin = new QSpinBox(layoutCard);
-    m_sidebarWidthSpin->setObjectName(QStringLiteral("studioSidebarWidthSpin"));
-    m_sidebarWidthSpin->setRange(180, 320);
-    m_sidebarWidthSpin->setSuffix(QStringLiteral(" px"));
-    lform->addRow(m_sidebarWidthLabel, m_sidebarWidthSpin);
-
-    m_densityLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
-    m_densityCombo = new ElaComboBox(layoutCard);
-    m_densityCombo->setObjectName(QStringLiteral("studioDensityCombo"));
-    m_densityCombo->addItem(QString(), QStringLiteral("compact"));
-    m_densityCombo->addItem(QString(), QStringLiteral("comfortable"));
-    m_densityCombo->addItem(QString(), QStringLiteral("spacious"));
-    lform->addRow(m_densityLabel, m_densityCombo);
-
-    m_typographyLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
-    m_typographyCombo = new ElaComboBox(layoutCard);
-    m_typographyCombo->setObjectName(QStringLiteral("studioTypographyCombo"));
-    m_typographyCombo->addItem(QString(), QStringLiteral("sans"));
-    m_typographyCombo->addItem(QString(), QStringLiteral("serif"));
-    m_typographyCombo->addItem(QString(), QStringLiteral("mono"));
-    lform->addRow(m_typographyLabel, m_typographyCombo);
-
-    m_buttonStyleLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
-    m_buttonStyleCombo = new ElaComboBox(layoutCard);
-    m_buttonStyleCombo->setObjectName(QStringLiteral("studioButtonStyleCombo"));
-    m_buttonStyleCombo->addItem(QString(), QStringLiteral("fluent"));
-    m_buttonStyleCombo->addItem(QString(), QStringLiteral("flat"));
-    m_buttonStyleCombo->addItem(QString(), QStringLiteral("industrial"));
-    m_buttonStyleCombo->addItem(QString(), QStringLiteral("pill"));
-    lform->addRow(m_buttonStyleLabel, m_buttonStyleCombo);
-
-    auto* metricsHost = new QWidget(layoutCard);
-    auto* metricsRow = new ElaFlowLayout(metricsHost, 0, 12, 8);
-    metricsRow->setContentsMargins(0, 0, 0, 0);
-    m_radiusSmLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
-    m_radiusSmSpin = new QSpinBox(metricsHost);
-    m_radiusSmSpin->setObjectName(QStringLiteral("studioRadiusSmSpin"));
-    m_radiusSmSpin->setRange(0, 16);
-    m_radiusMdLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
-    m_radiusMdSpin = new QSpinBox(metricsHost);
-    m_radiusMdSpin->setObjectName(QStringLiteral("studioRadiusMdSpin"));
-    m_radiusMdSpin->setRange(0, 20);
-    m_radiusLgLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
-    m_radiusLgSpin = new QSpinBox(metricsHost);
-    m_radiusLgSpin->setObjectName(QStringLiteral("studioRadiusLgSpin"));
-    m_radiusLgSpin->setRange(0, 24);
-    m_borderWidthLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
-    m_borderWidthSpin = new QSpinBox(metricsHost);
-    m_borderWidthSpin->setObjectName(QStringLiteral("studioBorderWidthSpin"));
-    m_borderWidthSpin->setRange(0, 3);
-    metricsRow->addWidget(makeMetricPair(metricsHost, m_radiusSmLabel, m_radiusSmSpin));
-    metricsRow->addWidget(makeMetricPair(metricsHost, m_radiusMdLabel, m_radiusMdSpin));
-    metricsRow->addWidget(makeMetricPair(metricsHost, m_radiusLgLabel, m_radiusLgSpin));
-    metricsRow->addWidget(makeMetricPair(metricsHost, m_borderWidthLabel, m_borderWidthSpin));
-    lform->addRow(metricsHost);
-    layout->addWidget(layoutCard);
+    addNumber(m_sidebarWidthLabel, m_sidebarWidthSpin, "studioSidebarWidthSpin", 180, 320);
+    addNumber(m_radiusSmLabel, m_radiusSmSpin, "studioRadiusSmSpin", 0, 16);
+    addNumber(m_radiusMdLabel, m_radiusMdSpin, "studioRadiusMdSpin", 0, 20);
+    addNumber(m_radiusLgLabel, m_radiusLgSpin, "studioRadiusLgSpin", 0, 24);
+    addNumber(m_borderWidthLabel, m_borderWidthSpin, "studioBorderWidthSpin", 0, 3);
+    addEdit(moreForm, more->box(), m_nameZhCnLabel, m_nameZhCnEdit, "studioNameZhCnEdit");
+    addEdit(moreForm, more->box(), m_nameZhTwLabel, m_nameZhTwEdit, "studioNameZhTwEdit");
+    addEdit(moreForm, more->box(), m_descEnLabel, m_descEnEdit, "studioDescEnEdit");
+    addEdit(moreForm, more->box(), m_authorLabel, m_authorEdit, "studioAuthorEdit");
+    addEdit(moreForm, more->box(), m_versionLabel, m_versionEdit, "studioVersionEdit");
 
     auto bindText = [this](ElaLineEdit* edit, auto setter) {
         connect(edit, &QLineEdit::textChanged, this, [this, setter](const QString& text) {
@@ -200,7 +125,7 @@ QWidget* ThemeStudioPage::buildIdentityTab()
         m_draft.layout.homeLayout = m_homeLayoutCombo->currentData().toString();
         scheduleAuditRefresh();
     });
-    connect(m_sidebarWidthSpin, &QSpinBox::valueChanged, this, [this](const int v) {
+    connect(m_sidebarWidthSpin, &ElaSpinBox::valueChanged, this, [this](const int v) {
         if (m_syncing) return;
         m_draft.layout.sidebarWidth = v;
         scheduleAuditRefresh();
@@ -223,22 +148,22 @@ QWidget* ThemeStudioPage::buildIdentityTab()
             : QStringLiteral("none");
         scheduleAuditRefresh();
     });
-    connect(m_radiusSmSpin, &QSpinBox::valueChanged, this, [this](const int v) {
+    connect(m_radiusSmSpin, &ElaSpinBox::valueChanged, this, [this](const int v) {
         if (m_syncing) return;
         m_draft.metrics.radiusSm = v;
         scheduleAuditRefresh();
     });
-    connect(m_radiusMdSpin, &QSpinBox::valueChanged, this, [this](const int v) {
+    connect(m_radiusMdSpin, &ElaSpinBox::valueChanged, this, [this](const int v) {
         if (m_syncing) return;
         m_draft.metrics.radiusMd = v;
         scheduleAuditRefresh();
     });
-    connect(m_radiusLgSpin, &QSpinBox::valueChanged, this, [this](const int v) {
+    connect(m_radiusLgSpin, &ElaSpinBox::valueChanged, this, [this](const int v) {
         if (m_syncing) return;
         m_draft.metrics.radiusLg = v;
         scheduleAuditRefresh();
     });
-    connect(m_borderWidthSpin, &QSpinBox::valueChanged, this, [this](const int v) {
+    connect(m_borderWidthSpin, &ElaSpinBox::valueChanged, this, [this](const int v) {
         if (m_syncing) return;
         m_draft.metrics.borderWidth = v;
         scheduleAuditRefresh();
@@ -247,53 +172,43 @@ QWidget* ThemeStudioPage::buildIdentityTab()
     return page;
 }
 
-QWidget* ThemeStudioPage::buildColorsTab()
+QWidget* ThemeStudioPage::buildColorsPart()
 {
-    auto* page = new QWidget(this);
+    auto* page = new QWidget(m_frame->content());
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 4, 0, 0);
-    layout->setSpacing(12);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(ui::activeDensity().gap);
 
-    // Algorithmic brand generator card
-    auto* genCard = ui::makeCard(page);
-    auto* genLayout = new QVBoxLayout(genCard);
-    genLayout->setContentsMargins(16, 14, 16, 14);
-    genLayout->setSpacing(10);
-
-    m_generatorHeading = ui::label({}, 12, ui::Tone::Primary, genCard);
-    genLayout->addWidget(m_generatorHeading);
-
-    auto* genHost = new QWidget(genCard);
-    auto* genRow = new ElaFlowLayout(genHost, 0, 8, 8);
-    genRow->setContentsMargins(0, 0, 0, 0);
-    m_brandSwatchBtn = new QToolButton(genHost);
+    auto generator = ui::makePane(page);
+    m_generatorHeading = generator.title;
+    auto* genRow = new ui::WrapLayout(8, 6);
+    m_brandSwatchBtn = new QToolButton(generator.widget);
     m_brandSwatchBtn->setObjectName(QStringLiteral("studioBrandPickBtn"));
     m_brandSwatchBtn->setFixedSize(32, 32);
     m_brandSwatchBtn->setCursor(Qt::PointingHandCursor);
     styleSwatch(m_brandSwatchBtn, QColor(QStringLiteral("#2563EB")));
 
-    m_brandHexEdit = new ElaLineEdit(genHost);
+    m_brandHexEdit = new ElaLineEdit(generator.widget);
     m_brandHexEdit->setObjectName(QStringLiteral("studioBrandHexEdit"));
     m_brandHexEdit->setFont(ui::monoFont(9));
     m_brandHexEdit->setText(QStringLiteral("#2563EB"));
     m_brandHexEdit->setFixedWidth(104);
 
-    m_greyTempCombo = new ElaComboBox(genHost);
+    m_greyTempCombo = new ElaComboBox(generator.widget);
     m_greyTempCombo->setObjectName(QStringLiteral("studioGreyTempCombo"));
     m_greyTempCombo->addItem(QString(), static_cast<int>(theme::GreyTemperature::Cool));
     m_greyTempCombo->addItem(QString(), static_cast<int>(theme::GreyTemperature::Neutral));
     m_greyTempCombo->addItem(QString(), static_cast<int>(theme::GreyTemperature::Warm));
 
-    m_generateBtn = new ElaPushButton(genHost);
-    m_generateBtn->setObjectName(QStringLiteral("studioGeneratePaletteBtn"));
-    ui::primaryButton(m_generateBtn);
+    m_greyLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, generator.widget);
+    m_greyLabel->setWordWrap(false);
+    m_generateBtn = ui::flatButton(generator.widget, "studioGeneratePaletteBtn", ElaIconType::WandMagicSparkles, ui::FlatKind::Outline);
 
-    genRow->addWidget(m_brandSwatchBtn);
-    genRow->addWidget(m_brandHexEdit);
-    genRow->addWidget(m_greyTempCombo);
+    genRow->addGroup({m_brandSwatchBtn, m_brandHexEdit});
+    genRow->addGroup({m_greyLabel, m_greyTempCombo});
     genRow->addWidget(m_generateBtn);
-    genLayout->addWidget(genHost);
-    layout->addWidget(genCard);
+    generator.body->addLayout(genRow);
+    layout->addWidget(generator.widget);
 
     connect(m_brandHexEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
         QColor c;
@@ -311,7 +226,7 @@ QWidget* ThemeStudioPage::buildColorsTab()
             m_brandHexEdit->setText(picked.name(QColor::HexRgb).toUpper());
         }
     });
-    connect(m_generateBtn, &ElaPushButton::clicked, this, [this] {
+    connect(m_generateBtn, &QPushButton::clicked, this, [this] {
         QColor brand;
         if (!ThemeStudioAudit::parseStrictHexColor(m_brandHexEdit->text(), &brand)) {
             setStatus(tr("Please enter a valid #RRGGBB brand hex color."), true);
@@ -325,35 +240,20 @@ QWidget* ThemeStudioPage::buildColorsTab()
         setStatus(tr("Generated Light and Dark semantic palettes from %1.").arg(brand.name().toUpper()), false, true);
     });
 
-    // Token fine-tuner card
-    auto* tokCard = ui::makeCard(page);
-    auto* tokLayout = new QVBoxLayout(tokCard);
-    tokLayout->setContentsMargins(16, 14, 16, 14);
-    tokLayout->setSpacing(10);
-
-    auto* tokHeaderHost = new QWidget(tokCard);
-    auto* tokHeader = new ElaFlowLayout(tokHeaderHost, 0, 8, 6);
-    tokHeader->setContentsMargins(0, 0, 0, 0);
-    m_tokensHeading = ui::label({}, 12, ui::Tone::Primary, tokHeaderHost);
-    m_editLightBtn = new ElaPushButton(tokHeaderHost);
-    m_editLightBtn->setObjectName(QStringLiteral("studioEditLightBtn"));
-    m_editLightBtn->setCheckable(true);
-    m_editDarkBtn = new ElaPushButton(tokHeaderHost);
-    m_editDarkBtn->setObjectName(QStringLiteral("studioEditDarkBtn"));
-    m_editDarkBtn->setCheckable(true);
-    tokHeader->addWidget(m_tokensHeading);
-    tokHeader->addWidget(m_editLightBtn);
-    tokHeader->addWidget(m_editDarkBtn);
-    tokLayout->addWidget(tokHeaderHost);
-
+    auto tokens = ui::makePane(page);
+    m_tokensHeading = tokens.title;
+    m_tokenSide = new ui::Segmented(tokens.widget);
+    m_tokenSide->add("studioEditLightBtn");
+    m_tokenSide->add("studioEditDarkBtn");
+    tokens.header->addWidget(m_tokenSide);
     m_tokenGrid = new QGridLayout;
     m_tokenGrid->setSpacing(8);
     for (const auto& def : ThemeStudioAudit::tokenDefinitions()) {
-        auto* cell = new QWidget(tokCard);
+        auto* cell = new QWidget(tokens.widget);
         auto* cellRow = new QHBoxLayout(cell);
         cellRow->setContentsMargins(0, 0, 0, 0);
         cellRow->setSpacing(6);
-        auto* lbl = ui::label(tr(def.labelSource), 9, ui::Tone::Secondary, cell);
+        auto* lbl = ui::label(tr(def.labelSource), ui::kNoteSize, ui::Tone::Secondary, cell);
         lbl->setWordWrap(false);
         auto* swatch = new QToolButton(cell);
         swatch->setFixedSize(26, 26);
@@ -385,65 +285,47 @@ QWidget* ThemeStudioPage::buildColorsTab()
             }
         });
     }
-    tokLayout->addLayout(m_tokenGrid);
-    layout->addWidget(tokCard);
+    tokens.body->addLayout(m_tokenGrid);
+    layout->addWidget(tokens.widget);
 
-    connect(m_editLightBtn, &ElaPushButton::clicked, this, [this] {
-        m_editingDarkPalette = false;
-        ui::styleSegmentedButton(m_editLightBtn, true);
-        ui::styleSegmentedButton(m_editDarkBtn, false);
+    m_tokenSide->onChanged = [this](const int side) {
+        m_editingDarkPalette = side == 1;
         syncTokenEditorsFromDraft();
-    });
-    connect(m_editDarkBtn, &ElaPushButton::clicked, this, [this] {
-        m_editingDarkPalette = true;
-        ui::styleSegmentedButton(m_editLightBtn, false);
-        ui::styleSegmentedButton(m_editDarkBtn, true);
-        syncTokenEditorsFromDraft();
-    });
-    ui::styleSegmentedButton(m_editLightBtn, true);
-    ui::styleSegmentedButton(m_editDarkBtn, false);
+    };
 
-    // Accent presets card
-    auto* accCard = ui::makeCard(page);
-    auto* accLayout = new QVBoxLayout(accCard);
-    accLayout->setContentsMargins(16, 14, 16, 14);
-    accLayout->setSpacing(8);
-
-    m_accentsHeading = ui::label({}, 12, ui::Tone::Primary, accCard);
-    accLayout->addWidget(m_accentsHeading);
-
-    m_accentList = new QListWidget(accCard);
+    auto accents = ui::makePane(page);
+    m_accentsHeading = accents.title;
+    m_accentList = new QListWidget(accents.widget);
     m_accentList->setObjectName(QStringLiteral("studioAccentList"));
     m_accentList->setFixedHeight(84);
-    accLayout->addWidget(m_accentList);
+    accents.body->addWidget(m_accentList);
+    m_removeAccentBtn = ui::flatButton(accents.widget, "studioRemoveAccentBtn", ElaIconType::TrashCan);
+    accents.header->addWidget(m_removeAccentBtn);
+    const auto showRemove = [this] { m_removeAccentBtn->setVisible(m_accentList->currentRow() >= 0); };
+    showRemove();
+    connect(m_accentList, &QListWidget::currentRowChanged, this, showRemove);
 
-    auto* accHost = new QWidget(accCard);
-    auto* accRow = new ElaFlowLayout(accHost, 0, 6, 6);
-    accRow->setContentsMargins(0, 0, 0, 0);
-    m_accentNameEdit = new ElaLineEdit(accHost);
+    auto* accRow = new ui::WrapLayout(8, 6);
+    m_accentNameEdit = new ElaLineEdit(accents.widget);
     m_accentNameEdit->setObjectName(QStringLiteral("studioAccentNameEdit"));
     m_accentNameEdit->setMinimumWidth(140);
-    m_accentLightEdit = new ElaLineEdit(accHost);
+    m_accentLightEdit = new ElaLineEdit(accents.widget);
     m_accentLightEdit->setObjectName(QStringLiteral("studioAccentLightEdit"));
     m_accentLightEdit->setFont(ui::monoFont(9));
     m_accentLightEdit->setFixedWidth(92);
-    m_accentDarkEdit = new ElaLineEdit(accHost);
+    m_accentDarkEdit = new ElaLineEdit(accents.widget);
     m_accentDarkEdit->setObjectName(QStringLiteral("studioAccentDarkEdit"));
     m_accentDarkEdit->setFont(ui::monoFont(9));
     m_accentDarkEdit->setFixedWidth(92);
-    m_addAccentBtn = new ElaPushButton(accHost);
-    m_addAccentBtn->setObjectName(QStringLiteral("studioAddAccentBtn"));
-    m_removeAccentBtn = new ElaPushButton(accHost);
-    m_removeAccentBtn->setObjectName(QStringLiteral("studioRemoveAccentBtn"));
+    m_addAccentBtn = ui::flatButton(accents.widget, "studioAddAccentBtn", ElaIconType::Plus);
     accRow->addWidget(m_accentNameEdit);
     accRow->addWidget(m_accentLightEdit);
     accRow->addWidget(m_accentDarkEdit);
     accRow->addWidget(m_addAccentBtn);
-    accRow->addWidget(m_removeAccentBtn);
-    accLayout->addWidget(accHost);
-    layout->addWidget(accCard);
+    accents.body->addLayout(accRow);
+    layout->addWidget(accents.widget);
 
-    connect(m_addAccentBtn, &ElaPushButton::clicked, this, [this] {
+    connect(m_addAccentBtn, &QPushButton::clicked, this, [this] {
         const QString name = m_accentNameEdit->text().trimmed();
         QColor lc, dc;
         if (name.isEmpty()
@@ -464,7 +346,7 @@ QWidget* ThemeStudioPage::buildColorsTab()
         syncAccentListFromDraft();
         updatePreviewsAndAudits();
     });
-    connect(m_removeAccentBtn, &ElaPushButton::clicked, this, [this] {
+    connect(m_removeAccentBtn, &QPushButton::clicked, this, [this] {
         const int row = m_accentList->currentRow();
         if (row < 0 || row >= m_draft.accents.size()) return;
         m_draft.accents.removeAt(row);
@@ -475,46 +357,36 @@ QWidget* ThemeStudioPage::buildColorsTab()
     return page;
 }
 
-QWidget* ThemeStudioPage::buildQssTab()
+QWidget* ThemeStudioPage::buildQssPart()
 {
-    auto* page = new QWidget(this);
+    auto* page = new QWidget(m_frame->content());
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 4, 0, 0);
-    layout->setSpacing(12);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(ui::activeDensity().gap);
 
-    auto* qssCard = ui::makeCard(page);
-    auto* qssLayout = new QVBoxLayout(qssCard);
-    qssLayout->setContentsMargins(16, 14, 16, 14);
-    qssLayout->setSpacing(8);
-
-    m_qssHeading = ui::label({}, 12, ui::Tone::Primary, qssCard);
-    m_qssHint = ui::label({}, 9, ui::Tone::Secondary, qssCard);
-    m_qssEdit = new QPlainTextEdit(qssCard);
+    auto style = ui::makePane(page);
+    m_qssHeading = style.title;
+    m_qssHint = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, style.widget);
+    m_qssEdit = new QPlainTextEdit(style.widget);
     m_qssEdit->setObjectName(QStringLiteral("studioQssEdit"));
-    m_qssEdit->setFont(ui::monoFont(9));
-    m_qssEdit->setMinimumHeight(120);
-    m_qssStatus = ui::label({}, 9, ui::Tone::Secondary, qssCard);
+    m_qssEdit->setFont(ui::monoFont(ui::kNoteSize));
+    m_qssEdit->setFixedHeight(130);
+    m_qssStatus = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, style.widget);
     m_qssStatus->setObjectName(QStringLiteral("studioQssStatus"));
+    style.body->addWidget(m_qssHint);
+    style.body->addWidget(m_qssEdit);
+    style.body->addWidget(m_qssStatus);
+    layout->addWidget(style.widget);
 
-    qssLayout->addWidget(m_qssHeading);
-    qssLayout->addWidget(m_qssHint);
-    qssLayout->addWidget(m_qssEdit);
-    qssLayout->addWidget(m_qssStatus);
-    layout->addWidget(qssCard);
-
-    auto* jsonCard = ui::makeCard(page);
-    auto* jsonLayout = new QVBoxLayout(jsonCard);
-    jsonLayout->setContentsMargins(16, 14, 16, 14);
-    jsonLayout->setSpacing(8);
-    m_jsonHeading = ui::label({}, 12, ui::Tone::Primary, jsonCard);
-    m_jsonPreview = new QPlainTextEdit(jsonCard);
+    auto json = ui::makePane(page);
+    m_jsonHeading = json.title;
+    m_jsonPreview = new QPlainTextEdit(json.widget);
     m_jsonPreview->setObjectName(QStringLiteral("studioJsonPreview"));
-    m_jsonPreview->setFont(ui::monoFont(9));
+    m_jsonPreview->setFont(ui::monoFont(ui::kNoteSize));
     m_jsonPreview->setReadOnly(true);
-    m_jsonPreview->setMinimumHeight(140);
-    jsonLayout->addWidget(m_jsonHeading);
-    jsonLayout->addWidget(m_jsonPreview);
-    layout->addWidget(jsonCard);
+    m_jsonPreview->setFixedHeight(180);
+    json.body->addWidget(m_jsonPreview);
+    layout->addWidget(json.widget);
 
     connect(m_qssEdit, &QPlainTextEdit::textChanged, this, [this] {
         if (m_syncing) return;
@@ -528,20 +400,16 @@ QWidget* ThemeStudioPage::buildQssTab()
 
 void ThemeStudioPage::retranslate()
 {
-    m_titleLabel->setText(tr("Theme Studio"));
-    m_subtitleLabel->setText(tr("Design, audit WCAG contrast, live-preview, and export shareable .tbtheme packages."));
-
-    ui::setButtonText(m_loadTemplateBtn, tr("Load Template"));
-    ui::setButtonText(m_tryOnBtn, tr("Try on Window"));
-    ui::setButtonText(m_saveBtn, tr("Save & Activate"));
-    ui::setButtonText(m_exportBtn, tr("Export .tbtheme"));
-
-    m_contrastTitle->setText(tr("Live WCAG 2.1 Contrast Audit (AA >= 4.5:1)"));
-    ui::setButtonText(m_fixContrastBtn, tr("Fix Contrast"));
-
-    ui::setButtonText(m_tabIdentityBtn, tr("Identity & Layout"));
-    ui::setButtonText(m_tabColorsBtn, tr("Colors & Accents"));
-    ui::setButtonText(m_tabQssBtn, tr("Safe QSS & JSON"));
+    m_frame->setTitle(tr("Theme Studio"), tr("Change a theme's layout and colors, try it on this window and keep it, or export it as a .tbtheme file to share."));
+    m_parts->setText(0, tr("Layout"));
+    m_parts->setText(1, tr("Colors"));
+    m_parts->setText(2, tr("Style sheet"));
+    m_templateBtn->setText(tr("Start from"));
+    showTryOnState();
+    ui::setButtonText(m_exportBtn, tr("Export..."));
+    ui::setButtonText(m_saveBtn, tr("Save and use"));
+    m_preview.title->setText(tr("Preview"));
+    m_fixContrastBtn->setText(tr("Fix contrast"));
 
     m_idLabel->setText(tr("Theme ID"));
     m_nameEnLabel->setText(tr("Name (English)"));
@@ -584,19 +452,20 @@ void ThemeStudioPage::retranslate()
     m_buttonStyleCombo->setItemText(2, tr("Industrial (Sharp Hard Edge)"));
     m_buttonStyleCombo->setItemText(3, tr("Pill (Rounded Capsule)"));
 
-    m_radiusSmLabel->setText(tr("Radius Sm"));
-    m_radiusMdLabel->setText(tr("Md"));
-    m_radiusLgLabel->setText(tr("Lg"));
-    m_borderWidthLabel->setText(tr("Border"));
+    m_radiusSmLabel->setText(tr("Small corners"));
+    m_radiusMdLabel->setText(tr("Medium corners"));
+    m_radiusLgLabel->setText(tr("Large corners"));
+    m_borderWidthLabel->setText(tr("Border width"));
 
-    m_generatorHeading->setText(tr("Algorithmic Palette Generator"));
+    m_generatorHeading->setText(tr("From one color"));
     m_greyTempCombo->setItemText(0, tr("Cool"));
     m_greyTempCombo->setItemText(1, tr("Neutral"));
     m_greyTempCombo->setItemText(2, tr("Warm"));
-    ui::setButtonText(m_generateBtn, tr("Generate Light & Dark"));
-    m_tokensHeading->setText(tr("Fine-Tune Semantic Tokens"));
-    ui::setButtonText(m_editLightBtn, tr("Light Tokens"));
-    ui::setButtonText(m_editDarkBtn, tr("Dark Tokens"));
+    m_greyLabel->setText(tr("Grays"));
+    m_generateBtn->setText(tr("Make all colors"));
+    m_tokensHeading->setText(tr("Single colors"));
+    m_tokenSide->setText(0, tr("Light"));
+    m_tokenSide->setText(1, tr("Dark"));
 
     for (auto& row : m_tokenRows) {
         if (row.label && row.labelSource) {
@@ -604,18 +473,18 @@ void ThemeStudioPage::retranslate()
         }
     }
 
-    m_accentsHeading->setText(tr("Live Accent Presets"));
+    m_accentsHeading->setText(tr("Accent colors to choose from"));
     m_accentNameEdit->setPlaceholderText(tr("Accent name (e.g. Emerald)"));
     m_accentLightEdit->setPlaceholderText(QStringLiteral("#0A7B6D"));
     m_accentDarkEdit->setPlaceholderText(QStringLiteral("#14B8A6"));
-    ui::setButtonText(m_addAccentBtn, tr("Add"));
-    ui::setButtonText(m_removeAccentBtn, tr("Remove"));
+    m_addAccentBtn->setText(tr("Add"));
+    m_removeAccentBtn->setText(tr("Remove"));
 
-    m_qssHeading->setText(tr("Optional Safe QSS Override"));
+    m_qssHeading->setText(tr("Own style rules (optional)"));
     m_qssHint->setText(tr("Available tokens: {{primary}}, {{surface_bg}}, {{canvas_bg}}, {{border}}, {{text_primary}}, {{radius_md}}. External URLs and @import are blocked."));
-    m_jsonHeading->setText(tr("Generated theme.json Manifest Preview"));
+    m_jsonHeading->setText(tr("Resulting theme.json"));
 
-    populateTemplateCombo();
+    fillTemplateMenu();
     updatePreviewsAndAudits();
 }
 

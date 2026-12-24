@@ -229,6 +229,8 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
     } else if (id == "speech.voice_designer") {
         if (auto* description = page->findChild<QPlainTextEdit*>("voiceDescription")) description->setPlainText(QStringLiteral("温暖、低沉的成年声音，语速舒缓。"));
         if (auto* preview = page->findChild<QPlainTextEdit*>("voicePreviewText")) preview->setPlainText(QStringLiteral("欢迎使用 Toolbox。"));
+    } else if (id == "utility.theme_studio") {
+        if (auto* colors = page->findChild<QPushButton*>("studioTabColors")) colors->click();
     } else if (id == "dev.regex") {
         if (auto* add = page->findChild<QPushButton*>("regexAddBlock")) { add->click(); add->click(); }
         if (auto* left = page->findChild<QLineEdit*>("regexLeft")) left->setText("[");

@@ -1,15 +1,15 @@
 #pragma once
 
 #include "NoteCalcTypes.h"
+#include "ToolFrame.h"
 #include "tool/ToolPage.h"
 
 class AppSettings;
 class ElaComboBox;
-class ElaPushButton;
-class QFrame;
 class QLabel;
 class QListWidget;
 class QMenu;
+class QPushButton;
 class QResizeEvent;
 class QTimer;
 
@@ -46,7 +46,11 @@ private:
 
     void evaluateCurrentPad();
     void updateSummaryBar();
-    void showStatusFeedback(const QString& message);
+    void showStatusFeedback(const QString& message, ui::Tone tone = ui::Tone::Success);
+    void copyText(const QString& text, const QString& message);
+    void fillNewMenu();
+    void fillFormatMenu();
+    void changeOptions();
 
     void createNewPad(const QString& title = {}, const QString& content = {});
     void renameCurrentPad();
@@ -70,43 +74,26 @@ private:
     bool m_dirty = false;
     bool m_updatingUi = false;
 
-    QLabel* m_titleLabel = nullptr;
-    QLabel* m_hintLabel = nullptr;
-
-    QFrame* m_toolbarCard = nullptr;
-    ElaComboBox* m_padCombo = nullptr;
-    ElaPushButton* m_newPadBtn = nullptr;
-    ElaPushButton* m_renamePadBtn = nullptr;
-    ElaPushButton* m_pinPadBtn = nullptr;
-    ElaPushButton* m_deletePadBtn = nullptr;
-    ElaPushButton* m_templateBtn = nullptr;
-    QMenu* m_templateMenu = nullptr;
-    ElaPushButton* m_percentModeBtn = nullptr;
-    ElaComboBox* m_precisionCombo = nullptr;
-    ElaPushButton* m_thousandsBtn = nullptr;
-    ElaPushButton* m_refreshRatesBtn = nullptr;
-    ElaPushButton* m_exportBtn = nullptr;
-    QMenu* m_exportMenu = nullptr;
-    QAction* m_exportMdCommentsAct = nullptr;
-    QAction* m_exportMdTableAct = nullptr;
-    QAction* m_exportPlainAct = nullptr;
-    QAction* m_exportSaveFileAct = nullptr;
-
-    QFrame* m_sidebarCard = nullptr;
-    QLabel* m_sidebarTitle = nullptr;
+    ui::ToolFrame* m_frame = nullptr;
+    QPushButton* m_newPadBtn = nullptr;
+    QPushButton* m_formatBtn = nullptr;
+    QPushButton* m_exportBtn = nullptr;
     QListWidget* m_padList = nullptr;
-
+    ui::Pane m_note;
+    ElaComboBox* m_padCombo = nullptr;
+    QPushButton* m_renamePadBtn = nullptr;
+    QPushButton* m_pinPadBtn = nullptr;
+    QPushButton* m_deletePadBtn = nullptr;
     NoteCalcEditor* m_editor = nullptr;
-
-    QFrame* m_summaryCard = nullptr;
-    ElaPushButton* m_sumBtn = nullptr;
-    ElaPushButton* m_avgBtn = nullptr;
+    QPushButton* m_sumBtn = nullptr;
+    QPushButton* m_avgBtn = nullptr;
     QLabel* m_countLabel = nullptr;
-    QLabel* m_statusLabel = nullptr;
+    QPushButton* m_refreshRatesBtn = nullptr;
 
     QTimer* m_saveTimer = nullptr;
     QTimer* m_statusResetTimer = nullptr;
     QString m_transientStatus;
+    ui::Tone m_transientTone = ui::Tone::Success;
 };
 
 } // namespace notecalc

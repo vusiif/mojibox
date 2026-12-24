@@ -1,12 +1,13 @@
 #include <ElaApplication.h>
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
-#include <ElaPushButton.h>
 #include <QApplication>
 #include <QHideEvent>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
@@ -58,13 +59,12 @@ void TestThemeStudio::templateBrandGeneratorAndContrastFix()
     QVERIFY(!scroll->horizontalScrollBar()->isVisible());
 
     // Load Zenith official template -> clones safely with non-builtin custom id.
-    auto* tmplCombo = page.findChild<ElaComboBox*>("studioTemplateCombo");
-    auto* loadBtn = page.findChild<ElaPushButton*>("studioLoadTemplateBtn");
-    QVERIFY(tmplCombo && loadBtn);
-    const int zenithIdx = tmplCombo->findData(QStringLiteral("zenith-inset"));
-    QVERIFY(zenithIdx >= 0);
-    tmplCombo->setCurrentIndex(zenithIdx);
-    loadBtn->click();
+    auto* templates = page.findChild<QPushButton*>("studioTemplates");
+    QVERIFY(templates && templates->menu());
+    QAction* zenith = nullptr;
+    for (auto* action : templates->menu()->actions()) if (action->data() == QStringLiteral("zenith-inset")) zenith = action;
+    QVERIFY(zenith);
+    zenith->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(page.currentDraft().id, QStringLiteral("zenith-inset-custom"));
     QCOMPARE(page.currentDraft().layout.shell, QStringLiteral("inset-canvas"));
@@ -72,7 +72,7 @@ void TestThemeStudio::templateBrandGeneratorAndContrastFix()
 
     // Generate algorithmic palettes from a brand color and verify WCAG AA contrast.
     auto* brandEdit = page.findChild<ElaLineEdit*>("studioBrandHexEdit");
-    auto* genBtn = page.findChild<ElaPushButton*>("studioGeneratePaletteBtn");
+    auto* genBtn = page.findChild<QPushButton*>("studioGeneratePaletteBtn");
     QVERIFY(brandEdit && genBtn);
     brandEdit->setText(QStringLiteral("#7C3AED"));
     genBtn->click();
@@ -115,7 +115,7 @@ void TestThemeStudio::tryOnPreviewRestoresCleanly()
         draft.light.primary = QColor(QStringLiteral("#E11D48"));
         page.loadDraft(draft);
 
-        auto* tryBtn = page.findChild<ElaPushButton*>("studioTryOnBtn");
+        auto* tryBtn = page.findChild<QPushButton*>("studioTryOnBtn");
         QVERIFY(tryBtn);
         tryBtn->click();
         QCoreApplication::processEvents();
@@ -154,7 +154,7 @@ void TestThemeStudio::tryOnLifecycleMinimizePageSwitchAndAtomicSave()
     draft.overrideQss = QStringLiteral("QFrame[card=\"true\"] { border-color: {{primary}}; }");
     page->loadDraft(draft);
 
-    auto* tryBtn = page->findChild<ElaPushButton*>("studioTryOnBtn");
+    auto* tryBtn = page->findChild<QPushButton*>("studioTryOnBtn");
     auto* qssEdit = page->findChild<QPlainTextEdit*>("studioQssEdit");
     auto* qssStatus = page->findChild<QLabel*>("studioQssStatus");
     QVERIFY(tryBtn && qssEdit && qssStatus);
@@ -257,7 +257,7 @@ void TestThemeStudio::auditAll16PairsAndChineseAccentSlugDeduplication()
     auto* nameEdit = page.findChild<ElaLineEdit*>("studioAccentNameEdit");
     auto* lightEdit = page.findChild<ElaLineEdit*>("studioAccentLightEdit");
     auto* darkEdit = page.findChild<ElaLineEdit*>("studioAccentDarkEdit");
-    auto* addBtn = page.findChild<ElaPushButton*>("studioAddAccentBtn");
+    auto* addBtn = page.findChild<QPushButton*>("studioAddAccentBtn");
     auto* accList = page.findChild<QListWidget*>("studioAccentList");
     QVERIFY(nameEdit && lightEdit && darkEdit && addBtn && accList);
 
@@ -299,7 +299,7 @@ void TestThemeStudio::compact640x480LayoutFit()
     auto* scroll = page.findChild<QScrollArea*>();
     QVERIFY(scroll);
     for (const char* tabBtnName : {"studioTabIdentity", "studioTabColors", "studioTabQss"}) {
-        auto* tabBtn = page.findChild<ElaPushButton*>(tabBtnName);
+        auto* tabBtn = page.findChild<QPushButton*>(tabBtnName);
         QVERIFY(tabBtn);
         tabBtn->click();
         QCoreApplication::processEvents();

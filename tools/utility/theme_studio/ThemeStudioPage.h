@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ToolFrame.h"
 #include "theme/ThemeManifest.h"
 #include "tool/ToolPage.h"
 
@@ -10,14 +11,13 @@ class AppSettings;
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPushButton;
-class ElaScrollArea;
+class ElaSpinBox;
 class QColor;
 class QGridLayout;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
-class QSpinBox;
-class QStackedWidget;
+class QPushButton;
 class QTimer;
 class QToolButton;
 
@@ -49,7 +49,7 @@ public:
 
 protected:
     void hideEvent(QHideEvent* event) override;
-    void changeEvent(QEvent* event) override;
+    void retranslate() override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -62,15 +62,14 @@ private:
         QWidget* cellWidget = nullptr;
     };
 
-    QWidget* buildIdentityTab();
-    QWidget* buildColorsTab();
-    QWidget* buildQssTab();
+    QWidget* buildIdentityPart();
+    QWidget* buildColorsPart();
+    QWidget* buildQssPart();
 
-    void populateTemplateCombo();
+    void fillTemplateMenu();
     void loadTemplateById(const QString& templateId);
-    void selectTab(int index);
-    void applyStudioTabStyles();
-    void updateResponsiveGrids(int viewportWidth);
+    void showPart(int index);
+    void arrangeTokens();
     void syncUiFromDraft();
     void syncTokenEditorsFromDraft();
     void syncAccentListFromDraft();
@@ -78,9 +77,9 @@ private:
     void updatePreviewsAndAudits();
     void updateTryOnPreview();
     void stopTryOnPreview();
+    void showTryOnState();
     void refreshSwatches();
     void setTokenColor(const QString& key, const QColor& color);
-    void retranslate();
     void setStatus(const QString& text, bool isError = false, bool isSuccess = false);
 
     theme::ThemeManager* m_themeManager = nullptr;
@@ -89,34 +88,26 @@ private:
     bool m_editingDarkPalette = false;
     bool m_tryOnActive = false;
     bool m_syncing = false;
-    bool m_singleColumnLayout = false;
-    int m_currentTab = 0;
+    int m_tokenColumns = 0;
 
-    ElaScrollArea* m_scroll = nullptr;
+    ui::ToolFrame* m_frame = nullptr;
+    ui::Segmented* m_parts = nullptr;
+    QWidget* m_editors = nullptr; // holds the parts, one of them visible
+    QList<QWidget*> m_partPages;
     QTimer* m_refreshTimer = nullptr;
 
-    QLabel* m_titleLabel = nullptr;
-    QLabel* m_subtitleLabel = nullptr;
-    ElaComboBox* m_templateCombo = nullptr;
-    ElaPushButton* m_loadTemplateBtn = nullptr;
-    ElaPushButton* m_tryOnBtn = nullptr;
+    QPushButton* m_templateBtn = nullptr;
+    QPushButton* m_tryOnBtn = nullptr;
     ElaPushButton* m_saveBtn = nullptr;
     ElaPushButton* m_exportBtn = nullptr;
-    QLabel* m_statusLabel = nullptr;
 
-    QGridLayout* m_previewGrid = nullptr;
+    ui::Pane m_preview;
     ui::ThemePreviewWidget* m_previewLight = nullptr;
     ui::ThemePreviewWidget* m_previewDark = nullptr;
-    QLabel* m_contrastTitle = nullptr;
     QLabel* m_contrastSummary = nullptr;
-    ElaPushButton* m_fixContrastBtn = nullptr;
+    QPushButton* m_fixContrastBtn = nullptr;
 
-    ElaPushButton* m_tabIdentityBtn = nullptr;
-    ElaPushButton* m_tabColorsBtn = nullptr;
-    ElaPushButton* m_tabQssBtn = nullptr;
-    QStackedWidget* m_tabs = nullptr;
-
-    // Tab 1: Identity & Layout
+    // Name and layout
     QLabel* m_idLabel = nullptr;
     ElaLineEdit* m_idEdit = nullptr;
     QLabel* m_nameEnLabel = nullptr;
@@ -137,7 +128,7 @@ private:
     QLabel* m_homeLayoutLabel = nullptr;
     ElaComboBox* m_homeLayoutCombo = nullptr;
     QLabel* m_sidebarWidthLabel = nullptr;
-    QSpinBox* m_sidebarWidthSpin = nullptr;
+    ElaSpinBox* m_sidebarWidthSpin = nullptr;
     QLabel* m_densityLabel = nullptr;
     ElaComboBox* m_densityCombo = nullptr;
     QLabel* m_typographyLabel = nullptr;
@@ -145,24 +136,24 @@ private:
     QLabel* m_buttonStyleLabel = nullptr;
     ElaComboBox* m_buttonStyleCombo = nullptr;
     QLabel* m_radiusSmLabel = nullptr;
-    QSpinBox* m_radiusSmSpin = nullptr;
+    ElaSpinBox* m_radiusSmSpin = nullptr;
     QLabel* m_radiusMdLabel = nullptr;
-    QSpinBox* m_radiusMdSpin = nullptr;
+    ElaSpinBox* m_radiusMdSpin = nullptr;
     QLabel* m_radiusLgLabel = nullptr;
-    QSpinBox* m_radiusLgSpin = nullptr;
+    ElaSpinBox* m_radiusLgSpin = nullptr;
     QLabel* m_borderWidthLabel = nullptr;
-    QSpinBox* m_borderWidthSpin = nullptr;
+    ElaSpinBox* m_borderWidthSpin = nullptr;
 
-    // Tab 2: Colors & Accents
+    // Colours
     QLabel* m_generatorHeading = nullptr;
     QToolButton* m_brandSwatchBtn = nullptr;
     ElaLineEdit* m_brandHexEdit = nullptr;
     ElaComboBox* m_greyTempCombo = nullptr;
-    ElaPushButton* m_generateBtn = nullptr;
+    QLabel* m_greyLabel = nullptr;
+    QPushButton* m_generateBtn = nullptr;
 
     QLabel* m_tokensHeading = nullptr;
-    ElaPushButton* m_editLightBtn = nullptr;
-    ElaPushButton* m_editDarkBtn = nullptr;
+    ui::Segmented* m_tokenSide = nullptr;
     QGridLayout* m_tokenGrid = nullptr;
     QList<TokenRow> m_tokenRows;
 
@@ -171,10 +162,10 @@ private:
     ElaLineEdit* m_accentNameEdit = nullptr;
     ElaLineEdit* m_accentLightEdit = nullptr;
     ElaLineEdit* m_accentDarkEdit = nullptr;
-    ElaPushButton* m_addAccentBtn = nullptr;
-    ElaPushButton* m_removeAccentBtn = nullptr;
+    QPushButton* m_addAccentBtn = nullptr;
+    QPushButton* m_removeAccentBtn = nullptr;
 
-    // Tab 3: Safe QSS & JSON
+    // Style sheet
     QLabel* m_qssHeading = nullptr;
     QLabel* m_qssHint = nullptr;
     QPlainTextEdit* m_qssEdit = nullptr;

@@ -10325,7 +10325,7 @@ Unavailable</source>
         </message>
         <message>
             <source>Adjusted foreground colors to meet WCAG AA (&gt;= 4.5:1) contrast.</source>
-            <translation>已自動提高前景文字對比度以符合 WCAG AA（&gt;= 4.5:1）。</translation>
+            <translation>已調整文字顏色，對比度達到 WCAG AA（4.5:1）。</translation>
         </message>
         <message>
             <source>Save failed: %1</source>
@@ -10361,7 +10361,7 @@ Unavailable</source>
         </message>
         <message>
             <source>Generated Light and Dark semantic palettes from %1.</source>
-            <translation>已依據 %1 演算法產生淺色與深色兩套語意色階。</translation>
+            <translation>已由 %1 產生淺色和深色兩套配色。</translation>
         </message>
         <message>
             <source>Pick color for %1</source>
@@ -10372,24 +10372,12 @@ Unavailable</source>
             <translation>請輸入強調色名稱及有效的淺色／深色 #RRGGBB 顏色。</translation>
         </message>
         <message>
-            <source>Blank Starter</source>
-            <translation>空白起點範本</translation>
-        </message>
-        <message>
-            <source>Official</source>
-            <translation>官方</translation>
-        </message>
-        <message>
-            <source>Custom</source>
-            <translation>自訂</translation>
-        </message>
-        <message>
             <source>Loaded blank starter template.</source>
-            <translation>已載入空白起點範本。</translation>
+            <translation>已載入空白主題。</translation>
         </message>
         <message>
             <source>Loaded template '%1'.</source>
-            <translation>已載入範本「%1」。</translation>
+            <translation>已載入主題「%1」。</translation>
         </message>
         <message>
             <source>No custom QSS override (optional).</source>
@@ -10410,46 +10398,6 @@ Unavailable</source>
         <message>
             <source>Theme Studio</source>
             <translation>主題工作室</translation>
-        </message>
-        <message>
-            <source>Design, audit WCAG contrast, live-preview, and export shareable .tbtheme packages.</source>
-            <translation>零程式碼設計主題、即時檢測 WCAG 對比度、視窗試穿並匯出可分享的 .tbtheme 主題套件。</translation>
-        </message>
-        <message>
-            <source>Load Template</source>
-            <translation>載入範本</translation>
-        </message>
-        <message>
-            <source>Try on Window</source>
-            <translation>即時試穿</translation>
-        </message>
-        <message>
-            <source>Save &amp; Activate</source>
-            <translation>儲存並啟用</translation>
-        </message>
-        <message>
-            <source>Export .tbtheme</source>
-            <translation>匯出 .tbtheme</translation>
-        </message>
-        <message>
-            <source>Live WCAG 2.1 Contrast Audit (AA &gt;= 4.5:1)</source>
-            <translation>即時 WCAG 2.1 對比度審查（AA &gt;= 4.5:1）</translation>
-        </message>
-        <message>
-            <source>Fix Contrast</source>
-            <translation>一鍵拉高對比度</translation>
-        </message>
-        <message>
-            <source>Identity &amp; Layout</source>
-            <translation>基本資訊與版面</translation>
-        </message>
-        <message>
-            <source>Colors &amp; Accents</source>
-            <translation>配色與強調色</translation>
-        </message>
-        <message>
-            <source>Safe QSS &amp; JSON</source>
-            <translation>安全 QSS 與 JSON</translation>
         </message>
         <message>
             <source>Theme ID</source>
@@ -10481,11 +10429,11 @@ Unavailable</source>
         </message>
         <message>
             <source>Shell Layout</source>
-            <translation>外殼骨架</translation>
+            <translation>視窗版面</translation>
         </message>
         <message>
             <source>Home View</source>
-            <translation>主頁檢視</translation>
+            <translation>首頁樣式</translation>
         </message>
         <message>
             <source>Sidebar Width</source>
@@ -10493,55 +10441,19 @@ Unavailable</source>
         </message>
         <message>
             <source>Density</source>
-            <translation>版面密度</translation>
+            <translation>疏密</translation>
         </message>
         <message>
             <source>Typography</source>
-            <translation>字型風格</translation>
+            <translation>字型</translation>
         </message>
         <message>
             <source>Button Style</source>
-            <translation>按鈕質感</translation>
-        </message>
-        <message>
-            <source>Radius Sm</source>
-            <translation>小圓角</translation>
-        </message>
-        <message>
-            <source>Md</source>
-            <translation>中圓角</translation>
-        </message>
-        <message>
-            <source>Lg</source>
-            <translation>大圓角</translation>
+            <translation>按鈕樣式</translation>
         </message>
         <message>
             <source>Border</source>
             <translation>邊框</translation>
-        </message>
-        <message>
-            <source>Algorithmic Palette Generator</source>
-            <translation>品牌色演算法產生器</translation>
-        </message>
-        <message>
-            <source>Generate Light &amp; Dark</source>
-            <translation>一鍵產生明暗配色</translation>
-        </message>
-        <message>
-            <source>Fine-Tune Semantic Tokens</source>
-            <translation>語意色板微調</translation>
-        </message>
-        <message>
-            <source>Light Tokens</source>
-            <translation>淺色色板</translation>
-        </message>
-        <message>
-            <source>Dark Tokens</source>
-            <translation>深色色板</translation>
-        </message>
-        <message>
-            <source>Live Accent Presets</source>
-            <translation>即時強調色預設</translation>
         </message>
         <message>
             <source>Accent name (e.g. Emerald)</source>
@@ -10556,16 +10468,8 @@ Unavailable</source>
             <translation>移除</translation>
         </message>
         <message>
-            <source>Optional Safe QSS Override</source>
-            <translation>選填安全 QSS 覆蓋</translation>
-        </message>
-        <message>
             <source>Available tokens: {{primary}}, {{surface_bg}}, {{canvas_bg}}, {{border}}, {{text_primary}}, {{radius_md}}. External URLs and @import are blocked.</source>
             <translation>可用變數：{{primary}}、{{surface_bg}}、{{canvas_bg}}、{{border}}、{{text_primary}}、{{radius_md}}。已封鎖外部連結與 @import。</translation>
-        </message>
-        <message>
-            <source>Generated theme.json Manifest Preview</source>
-            <translation>產生的 theme.json 清單預覽</translation>
         </message>
         <message>
             <source>%1 %2/%3 pairs passed · min contrast %4:1</source>
@@ -10742,6 +10646,110 @@ Unavailable</source>
         <message>
             <source>Warm</source>
             <translation>暖灰</translation>
+        </message>
+        <message>
+            <source>Blank theme</source>
+            <translation>空白主題</translation>
+        </message>
+        <message>
+            <source>%1 (own theme)</source>
+            <translation>%1（自製）</translation>
+        </message>
+        <message>
+            <source>Stop trying</source>
+            <translation>結束試穿</translation>
+        </message>
+        <message>
+            <source>Try on</source>
+            <translation>試穿</translation>
+        </message>
+        <message>
+            <source>Change a theme's layout and colors, try it on this window and keep it, or export it as a .tbtheme file to share.</source>
+            <translation>修改主題的版面和配色，先在本視窗試穿，滿意再儲存；也可以匯出 .tbtheme 檔案分享。</translation>
+        </message>
+        <message>
+            <source>Layout</source>
+            <translation>版面</translation>
+        </message>
+        <message>
+            <source>Colors</source>
+            <translation>配色</translation>
+        </message>
+        <message>
+            <source>Style sheet</source>
+            <translation>樣式表</translation>
+        </message>
+        <message>
+            <source>Start from</source>
+            <translation>選擇起點</translation>
+        </message>
+        <message>
+            <source>Export...</source>
+            <translation>匯出…</translation>
+        </message>
+        <message>
+            <source>Save and use</source>
+            <translation>儲存並啟用</translation>
+        </message>
+        <message>
+            <source>Preview</source>
+            <translation>預覽</translation>
+        </message>
+        <message>
+            <source>Fix contrast</source>
+            <translation>修正對比度</translation>
+        </message>
+        <message>
+            <source>Small corners</source>
+            <translation>小圓角</translation>
+        </message>
+        <message>
+            <source>Medium corners</source>
+            <translation>中圓角</translation>
+        </message>
+        <message>
+            <source>Large corners</source>
+            <translation>大圓角</translation>
+        </message>
+        <message>
+            <source>Border width</source>
+            <translation>邊框粗細</translation>
+        </message>
+        <message>
+            <source>From one color</source>
+            <translation>由一種顏色產生</translation>
+        </message>
+        <message>
+            <source>Grays</source>
+            <translation>灰色</translation>
+        </message>
+        <message>
+            <source>Make all colors</source>
+            <translation>產生整套配色</translation>
+        </message>
+        <message>
+            <source>Single colors</source>
+            <translation>單一顏色</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>淺色</translation>
+        </message>
+        <message>
+            <source>Dark</source>
+            <translation>深色</translation>
+        </message>
+        <message>
+            <source>Accent colors to choose from</source>
+            <translation>可選強調色</translation>
+        </message>
+        <message>
+            <source>Own style rules (optional)</source>
+            <translation>自訂樣式（可選）</translation>
+        </message>
+        <message>
+            <source>Resulting theme.json</source>
+            <translation>產生的 theme.json</translation>
         </message>
     </context>
     <context>
@@ -10954,18 +10962,6 @@ Unavailable</source>
             <translation>%1 / %2</translation>
         </message>
         <message>
-            <source>32 interactive, playfully chaotic native progress bars. Click, drag, or set any style as your global Toolbox waiting bar.</source>
-            <translation>32 款原生 C++/Qt 趣味互動進度條。點擊、拖曳把玩，或將任意一款設為工具箱全域等待進度條。</translation>
-        </message>
-        <message>
-            <source>Active Global Style</source>
-            <translation>目前全域樣式</translation>
-        </message>
-        <message>
-            <source>All (32)</source>
-            <translation>全部 (32)</translation>
-        </message>
-        <message>
             <source>Fun Progress Gallery</source>
             <translation>進度條圖鑑</translation>
         </message>
@@ -10986,16 +10982,32 @@ Unavailable</source>
             <translation>全部繼續</translation>
         </message>
         <message>
-            <source>Search 32 styles by name, number, or gag...</source>
-            <translation>按名稱、編號或亮點搜尋 32 款進度條…</translation>
+            <source>In use</source>
+            <translation>正在使用</translation>
         </message>
         <message>
-            <source>Use Globally</source>
-            <translation>設為全域樣式</translation>
+            <source>Use in Toolbox</source>
+            <translation>用作等待動畫</translation>
         </message>
         <message>
-            <source>Use Random Globally</source>
-            <translation>恢復全域隨機</translation>
+            <source>Using a random one</source>
+            <translation>正在隨機使用</translation>
+        </message>
+        <message>
+            <source>Use a random one</source>
+            <translation>隨機使用</translation>
+        </message>
+        <message>
+            <source>%1 playful progress bars to click and drag. The one you choose is shown in Toolbox while you wait.</source>
+            <translation>%1 款可以點、可以拖的趣味進度條。選中的那款會在工具箱裡需要等待時顯示。</translation>
+        </message>
+        <message>
+            <source>Search by name or number...</source>
+            <translation>依名稱或編號搜尋…</translation>
+        </message>
+        <message>
+            <source>All kinds</source>
+            <translation>全部類型</translation>
         </message>
     </context>
     <context>
@@ -12303,10 +12315,6 @@ Unavailable</source>
             <translation>共 %1 項數值</translation>
         </message>
         <message>
-            <source>Offline reference rates · Override inline with &quot;1 USD = 7.25 CNY&quot; · Click any result to copy</source>
-            <translation>離線基準匯率 · 頁內可用 &quot;1 USD = 7.25 CNY&quot; 覆寫 · 點擊任意結果複製</translation>
-        </message>
-        <message>
             <source>Note %1</source>
             <translation>筆記 %1</translation>
         </message>
@@ -12359,14 +12367,6 @@ Unavailable</source>
             <translation>筆記計算機</translation>
         </message>
         <message>
-            <source>Write natural notes, variables, units, dates, and currencies on the left to see live results on the right.</source>
-            <translation>在左側像寫筆記一樣輸入文字、變數、單位、日期與貨幣，右側即時顯示每行計算結果。</translation>
-        </message>
-        <message>
-            <source>Notebooks</source>
-            <translation>筆記清單</translation>
-        </message>
-        <message>
             <source>Type expressions, variables (rent = 3500), units (5 km + 300 m -&gt; mi), dates (today + 14 days), or notes...</source>
             <translation>輸入算式、變數（房租 = 3500）、單位（5 km + 300 m -&gt; mi）、日期（today + 14 days）或備註…</translation>
         </message>
@@ -12381,50 +12381,6 @@ Unavailable</source>
         <message>
             <source>Delete</source>
             <translation>刪除</translation>
-        </message>
-        <message>
-            <source>Templates</source>
-            <translation>範例範本</translation>
-        </message>
-        <message>
-            <source>Percent: Business</source>
-            <translation>百分比：商業</translation>
-        </message>
-        <message>
-            <source>Percent: Math</source>
-            <translation>百分比：數學</translation>
-        </message>
-        <message>
-            <source>Business mode: 100 + 20% = 120, 500 - 15% = 425</source>
-            <translation>商業模式：100 + 20% = 120，500 - 15% = 425</translation>
-        </message>
-        <message>
-            <source>Math mode: 100 + 20% = 100.2, 500 - 15% = 499.85</source>
-            <translation>數學模式：100 + 20% = 100.2，500 - 15% = 499.85</translation>
-        </message>
-        <message>
-            <source>Auto</source>
-            <translation>自動位數</translation>
-        </message>
-        <message>
-            <source>0 dec</source>
-            <translation>0 位小數</translation>
-        </message>
-        <message>
-            <source>2 dec</source>
-            <translation>2 位小數</translation>
-        </message>
-        <message>
-            <source>4 dec</source>
-            <translation>4 位小數</translation>
-        </message>
-        <message>
-            <source>6 dec</source>
-            <translation>6 位小數</translation>
-        </message>
-        <message>
-            <source>Toggle thousands separator</source>
-            <translation>切換千分位分隔符號</translation>
         </message>
         <message>
             <source>Export</source>
@@ -12468,7 +12424,7 @@ Unavailable</source>
         </message>
         <message>
             <source>Refresh Rates</source>
-            <translation>更新即時匯率</translation>
+            <translation>重新整理匯率</translation>
         </message>
         <message>
             <source>Refreshing...</source>
@@ -12487,12 +12443,56 @@ Unavailable</source>
             <translation>匯率更新失敗（%1），繼續使用快取或離線基準匯率</translation>
         </message>
         <message>
-            <source>Live rates (%1 currencies, %2) · Override inline with &quot;1 USD = 7.25 CNY&quot; · Click any result to copy</source>
-            <translation>即時匯率（%1 種貨幣，%2）· 頁內可用 &quot;1 USD = 7.25 CNY&quot; 覆寫 · 點擊任意結果複製</translation>
-        </message>
-        <message>
             <source>Fetch 160+ live exchange rates on demand (offline unless clicked)</source>
             <translation>按需連線取得 160+ 即時匯率（未點擊時不連線）</translation>
+        </message>
+        <message>
+            <source>Live rates, %1 currencies, %2</source>
+            <translation>即時匯率，%1 種貨幣，%2</translation>
+        </message>
+        <message>
+            <source>Built-in exchange rates, may be out of date</source>
+            <translation>正在使用內建匯率，可能已過時</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪貼簿正被其他程式占用，請再試一次。</translation>
+        </message>
+        <message>
+            <source>Blank note</source>
+            <translation>空白筆記</translation>
+        </message>
+        <message>
+            <source>100 + 20% = 120 (business)</source>
+            <translation>100 + 20% = 120（商業）</translation>
+        </message>
+        <message>
+            <source>100 + 20% = 100.2 (mathematics)</source>
+            <translation>100 + 20% = 100.2（數學）</translation>
+        </message>
+        <message>
+            <source>Decimals as needed</source>
+            <translation>自動決定小數位</translation>
+        </message>
+        <message>
+            <source>%1 decimals</source>
+            <translation>%1 位小數</translation>
+        </message>
+        <message>
+            <source>Separate thousands (1,000)</source>
+            <translation>千分位分隔（1,000）</translation>
+        </message>
+        <message>
+            <source>Format (20% = 0.2)</source>
+            <translation>格式（20% = 0.2）</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>格式</translation>
+        </message>
+        <message>
+            <source>Write notes, variables, units, dates and currencies on the left; each line's result appears on the right. Click a result to copy it. Write "1 USD = 7.25 CNY" in a note to use your own exchange rate.</source>
+            <translation>在左側像記筆記一樣寫文字、變數、單位、日期和貨幣，右側顯示每行的結果，點擊結果即可複製。在筆記裡寫「1 USD = 7.25 CNY」可以使用自己的匯率。</translation>
         </message>
     </context>
     <context>

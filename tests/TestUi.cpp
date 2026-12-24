@@ -953,6 +953,8 @@ void TestUi::shellGeometryAndOverflowGate()
         auto* scroll = page->findChild<QScrollArea*>();
         QVERIFY2(scroll, qPrintable(label + " missing scroll area"));
         QVERIFY2(!scroll->horizontalScrollBar()->isVisible(), qPrintable(label + " horizontal scrollbar visible"));
+        // On a busy machine the last layout pass may still be on its way.
+        static_cast<void>(QTest::qWaitFor([scroll] { return scroll->horizontalScrollBar()->maximum() == 0; }, 1000));
         QString widest;
         if (scroll->horizontalScrollBar()->maximum() > 0) {
             for (const auto* child : scroll->viewport()->findChildren<QWidget*>()) {

@@ -7,15 +7,17 @@
 #include <QString>
 
 class AppSettings;
+class ElaComboBox;
 class ElaLineEdit;
-class ElaPushButton;
 class ElaScrollArea;
 class QFrame;
 class QGridLayout;
 class QLabel;
+class QPushButton;
 
 namespace ui {
 class FunProgressBar;
+class ToolFrame;
 }
 
 namespace progress_gallery {
@@ -26,7 +28,7 @@ public:
     explicit ProgressGalleryPage(QWidget* parent = nullptr, AppSettings* settings = nullptr);
 
 protected:
-    void changeEvent(QEvent* event) override;
+    void retranslate() override;
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -39,9 +41,9 @@ private:
         QLabel* title = nullptr;
         QLabel* subtitle = nullptr;
         QLabel* hint = nullptr;
-        ElaPushButton* actionBtn = nullptr;
-        ElaPushButton* replayBtn = nullptr;
-        ElaPushButton* useBtn = nullptr;
+        QPushButton* actionBtn = nullptr;
+        QPushButton* replayBtn = nullptr;
+        QPushButton* useBtn = nullptr;
         ui::FunProgressBar* bar = nullptr;
         QLabel* statusLabel = nullptr;
         QLabel* pctLabel = nullptr;
@@ -53,21 +55,18 @@ private:
     void relayoutGrid();
     void updateViewportCulling();
     void syncUseButtons();
-    void syncCategoryButtons();
-    void retranslate();
+    void useStyle(const QString& style);
 
     AppSettings* m_settings = nullptr;
+    ui::ToolFrame* m_frame = nullptr;
     ElaScrollArea* m_scroll = nullptr;
-    QLabel* m_heading = nullptr;
-    QLabel* m_intro = nullptr;
     QLabel* m_countLabel = nullptr;
     ElaLineEdit* m_search = nullptr;
-    ElaPushButton* m_pauseAllBtn = nullptr;
-    ElaPushButton* m_replayAllBtn = nullptr;
-    ElaPushButton* m_randomDefaultBtn = nullptr;
+    QPushButton* m_pauseAllBtn = nullptr;
+    QPushButton* m_replayAllBtn = nullptr;
+    QPushButton* m_randomDefaultBtn = nullptr;
 
-    QList<ElaPushButton*> m_catButtons;
-    int m_selectedCategory = -1; // -1 = All
+    ElaComboBox* m_category = nullptr; // the first entry is "all"
     bool m_allPaused = false;
     int m_lastColumns = 0;
 

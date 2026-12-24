@@ -9,37 +9,31 @@
 #include "theme/ThemePackage.h"
 
 #include <ElaComboBox.h>
-#include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
-#include <ElaScrollArea.h>
+#include <ElaSpinBox.h>
 
-#include <QColorDialog>
 #include <QEvent>
 #include <QFileDialog>
-#include <QFormLayout>
-#include <QFrame>
 #include <QGridLayout>
-#include <QHBoxLayout>
 #include <QHideEvent>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QPlainTextEdit>
-#include <QResizeEvent>
+#include <QPushButton>
 #include <QSignalBlocker>
-#include <QSpinBox>
-#include <QStackedWidget>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
-#include <array>
 
 namespace theme_studio {
 namespace {
 
-constexpr int kSingleColumnBreakpoint = 760;
+// Two colour names with their boxes fit side by side from this width on.
+constexpr int kTwoColumnWidth = 540;
 constexpr int kDebounceMs = 120;
 
 void styleSwatch(QToolButton* btn, const QColor& color)
@@ -56,34 +50,6 @@ void styleSwatch(QToolButton* btn, const QColor& color)
         .arg(p.primary.name()));
 }
 
-void applySubtleTabStyle(ElaPushButton* button, const bool selected)
-{
-    if (!button) return;
-    button->setProperty("tbSegBound", true);
-    button->setProperty("tbPrimaryFill", false);
-    const auto light = ui::themeManager()
-        ? ui::themeManager()->effectivePalette(false)
-        : theme::ThemePalette::classicLight();
-    const auto dark = ui::themeManager()
-        ? ui::themeManager()->effectivePalette(true)
-        : theme::ThemePalette::classicDark();
-    const QColor lHover = theme::ThemeColorMath::blend(light.surfaceBg, light.primary, 0.08);
-    const QColor dHover = theme::ThemeColorMath::blend(dark.surfaceBg, dark.primary, 0.12);
-    const QColor lPress = theme::ThemeColorMath::blend(light.surfaceBg, light.primary, 0.14);
-    const QColor dPress = theme::ThemeColorMath::blend(dark.surfaceBg, dark.primary, 0.20);
-
-    button->setLightDefaultColor(selected ? light.primaryTint : Qt::transparent);
-    button->setLightHoverColor(selected ? light.primaryTint : lHover);
-    button->setLightPressColor(lPress);
-    button->setLightTextColor(selected ? light.primaryTintText : light.textSecondary);
-
-    button->setDarkDefaultColor(selected ? dark.primaryTint : Qt::transparent);
-    button->setDarkHoverColor(selected ? dark.primaryTint : dHover);
-    button->setDarkPressColor(dPress);
-    button->setDarkTextColor(selected ? dark.primaryTintText : dark.textSecondary);
-    button->update();
-}
-
 }  // namespace
 
 ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeManager, AppSettings* settings)
@@ -98,132 +64,57 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     m_refreshTimer->setInterval(kDebounceMs);
     connect(m_refreshTimer, &QTimer::timeout, this, &ThemeStudioPage::updatePreviewsAndAudits);
 
-    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {22, 18, 22, 24}, 14);
-    m_scroll = scroll;
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->viewport()->installEventFilter(this);
-    content->setMinimumWidth(0);
+    m_frame = new ui::ToolFrame(this);
+    m_frame->status()->setObjectName(QStringLiteral("studioStatusLabel"));
+    m_frame->status()->setTextFormat(Qt::PlainText);
+    auto* content = m_frame->content();
 
-    m_titleLabel = ui::label({}, 18, ui::Tone::Primary, content);
-    layout->addWidget(m_titleLabel);
+    m_parts = new ui::Segmented(this);
+    m_parts->add("studioTabIdentity");
+    m_parts->add("studioTabColors");
+    m_parts->add("studioTabQss");
+    m_parts->onChanged = [this](const int part) { showPart(part); };
+    m_frame->setMode(m_parts);
+    m_templateBtn = ui::menuButton(this, "studioTemplates");
+    m_frame->addAction(m_templateBtn);
 
-    m_subtitleLabel = ui::label({}, 10, ui::Tone::Secondary, content);
-    layout->addWidget(m_subtitleLabel);
+    m_editors = new QWidget(content);
+    m_editors->installEventFilter(this);
+    auto* editorRows = new QVBoxLayout(m_editors);
+    editorRows->setContentsMargins(0, 0, 0, 0);
+    m_partPages = {buildIdentityPart(), buildColorsPart(), buildQssPart()};
+    for (auto* part : m_partPages) editorRows->addWidget(part);
+    editorRows->addStretch();
 
-    // Top workflow toolbar card
-    auto* actionCard = ui::makeCard(content);
-    auto* actionOuter = new QVBoxLayout(actionCard);
-    actionOuter->setContentsMargins(16, 12, 16, 12);
-    actionOuter->setSpacing(10);
+    m_preview = ui::makePane(content);
+    m_previewLight = new ui::ThemePreviewWidget(false, m_preview.widget);
+    m_previewLight->setObjectName(QStringLiteral("studioPreviewLight"));
+    m_previewDark = new ui::ThemePreviewWidget(true, m_preview.widget);
+    m_previewDark->setObjectName(QStringLiteral("studioPreviewDark"));
+    m_fixContrastBtn = ui::flatButton(m_preview.widget, "studioFixContrastBtn", ElaIconType::WandMagicSparkles);
+    m_contrastSummary = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, m_preview.widget);
+    m_contrastSummary->setObjectName(QStringLiteral("studioContrastSummary"));
+    m_preview.header->addWidget(m_fixContrastBtn);
+    m_preview.body->addWidget(m_previewLight);
+    m_preview.body->addWidget(m_previewDark);
+    m_preview.body->addWidget(m_contrastSummary);
+    m_preview.body->addStretch();
+    m_frame->addSplit(m_editors, m_preview.widget, 3, 2);
 
-    auto* templateHost = new QWidget(actionCard);
-    auto* templateRow = new ElaFlowLayout(templateHost, 0, 8, 8);
-    templateRow->setContentsMargins(0, 0, 0, 0);
-    m_templateCombo = new ElaComboBox(templateHost);
-    m_templateCombo->setObjectName(QStringLiteral("studioTemplateCombo"));
-    m_templateCombo->setMinimumWidth(180);
-    m_templateCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_loadTemplateBtn = new ElaPushButton(templateHost);
-    m_loadTemplateBtn->setObjectName(QStringLiteral("studioLoadTemplateBtn"));
-    templateRow->addWidget(m_templateCombo);
-    templateRow->addWidget(m_loadTemplateBtn);
-    actionOuter->addWidget(templateHost);
-
-    auto* buttonsHost = new QWidget(actionCard);
-    auto* buttonsRow = new ElaFlowLayout(buttonsHost, 0, 8, 8);
-    buttonsRow->setContentsMargins(0, 0, 0, 0);
-    m_tryOnBtn = new ElaPushButton(buttonsHost);
-    m_tryOnBtn->setObjectName(QStringLiteral("studioTryOnBtn"));
+    m_tryOnBtn = ui::flatButton(this, "studioTryOnBtn", ElaIconType::Eye);
     m_tryOnBtn->setCheckable(true);
-    ui::styleSegmentedButton(m_tryOnBtn, false);
-    m_saveBtn = new ElaPushButton(buttonsHost);
+    m_exportBtn = new ElaPushButton(this);
+    m_exportBtn->setObjectName(QStringLiteral("studioExportBtn"));
+    m_saveBtn = new ElaPushButton(this);
     m_saveBtn->setObjectName(QStringLiteral("studioSaveBtn"));
     ui::primaryButton(m_saveBtn);
-    m_exportBtn = new ElaPushButton(buttonsHost);
-    m_exportBtn->setObjectName(QStringLiteral("studioExportBtn"));
-    buttonsRow->addWidget(m_tryOnBtn);
-    buttonsRow->addWidget(m_saveBtn);
-    buttonsRow->addWidget(m_exportBtn);
-    actionOuter->addWidget(buttonsHost);
+    m_frame->addFooterButton(m_tryOnBtn);
+    m_frame->addFooterButton(m_exportBtn);
+    m_frame->addFooterButton(m_saveBtn);
 
-    m_statusLabel = ui::label({}, 10, ui::Tone::Secondary, actionCard);
-    m_statusLabel->setObjectName(QStringLiteral("studioStatusLabel"));
-    actionOuter->addWidget(m_statusLabel);
-    layout->addWidget(actionCard);
-
-    // Live Light/Dark miniature previews + WCAG Contrast Audit card
-    auto* previewCard = ui::makeCard(content);
-    auto* previewOuter = new QVBoxLayout(previewCard);
-    previewOuter->setContentsMargins(16, 14, 16, 14);
-    previewOuter->setSpacing(10);
-
-    m_previewGrid = new QGridLayout;
-    m_previewGrid->setContentsMargins(0, 0, 0, 0);
-    m_previewGrid->setSpacing(12);
-    m_previewLight = new ui::ThemePreviewWidget(false, previewCard);
-    m_previewLight->setObjectName(QStringLiteral("studioPreviewLight"));
-    m_previewDark = new ui::ThemePreviewWidget(true, previewCard);
-    m_previewDark->setObjectName(QStringLiteral("studioPreviewDark"));
-    m_previewGrid->addWidget(m_previewLight, 0, 0);
-    m_previewGrid->addWidget(m_previewDark, 0, 1);
-    m_previewGrid->setColumnStretch(0, 1);
-    m_previewGrid->setColumnStretch(1, 1);
-    previewOuter->addLayout(m_previewGrid);
-
-    auto* auditHost = new QWidget(previewCard);
-    auto* auditRow = new ElaFlowLayout(auditHost, 0, 10, 8);
-    auditRow->setContentsMargins(0, 0, 0, 0);
-    auto* auditTextWrap = new QWidget(auditHost);
-    auto* auditCol = new QVBoxLayout(auditTextWrap);
-    auditCol->setContentsMargins(0, 0, 0, 0);
-    auditCol->setSpacing(2);
-    m_contrastTitle = ui::label({}, 10, ui::Tone::Primary, auditTextWrap);
-    m_contrastSummary = ui::label({}, 9, ui::Tone::Secondary, auditTextWrap);
-    m_contrastSummary->setObjectName(QStringLiteral("studioContrastSummary"));
-    auditCol->addWidget(m_contrastTitle);
-    auditCol->addWidget(m_contrastSummary);
-    m_fixContrastBtn = new ElaPushButton(auditHost);
-    m_fixContrastBtn->setObjectName(QStringLiteral("studioFixContrastBtn"));
-    auditRow->addWidget(auditTextWrap);
-    auditRow->addWidget(m_fixContrastBtn);
-    previewOuter->addWidget(auditHost);
-    layout->addWidget(previewCard);
-
-    // Editor tabs (wrapping ElaFlowLayout + subtle tint style distinct from primary Save CTA)
-    auto* tabHost = new QWidget(content);
-    auto* tabRow = new ElaFlowLayout(tabHost, 0, 8, 8);
-    tabRow->setContentsMargins(0, 0, 0, 0);
-    m_tabIdentityBtn = new ElaPushButton(tabHost);
-    m_tabIdentityBtn->setObjectName(QStringLiteral("studioTabIdentity"));
-    m_tabIdentityBtn->setCheckable(true);
-    m_tabColorsBtn = new ElaPushButton(tabHost);
-    m_tabColorsBtn->setObjectName(QStringLiteral("studioTabColors"));
-    m_tabColorsBtn->setCheckable(true);
-    m_tabQssBtn = new ElaPushButton(tabHost);
-    m_tabQssBtn->setObjectName(QStringLiteral("studioTabQss"));
-    m_tabQssBtn->setCheckable(true);
-    tabRow->addWidget(m_tabIdentityBtn);
-    tabRow->addWidget(m_tabColorsBtn);
-    tabRow->addWidget(m_tabQssBtn);
-    layout->addWidget(tabHost);
-
-    m_tabs = new QStackedWidget(content);
-    m_tabs->addWidget(buildIdentityTab());
-    m_tabs->addWidget(buildColorsTab());
-    m_tabs->addWidget(buildQssTab());
-    layout->addWidget(m_tabs);
-    layout->addStretch(1);
-
-    connect(m_tabIdentityBtn, &ElaPushButton::clicked, this, [this] { selectTab(0); });
-    connect(m_tabColorsBtn, &ElaPushButton::clicked, this, [this] { selectTab(1); });
-    connect(m_tabQssBtn, &ElaPushButton::clicked, this, [this] { selectTab(2); });
-
-    connect(m_loadTemplateBtn, &ElaPushButton::clicked, this, [this] {
-        loadTemplateById(m_templateCombo->currentData().toString());
-    });
-    connect(m_tryOnBtn, &ElaPushButton::toggled, this, [this](const bool checked) {
+    connect(m_tryOnBtn, &QPushButton::toggled, this, [this](const bool checked) {
         m_tryOnActive = checked;
-        ui::styleSegmentedButton(m_tryOnBtn, checked);
+        showTryOnState();
         if (checked) {
             updateTryOnPreview();
             setStatus(tr("Live try-on active. Leaving Theme Studio will automatically restore your saved theme."));
@@ -232,7 +123,7 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
             setStatus(tr("Live try-on disabled; restored your saved theme."));
         }
     });
-    connect(m_fixContrastBtn, &ElaPushButton::clicked, this, [this] {
+    connect(m_fixContrastBtn, &QPushButton::clicked, this, [this] {
         applyContrastFix();
         setStatus(tr("Adjusted foreground colors to meet WCAG AA (>= 4.5:1) contrast."), false, true);
     });
@@ -258,15 +149,10 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     });
 
     if (m_themeManager) {
-        connect(m_themeManager, &theme::ThemeManager::themesChanged, this, &ThemeStudioPage::populateTemplateCombo);
+        connect(m_themeManager, &theme::ThemeManager::themesChanged, this, &ThemeStudioPage::fillTemplateMenu);
     }
-    ui::onThemeChanged(this, [this] {
-        applyStudioTabStyles();
-        refreshSwatches();
-    });
+    ui::onThemeChanged(this, [this] { refreshSwatches(); });
 
-    // Initialize default starter draft
-    populateTemplateCombo();
     theme::ThemeManifest starter = theme::ThemeManifest::builtinClassic();
     starter.id = QStringLiteral("my-custom-theme");
     starter.builtIn = false;
@@ -278,8 +164,8 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     };
     starter.description = {{QStringLiteral("en"), QStringLiteral("Created with Toolbox Theme Studio.")}};
     loadDraft(starter);
-    selectTab(0);
-    updateResponsiveGrids(m_scroll->viewport()->width());
+    showPart(0);
+    arrangeTokens();
     retranslate();
 }
 
@@ -296,54 +182,35 @@ void ThemeStudioPage::hideEvent(QHideEvent* event)
     ToolPage::hideEvent(event);
 }
 
-void ThemeStudioPage::updateResponsiveGrids(const int viewportWidth)
+void ThemeStudioPage::arrangeTokens()
 {
-    const bool single = (viewportWidth > 0 && viewportWidth < kSingleColumnBreakpoint);
-    m_singleColumnLayout = single;
-
-    if (m_previewGrid && m_previewLight && m_previewDark) {
-        m_previewGrid->removeWidget(m_previewLight);
-        m_previewGrid->removeWidget(m_previewDark);
-        if (single) {
-            m_previewGrid->addWidget(m_previewLight, 0, 0);
-            m_previewGrid->addWidget(m_previewDark, 1, 0);
-            m_previewGrid->setColumnStretch(0, 1);
-            m_previewGrid->setColumnStretch(1, 0);
-        } else {
-            m_previewGrid->addWidget(m_previewLight, 0, 0);
-            m_previewGrid->addWidget(m_previewDark, 0, 1);
-            m_previewGrid->setColumnStretch(0, 1);
-            m_previewGrid->setColumnStretch(1, 1);
-        }
+    const int columns = m_editors->width() >= kTwoColumnWidth ? 2 : 1;
+    if (columns == m_tokenColumns) return;
+    m_tokenColumns = columns;
+    while (QLayoutItem* item = m_tokenGrid->takeAt(0)) delete item;
+    for (int i = 0; i < m_tokenRows.size(); ++i) {
+        m_tokenGrid->addWidget(m_tokenRows[i].cellWidget, i / columns, i % columns);
     }
-
-    if (m_tokenGrid) {
-        while (QLayoutItem* item = m_tokenGrid->takeAt(0)) delete item;
-        const int cols = single ? 1 : 2;
-        for (int i = 0; i < m_tokenRows.size(); ++i) {
-            m_tokenGrid->addWidget(m_tokenRows[i].cellWidget, i / cols, i % cols);
-        }
-        m_tokenGrid->setColumnStretch(0, 1);
-        m_tokenGrid->setColumnStretch(1, single ? 0 : 1);
-    }
+    m_tokenGrid->setColumnStretch(0, 1);
+    m_tokenGrid->setColumnStretch(1, columns - 1);
 }
 
-void ThemeStudioPage::populateTemplateCombo()
+void ThemeStudioPage::fillTemplateMenu()
 {
-    if (!m_templateCombo) return;
-    const QSignalBlocker blocker(m_templateCombo);
-    const QString prev = m_templateCombo->currentData().toString();
-    m_templateCombo->clear();
-    m_templateCombo->addItem(tr("Blank Starter"), QStringLiteral("__blank__"));
-    if (m_themeManager) {
-        const QString loc = m_settings ? m_settings->locale() : QStringLiteral("en");
-        for (const auto& t : m_themeManager->themes()) {
-            const QString tag = t.builtIn ? tr("Official") : tr("Custom");
-            m_templateCombo->addItem(QStringLiteral("%1 (%2)").arg(t.localizedName(loc), tag), t.id);
-        }
+    auto* menu = m_templateBtn->menu();
+    menu->clear();
+    const auto add = [this, menu](const QString& name, const QString& id) {
+        auto* action = menu->addAction(QString(name).replace('&', "&&"), this, [this, id] { loadTemplateById(id); });
+        action->setData(id);
+    };
+    add(tr("Blank theme"), QStringLiteral("__blank__"));
+    menu->addSeparator();
+    if (!m_themeManager) return;
+    const QString locale = m_settings ? m_settings->locale() : QStringLiteral("en");
+    for (const auto& known : m_themeManager->themes()) {
+        const QString name = known.localizedName(locale);
+        add(known.builtIn ? name : tr("%1 (own theme)").arg(name), known.id);
     }
-    const int idx = m_templateCombo->findData(prev);
-    m_templateCombo->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 
 void ThemeStudioPage::loadTemplateById(const QString& templateId)
@@ -389,21 +256,10 @@ void ThemeStudioPage::loadDraft(const theme::ThemeManifest& manifest)
     updatePreviewsAndAudits();
 }
 
-void ThemeStudioPage::selectTab(const int index)
+void ThemeStudioPage::showPart(const int index)
 {
-    m_currentTab = std::clamp(index, 0, 2);
-    m_tabs->setCurrentIndex(m_currentTab);
-    applyStudioTabStyles();
-}
-
-void ThemeStudioPage::applyStudioTabStyles()
-{
-    const std::array<ElaPushButton*, 3> btns{m_tabIdentityBtn, m_tabColorsBtn, m_tabQssBtn};
-    for (int i = 0; i < 3; ++i) {
-        if (!btns[i]) continue;
-        btns[i]->setChecked(i == m_currentTab);
-        applySubtleTabStyle(btns[i], i == m_currentTab);
-    }
+    for (int i = 0; i < m_partPages.size(); ++i) if (i != index) m_partPages[i]->hide();
+    ui::setVisibleInPage(m_partPages[index], true);
 }
 
 void ThemeStudioPage::syncUiFromDraft()
@@ -525,6 +381,7 @@ void ThemeStudioPage::updatePreviewsAndAudits()
               .arg(report.worstFailureLabel).arg(report.worstRatio, 0, 'f', 2);
     m_contrastSummary->setText(detail);
     ui::setTone(m_contrastSummary, pass ? ui::Tone::Success : ui::Tone::Danger);
+    m_fixContrastBtn->setVisible(!pass);
 
     // Validate QSS live
     QString qssErr;
@@ -564,12 +421,18 @@ void ThemeStudioPage::stopTryOnPreview()
         if (m_tryOnBtn) {
             const QSignalBlocker blocker(m_tryOnBtn);
             m_tryOnBtn->setChecked(false);
-            ui::styleSegmentedButton(m_tryOnBtn, false);
+            showTryOnState();
         }
     }
     if (m_themeManager && m_themeManager->isPreviewActive()) {
         m_themeManager->setPreviewTheme(std::nullopt);
     }
+}
+
+void ThemeStudioPage::showTryOnState()
+{
+    m_tryOnBtn->setText(m_tryOnBtn->isChecked() ? tr("Stop trying") : tr("Try on"));
+    ui::setFlatIcon(m_tryOnBtn, m_tryOnBtn->isChecked() ? ElaIconType::EyeSlash : ElaIconType::Eye);
 }
 
 bool ThemeStudioPage::saveCurrentTheme(QString* error)
@@ -596,7 +459,7 @@ bool ThemeStudioPage::saveCurrentTheme(QString* error)
     }
     m_themeManager->setActiveTheme(m_draft.id, {});
     stopTryOnPreview();
-    populateTemplateCombo();
+    fillTemplateMenu();
     return true;
 }
 
@@ -614,24 +477,12 @@ bool ThemeStudioPage::exportCurrentThemeToPath(const QString& destinationPath, Q
 
 void ThemeStudioPage::setStatus(const QString& text, const bool isError, const bool isSuccess)
 {
-    m_statusLabel->setText(text);
-    ui::setTone(m_statusLabel, isError ? ui::Tone::Danger : (isSuccess ? ui::Tone::Success : ui::Tone::Secondary));
-}
-
-void ThemeStudioPage::changeEvent(QEvent* event)
-{
-    ToolPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        retranslate();
-    }
+    m_frame->setStatus(text, isError ? ui::Tone::Danger : (isSuccess ? ui::Tone::Success : ui::Tone::Secondary));
 }
 
 bool ThemeStudioPage::eventFilter(QObject* watched, QEvent* event)
 {
-    if (m_scroll && watched == m_scroll->viewport() && event->type() == QEvent::Resize) {
-        const auto* re = static_cast<QResizeEvent*>(event);
-        updateResponsiveGrids(re->size().width());
-    }
+    if (watched == m_editors && event->type() == QEvent::Resize && m_tokenGrid) arrangeTokens();
     return ToolPage::eventFilter(watched, event);
 }
 
