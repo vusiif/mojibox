@@ -3,75 +3,102 @@
 #include "MojibakeAi.h"
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
-#include "UiTheme.h"
+#include "ToolFrame.h"
+#include "WrapLayout.h"
 #include "fun_progress/FunProgressBar.h"
 #include "ai/AiService.h"
 #include "services/AppSettings.h"
 #include <ElaComboBox.h>
 #include <ElaPushButton.h>
-#include <QHBoxLayout>
+#include <QAction>
 #include <QLabel>
+#include <QMenu>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <algorithm>
 
-MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard, QWidget* dialogParent,
+MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* frame, QWidget* dialogParent,
                                  MojibakeAi* ai, AppSettings* settings, QObject* parent)
-    : QObject(parent), m_dialogParent(dialogParent), m_ai(ai), m_settings(settings) {
-    const auto button = [hostCard, &objectPrefix](const char* suffix) {
-        auto* b = new ElaPushButton(hostCard);
-        b->setObjectName(objectPrefix + QLatin1String(suffix));
-        return b;
+    : QObject(parent), m_dialogParent(dialogParent), m_ai(ai), m_settings(settings), m_frame(frame) {
+    auto* content = frame->content();
+    const auto name = [&objectPrefix](const char* suffix) { return objectPrefix + QLatin1String(suffix); };
+    const auto label = [&name](const char* suffix, const int size, QWidget* host) {
+        auto* l = ui::label({}, size, ui::Tone::Secondary, host);
+        l->setObjectName(name(suffix));
+        l->setTextFormat(Qt::PlainText);
+        return l;
     };
-    m_analyze = button("AiAnalyze");
-    m_mode = new ElaComboBox(hostCard);
-    m_mode->setObjectName(objectPrefix + QLatin1String("AiMode"));
+
+    // The bar: progress and what a step sends above, the buttons below.
+    m_notice = label("AiNotice", ui::kNoteSize, dialogParent);
+    m_notice->hide();
+    frame->addProgress(m_notice);
+    m_progress = new ui::FunProgressBar(dialogParent);
+    m_progress->setObjectName(name("AiProgress"));
+    m_progress->setTextVisible(false);
+    m_progress->hide();
+    frame->addProgress(m_progress);
+    m_status = label("AiStatus", ui::kBodySize, dialogParent);
+    m_status->hide();
+    frame->addStatusLine(m_status);
+    m_live = label("AiLive", ui::kNoteSize, dialogParent);
+    m_live->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    m_live->setMinimumHeight(2 * m_live->fontMetrics().lineSpacing());  // the page must not jump as the note grows
+    m_live->hide();
+    frame->addStatusLine(m_live);
+    m_menu = ui::menuButton(dialogParent, qPrintable(name("AiMenu")));
+    m_cancel = ui::flatButton(dialogParent, qPrintable(name("AiCancel")), ElaIconType::None, ui::FlatKind::Outline);
+    m_main = new ElaPushButton(dialogParent);
+    m_main->setObjectName(name("AiMain"));
+    ui::primaryButton(m_main);
+    for (auto* button : std::initializer_list<QWidget*>{m_menu, m_cancel, m_main}) { button->hide(); frame->addFooterButton(button); }
+
+    const auto step = [this, &name](const char* suffix) {
+        auto* action = m_menu->menu()->addAction(QString());
+        action->setObjectName(name(suffix));
+        action->setParent(this);
+        return action;
+    };
+    m_analyze = step("AiAnalyze");
+    m_polish = step("AiPolish");
+    m_review = step("AiReview");
+    m_guess = step("AiGuess");
+    m_received = step("AiReceived");
+    for (auto* action : {m_polish, m_review, m_guess, m_received}) action->setVisible(false);
+
+    // The settings: none of them has to be touched for a first try.
+    m_options = new ui::MoreOptions(content);
+    m_options->setObjectName(name("AiOptions"));
+    m_options->hide();
+    auto* box = m_options->box();
+    m_mode = new ElaComboBox(box);
+    m_mode->setObjectName(name("AiMode"));
     m_mode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::WholeSection));
     m_mode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::MarkedUnits));
     m_mode->setCurrentIndex(0);
-    m_mode->hide();
     m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
-
-    m_attempts = new ElaComboBox(hostCard);
-    m_attempts->setObjectName(objectPrefix + QLatin1String("AiAttempts"));
+    m_attempts = new ElaComboBox(box);
+    m_attempts->setObjectName(name("AiAttempts"));
     m_attempts->addItem({}, 1);
     m_attempts->addItem({}, MojibakeAi::VoteAttempts);
     m_attempts->setCurrentIndex(0);  // voting costs several times as much: never without being asked
-    m_attempts->hide();
-
-    m_reasoning = new ElaComboBox(hostCard);
-    m_reasoning->setObjectName(objectPrefix + QLatin1String("AiReasoning"));
-    m_reasoning->hide();
-
-    m_polish = button("AiPolish");
-    m_polish->hide();
-    m_review = button("AiReview");
-    m_review->hide();
-    m_guess = button("AiGuess");
-    m_guess->hide();
-    m_cancel = button("AiCancel");
-    m_cancel->hide();
-    m_received = button("AiReceived");
-    m_received->hide();
-
-    m_hint = ui::label({}, 9, ui::Tone::Secondary, hostCard);
-    m_hint->setObjectName(objectPrefix + QLatin1String("AiHint"));
-    m_guessHint = ui::label({}, 9, ui::Tone::Secondary, hostCard);
-    m_guessHint->setObjectName(objectPrefix + QLatin1String("AiGuessHint"));
+    m_reasoning = new ElaComboBox(box);
+    m_reasoning->setObjectName(name("AiReasoning"));
+    auto* choices = new ui::WrapLayout;
+    for (auto* combo : {m_mode, m_attempts, m_reasoning}) { combo->hide(); choices->addWidget(combo); }
+    m_hint = label("AiHint", ui::kNoteSize, box);
+    m_guessHint = label("AiGuessHint", ui::kNoteSize, box);
     m_guessHint->hide();
-    m_status = ui::label({}, 10, ui::Tone::Secondary, hostCard);
-    m_status->setObjectName(objectPrefix + QLatin1String("AiStatus"));
-    m_live = ui::label({}, 9, ui::Tone::Secondary, hostCard);
-    m_live->setObjectName(objectPrefix + QLatin1String("AiLive"));
-    m_live->setTextFormat(Qt::PlainText); m_live->setWordWrap(true); m_live->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    m_live->setMinimumHeight(2 * m_live->fontMetrics().lineSpacing());  // the page must not jump as the note grows
-    m_live->hide();
-    m_progress = new ui::FunProgressBar(hostCard);
-    m_progress->setObjectName(objectPrefix + QLatin1String("AiProgress"));
-    m_progress->setTextVisible(false);
-    m_progress->hide();
+    auto* rows = new QVBoxLayout(box);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(8);
+    rows->addLayout(choices);
+    rows->addWidget(m_hint);
+    rows->addWidget(m_guessHint);
 
-    connect(m_analyze, &ElaPushButton::clicked, this, &MojibakeAiPanel::analyzeRequested);
+    connect(m_main, &ElaPushButton::clicked, this, [this] { if (m_lead) m_lead->trigger(); });
+    connect(m_analyze, &QAction::triggered, this, &MojibakeAiPanel::analyzeRequested);
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this](const int idx) {
         if (idx < 0 || m_ai->busy()) return;
         m_ai->setRefinementMode(static_cast<MojibakeAi::RefinementMode>(m_mode->itemData(idx).toInt()));
@@ -87,35 +114,17 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
         m_ai->setReasoningOption(m_reasoning->itemData(idx).toString());
         update(m_lastState);
     });
-    connect(m_review, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(m_dialogParent, m_ai); });
-    connect(m_polish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
-    connect(m_guess, &ElaPushButton::clicked, m_ai, &MojibakeAi::guess);
-    connect(m_cancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
-    connect(m_received, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai); });
+    connect(m_review, &QAction::triggered, this, [this] { MojibakePage::requestReadableContext(m_dialogParent, m_ai); });
+    connect(m_polish, &QAction::triggered, m_ai, &MojibakeAi::polish);
+    connect(m_guess, &QAction::triggered, m_ai, &MojibakeAi::guess);
+    connect(m_cancel, &QPushButton::clicked, m_ai, &MojibakeAi::cancel);
+    connect(m_received, &QAction::triggered, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai); });
     if (m_settings) {
         connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_ai->reset(); });
     }
 }
 
-void MojibakeAiPanel::addActions(QLayout* layout) {
-    layout->addWidget(m_analyze);
-    layout->addWidget(m_mode);
-    layout->addWidget(m_attempts);
-    layout->addWidget(m_reasoning);
-    layout->addWidget(m_cancel);
-    layout->addWidget(m_received);
-    layout->addWidget(m_polish);
-    layout->addWidget(m_review);
-    layout->addWidget(m_guess);
-}
-
-void MojibakeAiPanel::addFeedback(QVBoxLayout* layout) {
-    layout->addWidget(m_hint);
-    layout->addWidget(m_guessHint);
-    layout->addWidget(m_status);
-    layout->addWidget(m_progress);
-    layout->addWidget(m_live);
-}
+QWidget* MojibakeAiPanel::options() const { return m_options; }
 
 WorkspaceCandidate MojibakeAiPanel::card() const {
     WorkspaceCandidate ai;
@@ -155,11 +164,32 @@ void MojibakeAiPanel::syncReasoningCombo(const QStringList& options, const QStri
     }
 }
 
+QString MojibakeAiPanel::hint(const State& state, const int chunks, const QString& reasoningNote) const {
+    if (!m_ai->configured()) return MojibakePage::tr("Configure the AI API address and model in Settings first. Local analysis does not upload text.");
+    QStringList lines;
+    if (!state.lossy) {
+        lines << (state.limit.isEmpty() ? MojibakePage::tr("AI analysis sends the text and its local candidates. Its suggestion may contain inferred characters.") : state.limit);
+        if (state.canSuggest && !reasoningNote.isEmpty()) lines << reasoningNote;
+        return lines.join('\n');
+    }
+    lines << (m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
+        ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
+        : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target()));
+    if (m_ai->attempts() > 1)
+        lines << MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.").arg(m_ai->attempts());
+    lines << m_ai->consumptionEstimate(state.lossy);
+    if (!reasoningNote.isEmpty()) lines << reasoningNote;
+    if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())
+        lines << warning << MojibakeAi::modelExpectation(m_ai->effectiveConfiguration(), m_ai->refinementMode());
+    return lines.join('\n');
+}
+
 void MojibakeAiPanel::update(const State& state) {
     m_lastState = state;
     const bool configured = m_ai->configured();
     const bool busy = m_ai->busy();
     const bool lossyTop = state.lossy != nullptr;
+    const bool ready = configured && !state.analyzing;
     const int chunks = lossyTop ? m_ai->cachedChunkCount(state.lossy) : 0;
     const auto config = m_ai->effectiveConfiguration();
     const auto reasoningOptions = configured ? ai::AiService::reasoningEfforts(config) : QStringList{};
@@ -168,56 +198,59 @@ void MojibakeAiPanel::update(const State& state) {
 
     m_analyze->setText(lossyTop ? MojibakePage::tr("AI refinement (%n chunk(s))", nullptr, chunks)
                                 : MojibakePage::tr("AI deep analysis"));
-    m_analyze->setEnabled(configured && !busy && !state.analyzing && (lossyTop ? chunks > 0 : state.canSuggest));
-
-    m_mode->setVisible(lossyTop && !state.analyzing);
-    m_mode->setEnabled(!busy && !state.analyzing);
-
-    m_attempts->setVisible(lossyTop && !state.analyzing && m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection);
-    m_attempts->setEnabled(!busy && !state.analyzing);
-
-    syncReasoningCombo(reasoningOptions, selectedReasoning, configured ? MojibakeAi::recommendedReasoning(config) : QString());
-    m_reasoning->setVisible(configured && !state.analyzing && !reasoningOptions.isEmpty());
-    m_reasoning->setEnabled(!busy && !state.analyzing);
-    m_reasoning->setToolTip(reasoningNote);
-
-    const int polishChunks = lossyTop ? m_ai->polishCount() : 0;
-    m_polish->setText(MojibakePage::tr("Residual polish (%n section(s))", nullptr, polishChunks));
-    m_polish->setVisible(configured && lossyTop && !state.analyzing && m_ai->canPolish());
+    m_analyze->setEnabled(ready && !busy && (lossyTop ? chunks > 0 : state.canSuggest));
+    m_polish->setText(MojibakePage::tr("Residual polish (%n section(s))", nullptr, lossyTop ? m_ai->polishCount() : 0));
+    m_polish->setVisible(ready && lossyTop && m_ai->canPolish());
     m_review->setText(MojibakePage::tr("Review with readable context…"));
-    m_review->setVisible(configured && lossyTop && !state.analyzing && m_ai->canReview());
-    const bool guessable = configured && lossyTop && !state.analyzing && m_ai->canGuess();
+    m_review->setVisible(ready && lossyTop && m_ai->canReview());
+    const bool guessable = ready && lossyTop && m_ai->canGuess();
     m_guess->setText(m_ai->guessCount() ? MojibakePage::tr("AI deep guess (%n □)", nullptr, m_ai->guessCount()) : MojibakePage::tr("AI deep guess"));
     m_guess->setVisible(guessable);
+    m_received->setText(MojibakePage::tr("Received AI output"));
+    m_received->setVisible(!m_ai->receivedText().isEmpty());
+
+    // The next step for damaged text: refine it, then offer to fill what is left.
+    const bool offered = (state.canSuggest || lossyTop || !state.limit.isEmpty()) && !state.analyzing && !state.editing;
+    m_lead = nullptr;
+    if (offered && lossyTop && !busy) {
+        if (m_analyze->isEnabled() && (!m_ai->hasResult() || m_ai->refinementIncomplete())) m_lead = m_analyze;
+        else if (guessable && m_ai->guessCount() && !m_ai->hasGuess()) m_lead = m_guess;
+    }
+    if (m_lead) ui::setButtonText(m_main, m_lead->text());
+    m_main->setVisible(m_lead);
+    const bool other = m_polish->isVisible() || m_review->isVisible() || m_guess->isVisible() || m_received->isVisible();
+    m_menu->setVisible(offered && configured && (busy ? m_received->isVisible() : m_lead != m_analyze || other));
+    m_cancel->setVisible(busy);
+
+    QString notice;
+    if (offered && !busy) {
+        if (!configured) notice = lossyTop ? MojibakePage::tr("AI can fill lost characters from context. Set the API address and model in Settings first; local analysis never uploads text.") : QString();
+        else if (m_lead == m_analyze) notice = MojibakePage::tr("AI refinement sends the damaged text to %1 (about %2 requests) and costs API fees.").arg(m_ai->target()).arg(chunks * m_ai->attempts());
+        else if (m_lead == m_guess) notice = MojibakePage::tr("The deep guess sends the refined text to %1 in up to %2 requests and costs API fees. It makes up wording for what is left, only so that the text can be read; that is not the original.").arg(m_ai->target()).arg(m_ai->guessSections() * MojibakeAi::GuessRounds);
+        else notice = state.limit.isEmpty() ? MojibakePage::tr("The steps in the AI menu send the text to %1 and cost API fees.").arg(m_ai->target()) : state.limit;
+    }
+    m_notice->setText(notice);
+    m_notice->setVisible(!notice.isEmpty());
+
+    m_options->setVisible(offered && configured && (lossyTop || !reasoningOptions.isEmpty()));
+    m_mode->setVisible(lossyTop);
+    m_attempts->setVisible(lossyTop && m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection);
+    syncReasoningCombo(reasoningOptions, selectedReasoning, configured ? MojibakeAi::recommendedReasoning(config) : QString());
+    m_reasoning->setVisible(!reasoningOptions.isEmpty());
+    m_reasoning->setToolTip(reasoningNote);
+    for (auto* combo : {m_mode, m_attempts, m_reasoning}) combo->setEnabled(!busy && !state.analyzing);
+    m_options->setModified(m_mode->currentIndex() != 0 || m_ai->attempts() != 1);
+    m_hint->setText(hint(state, chunks, reasoningNote));
     m_guessHint->setVisible(guessable);
     if (guessable)
         m_guessHint->setText(MojibakePage::tr("AI deep guess lets %1 make up wording for the remaining □ and replace guessed characters that read wrongly, so that the text can be read. Characters whose bytes survived never change. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.")
             .arg(m_ai->target()).arg(m_ai->guessSections()).arg(MojibakeAi::GuessRounds));
-    m_cancel->setVisible(busy);
-    m_received->setText(MojibakePage::tr("Received AI output"));
-    m_received->setVisible(!m_ai->receivedText().isEmpty());
 
-    if (!configured) {
-        m_hint->setText(MojibakePage::tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
-    } else if (lossyTop) {
-        QString hint = m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
-            ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
-            : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
-        if (m_ai->attempts() > 1)
-            hint += '\n' + MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.").arg(m_ai->attempts());
-        hint += '\n' + m_ai->consumptionEstimate(state.lossy);
-        if (!reasoningNote.isEmpty()) hint += '\n' + reasoningNote;
-        if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())
-            hint += '\n' + warning + '\n' + MojibakeAi::modelExpectation(config, m_ai->refinementMode());
-        m_hint->setText(hint);
-    } else {
-        QString hint = state.nonLossyHint;
-        if (state.canSuggest && !reasoningNote.isEmpty()) hint += '\n' + reasoningNote;
-        m_hint->setText(hint);
-    }
-
+    // One status at a time: that of the AI from its start until the page has news of its own.
+    const bool aiStatus = !m_ai->status().isEmpty() && !state.localNews;
     m_status->setText(m_ai->status());
-    m_status->setVisible(!m_ai->status().isEmpty());
+    m_status->setVisible(aiStatus);
+    m_frame->status()->setVisible(!aiStatus);
     m_live->setText(m_ai->liveNote());
     m_live->setVisible(busy);
     m_progress->setVisible(busy && m_ai->refined());
@@ -226,7 +259,9 @@ void MojibakeAiPanel::update(const State& state) {
 }
 
 void MojibakeAiPanel::retranslate() {
+    m_menu->setText(MojibakePage::tr("AI steps"));
     m_cancel->setText(MojibakePage::tr("Cancel AI"));
+    m_options->setTitle(MojibakePage::tr("AI options"));
     m_mode->setItemText(0, MojibakePage::tr("Whole-section alignment (recommended)"));
     m_mode->setItemText(1, MojibakePage::tr("Span-by-span fills (legacy)"));
     m_attempts->setItemText(0, MojibakePage::tr("Ask once"));

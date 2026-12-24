@@ -4,7 +4,10 @@
 #include <QFutureWatcher>
 class ElaPushButton;
 class ElaPlainTextEdit;
+class QFrame;
 class QLabel;
+class QPushButton;
+namespace ui { class MoreOptions; class ToolFrame; }
 class DiagnosticReportWidget;
 class ClipboardSourcePage : public QWidget {
     Q_OBJECT
@@ -19,8 +22,13 @@ protected:
 private:
     void retranslate();
     void refresh();
-    QLabel *m_title, *m_description, *m_status;
-    ElaPushButton *m_read, *m_plain, *m_html, *m_use, *m_clear;
+    ui::ToolFrame* m_frame;
+    QFrame* m_zone;
+    QLabel* m_zoneText;
+    QWidget* m_previews;
+    QPushButton *m_plain, *m_html, *m_clear;
+    ElaPushButton *m_read, *m_use;  // one of them is the main button
+    ui::MoreOptions* m_notes;
     ElaPlainTextEdit *m_formats, *m_plainPreview, *m_htmlPreview, *m_details;
     DiagnosticReportWidget* m_report;
     QFutureWatcher<mojibake::ClipboardTexts> m_worker;

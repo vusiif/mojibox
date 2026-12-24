@@ -48,6 +48,8 @@ void setProgressBarStyle(const QString& styleId);
 void onProgressBarStyleChanged(QObject* receiver, std::function<void()> callback);
 QLabel* label(const QString& text, int pointSize, Tone tone = Tone::Primary, QWidget* parent = nullptr);
 void setTone(QLabel* label, Tone tone);
+// setTone() that also follows later theme changes; label() does this already.
+void keepTone(QLabel* label, Tone tone);
 void styleCard(QFrame* card);
 QFrame* makeCard(QWidget* parent = nullptr);
 void styleToolScrollArea(QScrollArea* area);

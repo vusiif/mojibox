@@ -2,19 +2,19 @@
 #include "tool/ToolPage.h"
 #include "FoundSourceDialog.h"
 #include "MojibakeCandidate.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <QTimer>
-#include <array>
 #include <atomic>
 #include <functional>
 #include <memory>
 class AppSettings;
 class ElaPlainTextEdit;
 class ElaPushButton;
-namespace ui { class FunProgressBar; }
-class QButtonGroup;
-class QLabel;
+class ElidedLabel;
+namespace ui { class FunProgressBar; class Segmented; class ToolFrame; }
 class QMimeData;
+class QPushButton;
 class QStackedWidget;
 class DiagnosticReportWidget;
 class RecoveryWorkspace;
@@ -39,13 +39,15 @@ public:
     static void requestReadableContext(QWidget* parent, MojibakeAi* ai);
     bool eventFilter(QObject* watched, QEvent* event) override;
 protected:
-    void changeEvent(QEvent* event) override;
+    void retranslate() override;
 private:
+    QWidget* makeTextPage();
     void analyze();
-    void retranslate();
     void showResult();
     void showSelection();
     void updateCopy();
+    void copyResult();
+    void arrange();  // the input alone, or one line of it above the results
     void invalidate();
     void requestAi();
     void requestFoundSource();
@@ -60,18 +62,21 @@ private:
     TextFileRecoveryPage* m_filePage;
     BatchFileRecoveryPage* m_batchPage;
     ZipArchiveRecoveryPage* m_zipPage;
-    std::array<ElaPushButton*, 6> m_modes;
-    QButtonGroup* m_modeGroup;
-    QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status;
-    QLabel* m_emptyStateLabel = nullptr;
-    ElaPlainTextEdit *m_input, *m_process;
-    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_foundSource, *m_details;
-    ui::FunProgressBar* m_progress;
-    QWidget* m_detailsBox;
-    RecoveryWorkspace* m_workspace;
-    DiagnosticReportWidget* m_report;
+    ui::ToolFrame *m_frame, *m_textFrame = nullptr;
+    ui::Segmented* m_modes;
+    ui::Pane m_inputPane;
+    QWidget* m_sourceLine = nullptr;
+    QLabel* m_sourceLabel = nullptr;
+    ElidedLabel* m_source = nullptr;
+    ElaPlainTextEdit *m_input = nullptr, *m_process = nullptr;
+    QPushButton *m_paste = nullptr, *m_clear = nullptr, *m_edit = nullptr, *m_cancel = nullptr;
+    QPushButton *m_copySmall = nullptr, *m_foundSource = nullptr, *m_details = nullptr;
+    ElaPushButton *m_analyze = nullptr, *m_back = nullptr, *m_copy = nullptr;  // one of them is the main button
+    ui::FunProgressBar* m_progress = nullptr;
+    RecoveryWorkspace* m_workspace = nullptr;
+    DiagnosticReportWidget* m_report = nullptr;
     MojibakeAi* m_ai;
-    MojibakeAiPanel* m_aiPanel;
+    MojibakeAiPanel* m_aiPanel = nullptr;
     QFutureWatcher<mojibake::Result> m_watcher;
     mojibake::Cancellation m_cancellation;
     std::shared_ptr<std::atomic_int> m_analysisProgress;
@@ -79,7 +84,10 @@ private:
     mojibake::Result m_result;
     QString m_submitted;
     std::optional<FoundSource> m_found;
-    bool m_stale = false, m_copied = false;
+    // Until the result is taken over. QFutureWatcher::isRunning() ends earlier, when
+    // the worker is done but its result has not reached the page yet.
+    bool m_analyzing = false;
+    bool m_stale = false, m_copied = false, m_editing = false;
     quint64 m_aiRevision = 0, m_aiDraftRevision = 0, m_guessRevision = 0;
     std::function<bool(const QString&)> m_clipboardWriter;
     AppSettings* m_settings;

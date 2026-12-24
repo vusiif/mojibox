@@ -13,21 +13,15 @@
 #include "ZipArchiveRecoveryPage.h"
 #include "ClipboardSourcePage.h"
 #include "DiagnosticReportWidget.h"
-#include "UiTheme.h"
-#include "WrapLayout.h"
+#include "ElidedLabel.h"
 #include "services/AppSettings.h"
 #include <ElaPlainTextEdit.h>
 #include "fun_progress/FunProgressBar.h"
 #include <ElaPushButton.h>
-#include <ElaScrollArea.h>
-#include <ElaTheme.h>
 #include <QApplication>
-#include <QButtonGroup>
 #include <QClipboard>
 #include <QDragEnterEvent>
-#include <QEvent>
 #include <QFileInfo>
-#include <QFrame>
 #include <QLabel>
 #include <QMimeData>
 #include <QStackedWidget>
@@ -98,8 +92,6 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
     if (dialog.exec() == QDialog::Accepted && safeAi && safeAi->revision() == revision) safeAi->review(before->toPlainText(), after->toPlainText());
 }
 namespace {
-// Mode buttons look like segments: the current one uses the primary colour.
-void styleMode(ElaPushButton* b, bool selected) { ui::styleSegmentedButton(b, selected); }
 bool lossy(const Candidate& c) { return !c.path.isEmpty() && c.path.last().lossy; }
 }
 WorkspaceCandidate MojibakePage::describe(const Candidate& c, const bool recommended) {
@@ -167,100 +159,14 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     : ToolPage(parent), m_ai(new MojibakeAi(settings, this)), m_analysisProgress(std::make_shared<std::atomic_int>(0)), m_settings(settings) {
     setObjectName("mojibakePage");
     m_clipboardWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0); outer->setSpacing(0);
-    // Header: what the tool does, then where the text comes from.
-    auto* header = new QVBoxLayout; header->setContentsMargins(32, 20, 32, 8); header->setSpacing(6);
-    m_title = ui::label({}, 18, ui::Tone::Primary, this);
-    m_description = ui::label({}, 10, ui::Tone::Secondary, this);
-    header->addWidget(m_title); header->addWidget(m_description);
-    auto* modes = new ui::WrapLayout(6, 6); modes->setContentsMargins(0, 6, 0, 0);
-    m_modeGroup = new QButtonGroup(this);
-    for (int i = 0; i < 6; ++i) {
-        constexpr std::array<const char*, 6> modeNames{"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"};
-        auto* b = new ElaPushButton(this); b->setObjectName(modeNames[i]); b->setCheckable(true);
-        m_modes[i] = b; m_modeGroup->addButton(b, i); modes->addWidget(b);
-    }
-    header->addLayout(modes);
-    outer->addLayout(header);
     m_pages = new QStackedWidget(this); m_pages->setObjectName("mojibakeSources");
-    outer->addWidget(m_pages, 1);
-    // ------------------------------------------------------ pasted text
-    auto* scroll = new ElaScrollArea(this);
-    ui::styleToolScrollArea(scroll);
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false);
-    auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 12, 32, 28); layout->setSpacing(14);
-    const auto button = [content](const char* name) { auto* b = new ElaPushButton(content); b->setObjectName(name); return b; };
-    // Step 1: input.
-    auto* inputCard = ui::makeCard(content);
-    auto* inputLayout = new QVBoxLayout(inputCard); inputLayout->setContentsMargins(18, 14, 18, 16); inputLayout->setSpacing(8);
-    m_inputLabel = ui::label({}, 12, ui::Tone::Primary, inputCard);
-    m_inputHint = ui::label({}, 9, ui::Tone::Secondary, inputCard);
-    m_input = new ElaPlainTextEdit(inputCard); m_input->setObjectName("mojibakeInput");
-    m_input->setMinimumHeight(110); m_input->setMaximumHeight(200);  // The results deserve the space.
-    m_input->viewport()->installEventFilter(this);
-    m_analyze = button("mojibakeAnalyze"); ui::primaryButton(m_analyze); m_analyze->setMinimumWidth(120);
-    m_cancel = button("mojibakeCancel"); m_cancel->hide();
-    m_clear = button("mojibakeClear");
-    m_status = ui::label({}, 10, ui::Tone::Secondary, inputCard); m_status->setObjectName("mojibakeStatus");
-    m_progress = new ui::FunProgressBar(inputCard); m_progress->setObjectName("mojibakeProgress");
-    m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->hide();
-    auto* actions = new QHBoxLayout; actions->setSpacing(8);
-    actions->addWidget(m_analyze); actions->addWidget(m_cancel); actions->addWidget(m_clear); actions->addSpacing(8); actions->addWidget(m_status, 1);
-    inputLayout->addWidget(m_inputLabel); inputLayout->addWidget(m_inputHint); inputLayout->addWidget(m_input, 1);
-    inputLayout->addLayout(actions); inputLayout->addWidget(m_progress);
-    layout->addWidget(inputCard);
-    // Step 2: choose and use a result.
-    auto* resultCard = ui::makeCard(content);
-    auto* resultLayout = new QVBoxLayout(resultCard); resultLayout->setContentsMargins(18, 14, 18, 16); resultLayout->setSpacing(10);
-    m_outputLabel = ui::label({}, 12, ui::Tone::Primary, resultCard);
-    m_emptyStateLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    m_emptyStateLabel->setObjectName("mojibakeEmptyState");
-    m_emptyStateLabel->setAlignment(Qt::AlignCenter);
-    m_emptyStateLabel->setWordWrap(true);
-    m_emptyStateLabel->setTextFormat(Qt::PlainText);
-    m_emptyStateLabel->setMinimumHeight(140);
-    const auto styleEmptyState = [this] {
-        if (!m_emptyStateLabel) return;
-        const auto pal = ui::activePalette();
-        const auto metrics = ui::activeMetrics();
-        m_emptyStateLabel->setStyleSheet(QStringLiteral(
-                                             "#mojibakeEmptyState { background-color: %1; border: %2px solid %3; border-radius: %4px; color: %5; padding: 16px; }")
-                                             .arg(pal.wellBg.name(QColor::HexArgb))
-                                             .arg(std::max(1, metrics.borderWidth))
-                                             .arg(pal.border.name(QColor::HexArgb))
-                                             .arg(std::max(0, metrics.radiusMd))
-                                             .arg(pal.textSecondary.name(QColor::HexArgb)));
-    };
-    styleEmptyState();
-    ui::onThemeChanged(this, styleEmptyState);
-    m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);
-    m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
-    m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), resultCard, this, m_ai, settings, this);
-    m_foundSource = button("mojibakeFoundSource"); m_foundSource->hide();
-    m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
-    auto* resultActions = new ui::WrapLayout;
-    resultActions->addWidget(m_copy);
-    m_aiPanel->addActions(resultActions);
-    resultActions->addWidget(m_foundSource); resultActions->addWidget(m_details);
-    m_detailsBox = new QWidget(resultCard);
-    auto* detailsLayout = new QVBoxLayout(m_detailsBox); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
-    m_process = new ElaPlainTextEdit(m_detailsBox); m_process->setObjectName("mojibakeProcess"); m_process->setReadOnly(true); m_process->setMinimumHeight(150);
-    m_report = new DiagnosticReportWidget(m_detailsBox); m_report->setObjectName("textDiagnosticReport");
-    detailsLayout->addWidget(m_process); detailsLayout->addWidget(m_report);
-    m_detailsBox->hide();
-    resultLayout->addWidget(m_outputLabel);
-    resultLayout->addWidget(m_emptyStateLabel, 1);
-    resultLayout->addWidget(m_workspace, 1);
-    resultLayout->addLayout(resultActions);
-    m_aiPanel->addFeedback(resultLayout);
-    resultLayout->addWidget(m_detailsBox);
-    layout->addWidget(resultCard, 1);
-    m_pages->addWidget(scroll);
-    // ------------------------------------------------------ other sources
+    m_frame = new ui::ToolFrame(this, m_pages);
+    m_modes = new ui::Segmented(this); m_modes->setObjectName("toolModes");
+    for (const auto* name : {"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"}) m_modes->add(name);
+    m_modes->onChanged = [this](const int mode) { m_pages->setCurrentIndex(mode); };
+    m_frame->setMode(m_modes);
+
+    m_pages->addWidget(makeTextPage());
     m_filePage = new TextFileRecoveryPage(m_pages, settings);
     m_pages->addWidget(m_filePage);
     m_batchPage = new BatchFileRecoveryPage(m_pages);
@@ -270,27 +176,10 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_pages->addWidget(m_zipPage);
     auto* clipboardPage = new ClipboardSourcePage(m_pages);
     m_pages->addWidget(clipboardPage);
-    connect(m_modeGroup, &QButtonGroup::idClicked, this, [this](const int id) { selectMode(id); });
-    connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { selectMode(m_pages->currentIndex()); });
     connect(clipboardPage, &ClipboardSourcePage::textChosen, this, [this](const QString& text) {
         m_input->setPlainText(text); invalidate(); selectMode(0);
-        m_status->setText(tr("Selected clipboard text loaded. Run local analysis before requesting AI."));
+        m_textFrame->setStatus(tr("Selected clipboard text loaded. Run local analysis before requesting AI."));
     });
-    // ------------------------------------------------------ behaviour
-    connect(m_analyze, &ElaPushButton::clicked, this, &MojibakePage::analyze);
-    connect(m_clear, &ElaPushButton::clicked, this, [this] { m_input->clear(); invalidate(); });
-    connect(m_cancel, &ElaPushButton::clicked, this, [this] { if (m_cancellation) m_cancellation->store(true); });
-    connect(m_input, &ElaPlainTextEdit::textChanged, this, &MojibakePage::invalidate);
-    connect(m_workspace, &RecoveryWorkspace::selectionChanged, this, [this] { m_copied = false; showSelection(); });
-    connect(m_details, &ElaPushButton::toggled, m_detailsBox, [this](const bool on) { ui::setVisibleInPage(m_detailsBox, on); });
-    connect(m_copy, &ElaPushButton::clicked, this, [this] {
-        const auto text = selectedText();
-        if (text.isEmpty()) return;
-        m_copied = m_clipboardWriter(text);
-        showResult();
-    });
-    connect(m_foundSource, &ElaPushButton::clicked, this, &MojibakePage::requestFoundSource);
-    connect(m_aiPanel, &MojibakeAiPanel::analyzeRequested, this, &MojibakePage::requestAi);
     connect(m_ai, &MojibakeAi::changed, this, &MojibakePage::aiChanged);
     m_progressPoll.setInterval(150);
     connect(&m_progressPoll, &QTimer::timeout, this, [this] {
@@ -298,15 +187,84 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         m_progress->setVisible(value > 0); m_progress->setValue(value);
     });
     connect(&m_watcher, &QFutureWatcher<Result>::finished, this, [this] {
+        m_analyzing = false;
         m_progressPoll.stop(); m_progress->hide();
-        m_analyze->setEnabled(true); m_cancel->hide();
+        m_analyze->setEnabled(true);
         if (m_stale || inputText() != m_submitted) { m_result = {}; showResult(); return; }
         m_result = m_watcher.result();
         m_workspace->select(0);
         showResult();
     });
-    selectMode(0);
-    retranslate();
+    MojibakePage::retranslate();
+}
+QWidget* MojibakePage::makeTextPage() {
+    auto* page = new QWidget(m_pages);
+    m_textFrame = new ui::ToolFrame(page);
+    m_textFrame->hideTitle();
+    auto* content = m_textFrame->content();
+    auto* body = m_textFrame->body();
+
+    m_inputPane = ui::makePane(content);
+    m_paste = ui::flatButton(m_inputPane.widget, "mojibakePaste", ElaIconType::Paste);
+    m_clear = ui::flatButton(m_inputPane.widget, "mojibakeClear");
+    m_inputPane.header->addWidget(m_paste); m_inputPane.header->addWidget(m_clear);
+    m_input = new ElaPlainTextEdit(m_inputPane.widget); m_input->setObjectName("mojibakeInput");
+    m_input->setMinimumHeight(110);
+    m_input->viewport()->installEventFilter(this);
+    m_inputPane.body->addWidget(m_input, 1);
+    body->addWidget(m_inputPane.widget, 1);
+
+    // What is left of the input once there are results.
+    m_sourceLine = new QWidget(content); m_sourceLine->setObjectName("mojibakeSourceLine");
+    m_sourceLabel = ui::label({}, ui::kSectionSize, ui::Tone::Primary, m_sourceLine); m_sourceLabel->setWordWrap(false);
+    m_source = new ElidedLabel(m_sourceLine, Qt::ElideRight);
+    m_edit = ui::flatButton(m_sourceLine, "mojibakeEdit", ElaIconType::Pen);
+    auto* source = new QHBoxLayout(m_sourceLine); source->setContentsMargins(0, 0, 0, 0); source->setSpacing(8);
+    source->addWidget(m_sourceLabel); source->addWidget(m_source, 1); source->addWidget(m_edit);
+    body->addWidget(m_sourceLine);
+
+    m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", content);
+    m_foundSource = ui::flatButton(m_workspace, "mojibakeFoundSource");
+    m_details = ui::flatButton(m_workspace, "mojibakeDetails"); m_details->setCheckable(true); m_details->setProperty("tbToggle", true);
+    m_copySmall = ui::flatButton(m_workspace, "mojibakeCopySmall", ElaIconType::Copy);
+    for (auto* button : {m_foundSource, m_details, m_copySmall}) m_workspace->actions()->addWidget(button);
+    auto* details = new QWidget(m_workspace);
+    auto* detailsLayout = new QVBoxLayout(details); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
+    m_process = new ElaPlainTextEdit(details); m_process->setObjectName("mojibakeProcess"); m_process->setReadOnly(true); m_process->setMinimumHeight(90);
+    m_report = new DiagnosticReportWidget(details); m_report->setObjectName("textDiagnosticReport");
+    detailsLayout->addWidget(m_process, 1); detailsLayout->addWidget(m_report);
+    m_workspace->setDetails(details);
+    body->addWidget(m_workspace, 1);
+
+    m_textFrame->status()->setObjectName("mojibakeStatus");
+    m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), m_textFrame, page, m_ai, m_settings, this);
+    body->addWidget(m_aiPanel->options());
+    m_progress = new ui::FunProgressBar(page); m_progress->setObjectName("mojibakeProgress");
+    m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->hide();
+    m_textFrame->addProgress(m_progress);
+    m_cancel = ui::flatButton(page, "mojibakeCancel", ElaIconType::None, ui::FlatKind::Outline);
+    m_textFrame->addFooterButton(m_cancel);
+    const auto mainButton = [this, page](const char* name) {
+        auto* button = new ElaPushButton(page); button->setObjectName(name);
+        ui::primaryButton(button); m_textFrame->addFooterButton(button);
+        return button;
+    };
+    m_analyze = mainButton("mojibakeAnalyze"); m_back = mainButton("mojibakeBack"); m_copy = mainButton("mojibakeCopy");
+
+    connect(m_analyze, &ElaPushButton::clicked, this, &MojibakePage::analyze);
+    connect(m_paste, &QPushButton::clicked, this, [this] { m_input->selectAll(); m_input->paste(); });
+    connect(m_clear, &QPushButton::clicked, this, [this] { m_input->clear(); invalidate(); });
+    connect(m_cancel, &QPushButton::clicked, this, [this] { if (m_cancellation) m_cancellation->store(true); });
+    connect(m_edit, &QPushButton::clicked, this, [this] { m_editing = true; updateAiControls(); m_input->setFocus(); });
+    connect(m_back, &ElaPushButton::clicked, this, [this] { m_editing = false; updateAiControls(); });
+    connect(m_input, &ElaPlainTextEdit::textChanged, this, &MojibakePage::invalidate);
+    connect(m_workspace, &RecoveryWorkspace::selectionChanged, this, [this] { m_copied = false; showSelection(); });
+    connect(m_details, &QPushButton::toggled, m_workspace, &RecoveryWorkspace::showDetails);
+    connect(m_copy, &ElaPushButton::clicked, this, &MojibakePage::copyResult);
+    connect(m_copySmall, &QPushButton::clicked, this, &MojibakePage::copyResult);
+    connect(m_foundSource, &QPushButton::clicked, this, &MojibakePage::requestFoundSource);
+    connect(m_aiPanel, &MojibakeAiPanel::analyzeRequested, this, &MojibakePage::requestAi);
+    return page;
 }
 MojibakePage::~MojibakePage() {
     m_progressPoll.stop();
@@ -316,10 +274,7 @@ MojibakePage::~MojibakePage() {
     static_cast<void>(m_ai->disconnect(this));
     m_ai->reset();
 }
-void MojibakePage::selectMode(const int index) {
-    m_pages->setCurrentIndex(index);
-    for (int i = 0; i < 6; ++i) { m_modes[i]->setChecked(i == index); styleMode(m_modes[i], i == index); }
-}
+void MojibakePage::selectMode(const int index) { m_modes->setCurrent(index); }
 QString MojibakePage::inputText() const {
     // QTextDocument::toPlainText normalizes NBSP to ASCII spaces, destroying
     // byte evidence in common UTF-8-as-Latin-1 mojibake such as "ä½ å¥½".
@@ -337,25 +292,24 @@ void MojibakePage::invalidate() {
     m_ai->reset();
     m_stale = true; m_copied = false;
     if (m_cancellation) m_cancellation->store(true);
-    m_result = {}; m_found.reset();
+    m_result = {}; m_found.reset(); m_editing = false;
     m_details->setChecked(false);
-    if (!m_watcher.isRunning()) showResult();
+    if (!m_analyzing) showResult();
     else {
         m_workspace->setCandidates({}, nullptr);
-        if (m_emptyStateLabel) m_emptyStateLabel->show();
-        m_workspace->hide();
         m_process->clear();
         m_report->setReport({});
+        arrange();
     }
 }
 void MojibakePage::analyze() {
-    if (m_watcher.isRunning()) return;
+    if (m_analyzing) return;
     m_submitted = inputText();
     invalidate();
     m_stale = false;
-    if (m_submitted.isEmpty()) { m_status->setText(tr("Enter text to analyze.")); return; }
-    m_analyze->setEnabled(false); m_cancel->show();
-    m_status->setText(tr("Analyzing locally…"));
+    if (m_submitted.isEmpty()) { m_textFrame->setStatus(tr("Enter text to analyze.")); return; }
+    m_analyze->setEnabled(false);
+    m_textFrame->setStatus(tr("Analyzing locally…"));
     m_cancellation = std::make_shared<std::atomic_bool>(false);
     m_analysisProgress = std::make_shared<std::atomic_int>(0);
     m_progressPoll.start();
@@ -363,53 +317,76 @@ void MojibakePage::analyze() {
     const auto cancel = m_cancellation;
     const auto progress = m_analysisProgress;
     // No QWidget or page pointer is captured by the worker.
+    m_analyzing = true;
     m_watcher.setFuture(QtConcurrent::run([text, cancel, progress] {
         return MojibakeAnalyzer::analyze(text, cancel, [progress](const double fraction) { progress->store(std::max(1, static_cast<int>(fraction * 1000))); });
     }));
+    updateAiControls();
 }
 void MojibakePage::refreshCards() {
     QList<WorkspaceCandidate> cards;
     for (int i = 0; i < m_result.candidates.size(); ++i) cards << describe(m_result.candidates[i], i == 0 && m_result.likelyMojibake);
     const auto ai = m_aiPanel->card();
-    const bool hasResults = !cards.isEmpty() || m_ai->hasResult();
     const auto found = m_found ? FoundSourceDialog::card(*m_found) : WorkspaceCandidate{};
     const auto guess = m_aiPanel->guessCard();
     m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr, m_found ? &found : nullptr, m_ai->hasGuess() ? &guess : nullptr);
     m_guessRevision = m_ai->guessRevision();
-    if (m_emptyStateLabel) m_emptyStateLabel->setVisible(!hasResults);
-    m_workspace->setVisible(hasResults);
     m_aiRevision = m_ai->revision(); m_aiDraftRevision = m_ai->draftRevision();
 }
 void MojibakePage::showResult() {
     refreshCards();
-    ui::setTone(m_status, ui::Tone::Secondary);
-    if (m_watcher.isRunning()) m_status->setText(tr("Analyzing locally…"));
-    else if (m_result.tooLarge) m_status->setText(tr("Input exceeds the 1 MiB limit. Analyze a smaller section."));
-    else if (m_result.cancelled) m_status->setText(tr("Analysis cancelled."));
-    else if (m_result.candidates.isEmpty()) m_status->setText(tr("Paste text, then analyze. Scores rank possibilities; they are not probabilities."));
+    QString status;
+    if (m_analyzing) status = tr("Analyzing locally…");
+    else if (m_result.tooLarge) status = tr("Input exceeds the 1 MiB limit. Analyze a smaller section.");
+    else if (m_result.cancelled) status = tr("Analysis cancelled.");
+    else if (m_result.candidates.isEmpty()) status = tr("Paste text, then analyze. Scores rank possibilities; they are not probabilities.");
     else if (const auto& top = m_result.candidates.first(); lossy(top))
-        m_status->setText((top.lossy && !MojibakeAi::heavyDamageWarning(*top.lossy).isEmpty()
+        status = (top.lossy && !MojibakeAi::heavyDamageWarning(*top.lossy).isEmpty()
             ? tr("Damaged GBK text detected. Characters whose bytes were lost are marked; too many were lost for AI to restore them reliably.")
             : tr("Damaged GBK text detected. Characters whose bytes were lost are marked; AI refinement can fill them from context."))
-            + '\n' + tr("Look for the original first: if the file itself is still intact, open it under “Text file” and it can be restored completely without AI."));
-    else if (m_result.possibleLoss) m_status->setText(tr("Possible missing information: replacement characters or repeated question marks. Recovery is uncertain."));
-    else if (!m_result.likelyMojibake) m_status->setText(tr("No reliable improvement found. The original text is retained; alternatives may be incorrect."));
-    else if (m_result.confidence == Confidence::High) m_status->setText(tr("High confidence candidate. Check the meaning before using it."));
-    else m_status->setText(tr("Possible recovery. Several encodings may explain the same bytes; compare the candidates."));
-    if (m_copied) m_status->setText(m_status->text() + " " + tr("Copied to clipboard."));
+            + '\n' + tr("Look for the original first: if the file itself is still intact, open it under “Text file” and it can be restored completely without AI.");
+    else if (m_result.possibleLoss) status = tr("Possible missing information: replacement characters or repeated question marks. Recovery is uncertain.");
+    else if (!m_result.likelyMojibake) status = tr("No reliable improvement found. The original text is retained; alternatives may be incorrect.");
+    else if (m_result.confidence == Confidence::High) status = tr("High confidence candidate. Check the meaning before using it.");
+    else status = tr("Possible recovery. Several encodings may explain the same bytes; compare the candidates.");
+    if (m_copied) status += " " + tr("Copied to clipboard.");
+    m_textFrame->setStatus(status);
     m_details->setEnabled(!m_result.candidates.isEmpty());
     showSelection();
 }
 void MojibakePage::updateCopy() {
     // Provisional characters on show are not in selectedText(): do not offer a copy that differs from the view.
     const bool drafting = m_workspace->selected() == RecoveryWorkspace::AiSlot && m_ai->hasDraft();
-    m_copy->setEnabled(!selectedText().isEmpty() && !m_watcher.isRunning() && !drafting);
+    for (auto* button : std::initializer_list<QPushButton*>{m_copy, m_copySmall}) button->setEnabled(!selectedText().isEmpty() && !m_analyzing && !drafting);
+}
+void MojibakePage::copyResult() {
+    const auto text = selectedText();
+    if (text.isEmpty()) return;
+    m_copied = m_clipboardWriter(text);
+    showResult();
+}
+void MojibakePage::arrange() {
+    const bool analyzing = m_analyzing, results = !analyzing && !m_result.candidates.isEmpty();
+    const bool reading = results && !m_editing;
+    if (reading) m_source->setFullText(m_submitted.left(2000));
+    // What goes away first: both parts at once would need more height than there is.
+    ui::setVisibleInPage(reading ? m_inputPane.widget : m_workspace, false);
+    m_sourceLine->setVisible(reading);
+    ui::setVisibleInPage(reading ? static_cast<QWidget*>(m_workspace) : m_inputPane.widget, true);
+    m_clear->setVisible(!m_input->document()->isEmpty());
+    // One main button: analyze, back to the results, the next AI step or copy.
+    const bool ai = m_aiPanel->leads() || m_ai->busy();
+    m_cancel->setVisible(analyzing);
+    m_analyze->setVisible(!analyzing && !results);
+    m_back->setVisible(results && m_editing);
+    m_copy->setVisible(reading && !ai);
+    m_copySmall->setVisible(reading && ai);
 }
 void MojibakePage::showSelection() {
     const int index = m_workspace->selected();
     const bool local = index >= 0 && index < m_result.candidates.size();
     updateCopy();
-    m_report->setReport(m_watcher.isRunning() ? DiagnosticReport{} : DiagnosticReport::text(m_result, local ? index : m_result.candidates.isEmpty() ? -1 : 0));
+    m_report->setReport(m_analyzing ? DiagnosticReport{} : DiagnosticReport::text(m_result, local ? index : m_result.candidates.isEmpty() ? -1 : 0));
     if (index == RecoveryWorkspace::AiSlot) m_process->setPlainText(m_ai->explanation().join('\n'));
     else if (index == RecoveryWorkspace::GuessSlot) m_process->setPlainText(m_ai->guessExplanation().join('\n'));
     else if (index == RecoveryWorkspace::FoundSlot && m_found) m_process->setPlainText(FoundSourceDialog::explanation(*m_found).join('\n'));
@@ -418,14 +395,15 @@ void MojibakePage::showSelection() {
     updateAiControls();
 }
 void MojibakePage::requestAi() {
-    if (m_watcher.isRunning() || m_result.candidates.isEmpty() || m_ai->busy()) return;
+    if (m_analyzing || m_result.candidates.isEmpty() || m_ai->busy()) return;
     if (const auto& top = m_result.candidates.first(); lossy(top) && top.lossy) m_ai->refine(top.lossy);
     else m_ai->suggest(m_submitted, m_result.candidates, m_result.possibleLoss);
+    m_copied = false;
     // A refinement shows its partial result at once: put it in front of the user.
     if (m_ai->refined() && m_ai->hasResult()) m_workspace->select(RecoveryWorkspace::AiSlot);
 }
 void MojibakePage::requestFoundSource() {
-    if (m_watcher.isRunning() || m_result.candidates.isEmpty()) return;
+    if (m_analyzing || m_result.candidates.isEmpty()) return;
     const auto local = m_result.candidates.first().lossy;
     QPointer<MojibakePage> safeThis(this);
     const auto found = FoundSourceDialog::ask(this, local, m_workspace->selected() == RecoveryWorkspace::AiSlot ? m_ai : nullptr, m_found ? m_found->pasted : QString());
@@ -437,6 +415,7 @@ void MojibakePage::requestFoundSource() {
     showSelection();
 }
 void MojibakePage::aiChanged() {
+    if (m_ai->busy()) m_copied = false;  // the news is what the AI does now
     if (m_ai->revision() != m_aiRevision) {
         const bool first = !m_workspace->card(RecoveryWorkspace::AiSlot)->isEnabled();
         refreshCards();
@@ -455,14 +434,15 @@ void MojibakePage::aiChanged() {
 }
 void MojibakePage::updateAiControls() {
     const bool lossyTop = !m_result.candidates.isEmpty() && lossy(m_result.candidates.first()) && m_result.candidates.first().lossy;
-    m_foundSource->setVisible(lossyTop && !m_watcher.isRunning());
+    m_foundSource->setVisible(lossyTop && !m_analyzing);
     m_aiPanel->update({
-        .analyzing = m_watcher.isRunning(),
+        .analyzing = m_analyzing,
         .canSuggest = !m_result.candidates.isEmpty(),
         .lossy = lossyTop ? m_result.candidates.first().lossy : nullptr,
-        .nonLossyHint = tr("Clicking AI analysis sends the original text and local candidates to %1 using model %2. Suggestions may contain inferred characters. Run local analysis first.")
-            .arg(m_settings ? m_settings->aiConfiguration().baseUrl : QString(), m_settings ? m_settings->aiConfiguration().model : QString()),
+        .editing = m_editing,
+        .localNews = m_copied,
     });
+    arrange();
 }
 bool MojibakePage::openDroppedFile(const QMimeData* mime) {
     if (!mime || !mime->hasUrls() || mime->urls().size() != 1 || !mime->urls().first().isLocalFile()) return false;
@@ -492,24 +472,16 @@ bool MojibakePage::eventFilter(QObject* watched, QEvent* event) {
     return ToolPage::eventFilter(watched, event);
 }
 void MojibakePage::retranslate() {
-    m_title->setText(tr("Mojibake Repair"));
-    m_description->setText(tr("Recover text that was saved or opened with the wrong encoding. Local analysis stays offline; AI is used only when you click it."));
-    m_modes[0]->setText(tr("Pasted text")); m_modes[1]->setText(tr("Text file"));
-    m_modes[2]->setText(tr("Batch files"));
-    m_modes[3]->setText(tr("File and folder names")); m_modes[4]->setText(tr("ZIP archive")); m_modes[5]->setText(tr("Clipboard"));
-    for (auto* b : m_modes) b->setFixedWidth(std::max(80, b->fontMetrics().horizontalAdvance(b->text()) + 24));
-    m_inputLabel->setText(tr("1  Garbled text")); m_inputHint->setText(tr("Paste the text exactly as it looks. You can also drop a text file here."));
-    m_outputLabel->setText(tr("2  Choose a result"));
-    m_analyze->setText(tr("Analyze")); m_cancel->setText(tr("Cancel")); m_clear->setText(tr("Clear"));
-    m_copy->setText(tr("Copy result")); m_details->setText(tr("Recovery process"));
-    m_input->setPlaceholderText(tr("Paste garbled text here…"));
-    m_workspace->setPlaceholder(tr("Results appear here after analysis."));
-    if (m_emptyStateLabel) m_emptyStateLabel->setText(tr("Results appear here after analysis."));
-    m_foundSource->setText(tr("Paste a found original…"));
+    m_frame->setTitle(tr("Mojibake Repair"), tr("Recover text that was saved or opened with the wrong encoding. Local analysis stays offline; AI is used only when you click it."));
+    const std::pair<QString, QString> modes[]{{tr("Pasted text"), {}}, {tr("Text file"), {}}, {tr("Batch files"), {}},
+        {tr("Names"), tr("File and folder names")}, {tr("ZIP"), tr("ZIP archive")}, {tr("Clipboard"), {}}};
+    for (int i = 0; const auto& [text, tip] : modes) { m_modes->setText(i, text); m_modes->button(i)->setToolTip(tip); ++i; }
+    m_inputPane.title->setText(tr("Garbled text")); m_paste->setText(tr("Paste")); m_clear->setText(tr("Clear"));
+    m_input->setPlaceholderText(tr("Paste the garbled text here exactly as it looks, or drop a text file."));
+    m_sourceLabel->setText(tr("Garbled text")); m_edit->setText(tr("Edit"));
+    ui::setButtonText(m_analyze, tr("Analyze")); m_cancel->setText(tr("Cancel")); ui::setButtonText(m_back, tr("Back to the results"));
+    ui::setButtonText(m_copy, tr("Copy result")); m_copySmall->setText(tr("Copy")); m_details->setText(tr("Recovery process"));
+    m_foundSource->setText(tr("Original found…")); m_foundSource->setToolTip(tr("Paste the original text you found, to fill in what was lost."));
     m_aiPanel->retranslate();
     showResult();
-}
-void MojibakePage::changeEvent(QEvent* event) {
-    ToolPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) retranslate();
 }

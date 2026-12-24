@@ -144,7 +144,13 @@ void ui::MoreOptions::setModified(const bool modified)
 
 void ui::MoreOptions::setExpanded(const bool expanded) { m_toggle->setChecked(expanded); }
 
-void ui::MoreOptions::refresh() { m_toggle->setText(m_modified ? tr("More options (changed)") : tr("More options")); }
+void ui::MoreOptions::setTitle(const QString& title) { m_title = title; refresh(); }
+
+void ui::MoreOptions::refresh()
+{
+    if (m_title.isEmpty()) m_toggle->setText(m_modified ? tr("More options (changed)") : tr("More options"));
+    else m_toggle->setText(m_modified ? tr("%1 (changed)").arg(m_title) : m_title);
+}
 
 void ui::MoreOptions::changeEvent(QEvent* event)
 {
@@ -196,7 +202,7 @@ QLabel* ui::valueLabel(QWidget* parent, const int pointSize, const bool bold)
     return value;
 }
 
-ui::ToolFrame::ToolFrame(QWidget* page) : QObject(page), m_page(page)
+ui::ToolFrame::ToolFrame(QWidget* page, QWidget* pages) : QObject(page), m_page(page)
 {
     auto* outer = new QVBoxLayout(page);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -233,14 +239,17 @@ ui::ToolFrame::ToolFrame(QWidget* page) : QObject(page), m_page(page)
     m_headerRows->addLayout(m_modeRow);
     outer->addWidget(m_header);
 
-    auto* scroll = new ElaScrollArea(page);
-    styleToolScrollArea(scroll);
-    m_content = new QWidget(scroll);
-    scroll->setWidget(m_content);
-    m_content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-    m_body = new QVBoxLayout(m_content);
-    outer->addWidget(scroll, 1);
+    if (pages) outer->addWidget(pages, 1);
+    else {
+        auto* scroll = new ElaScrollArea(page);
+        styleToolScrollArea(scroll);
+        m_content = new QWidget(scroll);
+        scroll->setWidget(m_content);
+        m_content->setAutoFillBackground(false);
+        scroll->viewport()->setAutoFillBackground(false);
+        m_body = new QVBoxLayout(m_content);
+        outer->addWidget(scroll, 1);
+    }
 
     m_footer = new QFrame(page);
     m_footer->setProperty("tbFooter", true);
@@ -252,13 +261,16 @@ ui::ToolFrame::ToolFrame(QWidget* page) : QObject(page), m_page(page)
     m_status->setObjectName("statusLabel");
     // A long path must not widen the page.
     m_status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    m_footerRow->addWidget(m_status, 1);
+    m_statusLines = new QVBoxLayout;
+    m_statusLines->setSpacing(2);
+    m_statusLines->addWidget(m_status);
+    m_footerRow->addLayout(m_statusLines, 1);
     m_footerRows->addLayout(m_footerRow);
     outer->addWidget(m_footer);
     m_footer->hide();
 
     page->installEventFilter(this);
-    m_content->installEventFilter(this);
+    if (m_content) m_content->installEventFilter(this);
     onThemeChanged(this, [this] { applyDensity(); });
     applyDensity();
 }
@@ -337,6 +349,12 @@ void ui::ToolFrame::copy(const QString& text)
     else setStatus(tr("Another program is using the clipboard. Try again."), Tone::Danger);
 }
 
+void ui::ToolFrame::addStatusLine(QLabel* line)
+{
+    line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_statusLines->addWidget(line);
+}
+
 void ui::ToolFrame::addFooterButton(QWidget* button)
 {
     m_footerRow->addWidget(button);
@@ -351,14 +369,17 @@ void ui::ToolFrame::applyDensity()
     const auto density = activeDensity();
     m_headerRows->setContentsMargins(density.margin, density.margin, density.margin, 0);
     m_headerRows->setSpacing(4);
-    m_body->setContentsMargins(density.margin, density.gap, density.margin, density.margin);
-    m_body->setSpacing(density.gap);
+    if (m_body) {
+        m_body->setContentsMargins(density.margin, density.gap, density.margin, density.margin);
+        m_body->setSpacing(density.gap);
+    }
     m_footerRows->setContentsMargins(density.margin, 6, density.margin, 6);
     for (auto* split : m_splits) split->setSpacing(density.gap);
     for (auto* part : m_modeParts) part->layout()->setSpacing(density.gap);
     for (auto* child : m_page->findChildren<QWidget*>()) {
         const auto kind = child->property("tbKind").toString();
         if (auto* button = qobject_cast<QAbstractButton*>(child); button && child->property("tbIcon").isValid()) paintIcon(button);
+        if (child->property("tbOwnHeight").toBool()) continue;
         // Segments sit inside a frame of their own that adds 3 px on each side.
         if (kind == QLatin1String("segment")) child->setFixedHeight(density.control - 6);
         else if (kind == QLatin1String("quiet") || kind == QLatin1String("outline")) child->setFixedHeight(density.control);
@@ -386,6 +407,7 @@ void ui::ToolFrame::arrange()
             else { m_modeRow->removeWidget(m_mode); m_titleRow->insertWidget(3, m_mode); }
         }
     }
+    if (!m_body) return;
     const auto margins = m_body->contentsMargins();
     const bool wide = m_content->width() - margins.left() - margins.right() >= kSplitWidth;
     for (auto* split : m_splits) split->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);

@@ -1,5 +1,6 @@
 #include "BatchFileRecoveryPage.h"
-#include "UiTheme.h"
+#include "ElidedLabel.h"
+#include "RecoveryWorkspace.h"
 #include "WrapLayout.h"
 #include <ElaCheckBox.h>
 #include <ElaComboBox.h>
@@ -7,8 +8,6 @@
 #include <ElaPlainTextEdit.h>
 #include "fun_progress/FunProgressBar.h"
 #include <ElaPushButton.h>
-#include <ElaScrollArea.h>
-#include <ElaTheme.h>
 #include <ElaTreeView.h>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -16,10 +15,10 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QMimeData>
 #include <QPointer>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
@@ -27,204 +26,78 @@
 #include <algorithm>
 using namespace mojibake;
 namespace {
-QString singleDirectory(const QMimeData* mime) {
-    if (!mime || !mime->hasUrls() || mime->urls().size() != 1 || !mime->urls().first().isLocalFile()) return {};
-    const auto path = mime->urls().first().toLocalFile();
-    const QFileInfo info(path);
-    return info.isDir() && !info.isSymLink() && !info.isJunction() ? path : QString();
-}
 QString formatSize(const qint64 bytes) {
     if (bytes < 1024) return QStringLiteral("%1 B").arg(bytes);
     if (bytes < 1024 * 1024) return QStringLiteral("%1 KiB").arg(static_cast<double>(bytes) / 1024.0, 0, 'f', 1);
     return QStringLiteral("%1 MiB").arg(static_cast<double>(bytes) / (1024.0 * 1024.0), 0, 'f', 2);
 }
 }
-BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent) {
+BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent), m_view(this, "batch") {
     setAcceptDrops(true);
-    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 12, 32, 28}, 14);
-    Q_UNUSED(scroll);
-    const auto button = [content](const char* name) {
-        auto* b = new ElaPushButton(content);
-        b->setObjectName(name);
-        return b;
-    };
-
-    // Step 1: source directory and scan filters.
-    auto* sourceCard = ui::makeCard(content);
-    auto* sourceLayout = new QVBoxLayout(sourceCard);
-    sourceLayout->setContentsMargins(18, 14, 18, 16);
-    sourceLayout->setSpacing(8);
-    m_title = ui::label({}, 12, ui::Tone::Primary, sourceCard);
-    m_description = ui::label({}, 9, ui::Tone::Secondary, sourceCard);
-    m_open = button("batchOpen");
-    ui::primaryButton(m_open);
-    m_open->setMinimumWidth(120);
-    m_rescan = button("batchRescan");
-    m_cancel = button("batchCancel");
-    m_cancel->hide();
-    m_path = ui::label({}, 10, ui::Tone::Secondary, sourceCard);
-    m_path->setTextFormat(Qt::PlainText);
-    m_path->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto* actions = new QHBoxLayout;
-    actions->setSpacing(8);
-    actions->addWidget(m_open);
-    actions->addWidget(m_rescan);
-    actions->addWidget(m_cancel);
-    actions->addSpacing(8);
-    actions->addWidget(m_path, 1);
-
-    m_sourceLabel = ui::label({}, 10, ui::Tone::Secondary, sourceCard);
-    m_source = new ElaComboBox(sourceCard);
-    m_source->setObjectName("batchSourceEncoding");
-    m_source->addItem({}, -1);
-    for (auto e : EncodingConverter::supported()) m_source->addItem(EncodingConverter::name(e), static_cast<int>(e));
-    m_filterLabel = ui::label({}, 10, ui::Tone::Secondary, sourceCard);
-    m_filter = new ElaLineEdit(sourceCard);
-    m_filter->setObjectName("batchExtensionFilter");
-    auto* filterRow = new QHBoxLayout;
-    filterRow->setSpacing(8);
-    filterRow->addWidget(m_sourceLabel);
-    filterRow->addWidget(m_source);
-    filterRow->addSpacing(12);
-    filterRow->addWidget(m_filterLabel);
-    filterRow->addWidget(m_filter, 1);
-
-    m_status = ui::label({}, 10, ui::Tone::Secondary, sourceCard);
-    m_status->setObjectName("batchStatus");
-    m_status->setTextFormat(Qt::PlainText);
-    m_progress = new ui::FunProgressBar(sourceCard);
-    m_progress->setObjectName("batchProgress");
-    m_progress->setTextVisible(false);
-    m_progress->hide();
-
-    sourceLayout->addWidget(m_title);
-    sourceLayout->addWidget(m_description);
-    sourceLayout->addLayout(actions);
-    sourceLayout->addLayout(filterRow);
-    sourceLayout->addWidget(m_status);
-    sourceLayout->addWidget(m_progress);
-    layout->addWidget(sourceCard);
-
-    // Step 2: review plan, inspect candidates, and export copy.
-    auto* planCard = ui::makeCard(content);
-    auto* planLayout = new QVBoxLayout(planCard);
-    planLayout->setContentsMargins(18, 14, 18, 16);
-    planLayout->setSpacing(10);
-    m_planLabel = ui::label({}, 12, ui::Tone::Primary, planCard);
-
-    m_selectAll = button("batchSelectAll");
-    m_selectRepaired = button("batchSelectRepaired");
-    m_deselectAll = button("batchDeselectAll");
-    m_summary = ui::label({}, 10, ui::Tone::Secondary, planCard);
-    m_summary->setObjectName("batchSummary");
-    auto* bulkRow = new QHBoxLayout;
-    bulkRow->setSpacing(8);
-    bulkRow->addWidget(m_selectAll);
-    bulkRow->addWidget(m_selectRepaired);
-    bulkRow->addWidget(m_deselectAll);
-    bulkRow->addStretch();
-    bulkRow->addWidget(m_summary);
-
-    m_tree = new ElaTreeView(planCard);
-    m_tree->setObjectName("batchTree");
-    m_tree->setMinimumHeight(240);
-    m_tree->setAnimated(false);
-    m_tree->setIndentation(24);
-    m_tree->setUniformRowHeights(true);
-    m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_tree->setExpandsOnDoubleClick(true);
-    m_model = new QStandardItemModel(this);
-    m_tree->setModel(m_model);
-    m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
-    m_tree->header()->setStretchLastSection(true);
-
-    auto* candidatesRow = new QHBoxLayout;
-    candidatesRow->setSpacing(8);
-    for (int i = 0; i < 5; ++i) {
-        auto* b = button(qPrintable(QStringLiteral("batchCandidate%1").arg(i + 1)));
-        b->setCheckable(true);
-        b->setFixedHeight(58);
-        b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        auto font = b->font();
-        font.setPixelSize(12);
-        b->setFont(font);
-        m_candidates[i] = b;
-        candidatesRow->addWidget(b, 1);
-        connect(b, &ElaPushButton::clicked, this, [this, i] { setSelectedCandidate(i); });
-    }
-
-    m_previewLabel = ui::label({}, 10, ui::Tone::Secondary, planCard);
-    m_preview = new ElaPlainTextEdit(planCard);
-    m_preview->setObjectName("batchPreview");
-    m_preview->setReadOnly(true);
-    m_preview->setMinimumHeight(110);
-    m_details = new ElaPlainTextEdit(planCard);
-    m_details->setObjectName("batchDetails");
-    m_details->setReadOnly(true);
-    m_details->setMinimumHeight(90);
-
-    m_outputLabel = ui::label({}, 10, ui::Tone::Secondary, planCard);
-    m_output = new ElaComboBox(planCard);
-    m_output->setObjectName("batchOutputEncoding");
+    m_selectAll = ui::flatButton(m_view.list.widget, "batchSelectAll");
+    m_selectRepaired = ui::flatButton(m_view.list.widget, "batchSelectRepaired");
+    m_deselectAll = ui::flatButton(m_view.list.widget, "batchDeselectAll");
+    for (auto* button : {m_selectAll, m_selectRepaired, m_deselectAll}) m_view.list.header->addWidget(button);
+    const auto combo = [](QWidget* host, const char* name) { auto* box = new ElaComboBox(host); box->setObjectName(name); return box; };
+    // The one choice that nearly every conversion is about stays in view.
+    m_outputLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, m_view.list.widget);
+    m_outputLabel->setWordWrap(false);
+    m_output = combo(m_view.list.widget, "batchOutputEncoding");
     for (auto e : EncodingConverter::supported()) m_output->addItem(EncodingConverter::name(e), static_cast<int>(e));
     m_output->setCurrentIndex(std::max(0, m_output->findData(static_cast<int>(Encoding::Utf8))));
+    m_view.listFooter->addWidget(m_outputLabel); m_view.listFooter->addWidget(m_output);
 
-    m_newlineLabel = ui::label({}, 10, ui::Tone::Secondary, planCard);
-    m_newlines = new ElaComboBox(planCard);
-    m_newlines->setObjectName("batchNewlines");
+    for (int i = 0; i < 5; ++i) connect(m_view.candidates[i], &ElaPushButton::clicked, this, [this, i] { setSelectedCandidate(i); });
+    m_preview = new ElaPlainTextEdit(m_view.entry.widget);
+    m_preview->setObjectName("batchPreview");
+    m_preview->setReadOnly(true);
+    m_preview->setMinimumHeight(100);
+    m_view.extra->addWidget(m_preview, 1);
+    m_view.entry.body->setStretchFactor(m_view.extra, 1);
+
+    auto* box = m_view.options->box();
+    const auto caption = [box] { return ui::label({}, ui::kBodySize, ui::Tone::Secondary, box); };
+    m_sourceLabel = caption();
+    m_source = combo(box, "batchSourceEncoding");
+    m_source->addItem({}, -1);
+    for (auto e : EncodingConverter::supported()) m_source->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    m_filterLabel = caption();
+    m_filter = new ElaLineEdit(box);
+    m_filter->setObjectName("batchExtensionFilter");
+    m_filter->setMinimumWidth(240);
+    m_newlineLabel = caption();
+    m_newlines = combo(box, "batchNewlines");
     for (int i = 0; i < 3; ++i) m_newlines->addItem({}, i);
-
-    m_bomLabel = ui::label({}, 10, ui::Tone::Secondary, planCard);
-    m_bomPolicy = new ElaComboBox(planCard);
-    m_bomPolicy->setObjectName("batchBomPolicy");
+    m_bomLabel = caption();
+    m_bomPolicy = combo(box, "batchBomPolicy");
     m_bomPolicy->addItem({}, static_cast<int>(BomPolicy::PreserveSource));
     m_bomPolicy->addItem({}, static_cast<int>(BomPolicy::Strip));
     m_bomPolicy->addItem({}, static_cast<int>(BomPolicy::Write));
-
-    auto* exportRow1 = new ui::WrapLayout(20, 8);
-    exportRow1->addGroup({m_outputLabel, m_output});
-    exportRow1->addGroup({m_newlineLabel, m_newlines});
-    exportRow1->addGroup({m_bomLabel, m_bomPolicy});
-
-    m_copyUnchanged = new ElaCheckBox(planCard);
+    m_copyUnchanged = new ElaCheckBox(box);
     m_copyUnchanged->setObjectName("batchCopyUnchanged");
     m_copyUnchanged->setChecked(true);
-    m_export = button("batchExport");
-    ui::primaryButton(m_export);
-    auto* exportRow2 = new ui::WrapLayout(12, 8);
-    exportRow2->addWidget(m_export);
-    exportRow2->addWidget(m_copyUnchanged);
+    auto* choices = new ui::WrapLayout(20, 8);
+    box->setLayout(choices);
+    choices->addGroup({m_sourceLabel, m_source});
+    choices->addGroup({m_filterLabel, m_filter});
+    choices->addGroup({m_newlineLabel, m_newlines});
+    choices->addGroup({m_bomLabel, m_bomPolicy});
+    choices->addWidget(m_copyUnchanged);
 
-    planLayout->addWidget(m_planLabel);
-    planLayout->addLayout(bulkRow);
-    planLayout->addWidget(m_tree);
-    planLayout->addLayout(candidatesRow);
-    planLayout->addWidget(m_previewLabel);
-    planLayout->addWidget(m_preview);
-    planLayout->addWidget(m_details);
-    planLayout->addLayout(exportRow1);
-    planLayout->addLayout(exportRow2);
-    layout->addWidget(planCard, 1);
-
-    connect(m_open, &ElaPushButton::clicked, this, [this] {
-        QPointer<BatchFileRecoveryPage> safeThis(this);
-        if (const auto path = QFileDialog::getExistingDirectory(this, tr("Choose the source directory")); safeThis && !path.isEmpty())
-            safeThis->scanDirectory(path);
-    });
-    connect(m_rescan, &ElaPushButton::clicked, this, [this] { scanDirectory(m_directory); });
-    connect(m_cancel, &ElaPushButton::clicked, this, [this] { if (m_cancelToken) m_cancelToken->store(true); });
+    connect(m_view.open, &ElaPushButton::clicked, this, &BatchFileRecoveryPage::chooseDirectory);
+    connect(m_view.other, &QPushButton::clicked, this, &BatchFileRecoveryPage::chooseDirectory);
+    connect(m_view.rescan, &QPushButton::clicked, this, [this] { scanDirectory(m_directory); });
+    connect(m_view.cancel, &QPushButton::clicked, this, [this] { if (m_cancelToken) m_cancelToken->store(true); });
     connect(m_source, &QComboBox::currentIndexChanged, this, [this] { if (!m_directory.isEmpty() && !busy()) scanDirectory(m_directory); });
     connect(m_filter, &QLineEdit::returnPressed, this, [this] { if (!m_directory.isEmpty() && !busy()) scanDirectory(m_directory); });
-    connect(m_selectAll, &ElaPushButton::clicked, this, [this] { setBulkSelection(true, false); });
-    connect(m_selectRepaired, &ElaPushButton::clicked, this, [this] { setBulkSelection(true, true); });
-    connect(m_deselectAll, &ElaPushButton::clicked, this, [this] { setBulkSelection(false, false); });
+    connect(m_selectAll, &QPushButton::clicked, this, [this] { setBulkSelection(true, false); });
+    connect(m_selectRepaired, &QPushButton::clicked, this, [this] { setBulkSelection(true, true); });
+    connect(m_deselectAll, &QPushButton::clicked, this, [this] { setBulkSelection(false, false); });
     connect(m_output, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
     connect(m_newlines, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
     connect(m_bomPolicy, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
     connect(m_copyUnchanged, &QCheckBox::toggled, this, [this] { refreshRows(); refresh(); });
-    connect(m_model, &QStandardItemModel::itemChanged, this, [this](QStandardItem* item) {
+    connect(m_view.model, &QStandardItemModel::itemChanged, this, [this](QStandardItem* item) {
         if (m_updatingModel || !item || item->column() != 0 || !item->isCheckable()) return;
         const int idx = item->data(Qt::UserRole).toInt();
         if (idx < 0 || idx >= m_plan.entries.size()) return;
@@ -233,10 +106,10 @@ BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent) 
         refreshRows();
         refresh();
     });
-    connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& index) {
+    connect(m_view.tree->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& index) {
         selectEntry(index.isValid() ? index.siblingAtColumn(0).data(Qt::UserRole).toInt() : -1);
     });
-    connect(m_export, &ElaPushButton::clicked, this, [this] {
+    connect(m_view.save, &ElaPushButton::clicked, this, [this] {
         QPointer<BatchFileRecoveryPage> safeThis(this);
         const QFileInfo source(m_plan.root);
         QFileDialog dialog(nullptr, tr("Create a converted directory copy"), source.dir().filePath(source.fileName() + ".converted"));
@@ -262,7 +135,6 @@ BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent) 
     });
     m_timer.setInterval(200);
     connect(&m_timer, &QTimer::timeout, this, [this] { refresh(); });
-    connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { refresh(); });
     retranslate();
 }
 
@@ -290,13 +162,19 @@ BatchExportOptions BatchFileRecoveryPage::exportOptions() const {
     };
 }
 
+void BatchFileRecoveryPage::chooseDirectory() {
+    QPointer<BatchFileRecoveryPage> safeThis(this);
+    if (const auto path = QFileDialog::getExistingDirectory(this, tr("Choose the source directory")); safeThis && !path.isEmpty())
+        safeThis->scanDirectory(path);
+}
+
 void BatchFileRecoveryPage::scanDirectory(const QString& path) {
     if (path.isEmpty() || busy()) return;
     m_directory = path;
     m_plan = {};
     m_exportResult = {};
     m_selected = -1;
-    m_model->removeRows(0, m_model->rowCount());
+    m_view.model->removeRows(0, m_view.model->rowCount());
     m_rows.clear();
     m_cancelToken = std::make_shared<std::atomic_bool>(false);
     m_scanProgress = std::make_shared<BatchProgress>();
@@ -372,7 +250,7 @@ QString BatchFileRecoveryPage::actionLabel(const BatchEntry& e) const {
 
 void BatchFileRecoveryPage::rebuildTree() {
     m_updatingModel = true;
-    m_model->removeRows(0, m_model->rowCount());
+    m_view.model->removeRows(0, m_view.model->rowCount());
     m_rows.clear();
     m_selected = -1;
     if (m_plan.error.isEmpty() && !m_plan.cancelled) {
@@ -395,17 +273,17 @@ void BatchFileRecoveryPage::rebuildTree() {
                 new QStandardItem(e.directory ? QString() : formatSize(e.size))
             };
             if (e.parent >= 0 && e.parent < m_rows.size()) m_rows[e.parent]->appendRow(row);
-            else m_model->appendRow(row);
+            else m_view.model->appendRow(row);
             m_rows.append(item);
         }
-        m_tree->expandToDepth(1);
-        m_tree->setColumnWidth(0, 240);
-        m_tree->setColumnWidth(1, 210);
-        m_tree->setColumnWidth(2, 130);
+        m_view.tree->expandToDepth(1);
     }
     m_updatingModel = false;
     refreshRows();
-    if (!m_rows.isEmpty()) m_tree->setCurrentIndex(m_rows.first()->index());
+    // Start with something to look at: the first text file, if there is one.
+    qsizetype first = 0;
+    while (first < m_rows.size() && m_plan.entries[first].state != BatchFileState::Ready) ++first;
+    if (!m_rows.isEmpty()) m_view.tree->setCurrentIndex(m_rows[first < m_rows.size() ? first : 0]->index());
 }
 
 void BatchFileRecoveryPage::refreshRows() {
@@ -414,8 +292,8 @@ void BatchFileRecoveryPage::refreshRows() {
         const auto& e = m_plan.entries[i];
         const auto* parent = m_rows[i]->parent();
         const int row = m_rows[i]->row();
-        auto* detected = parent ? parent->child(row, 1) : m_model->item(row, 1);
-        auto* action = parent ? parent->child(row, 2) : m_model->item(row, 2);
+        auto* detected = parent ? parent->child(row, 1) : m_view.model->item(row, 1);
+        auto* action = parent ? parent->child(row, 2) : m_view.model->item(row, 2);
         if (m_rows[i]->isCheckable()) m_rows[i]->setCheckState(e.convert ? Qt::Checked : Qt::Unchecked);
         m_rows[i]->setToolTip(e.relativePath);
         if (detected) {
@@ -469,18 +347,17 @@ void BatchFileRecoveryPage::refresh() {
     }
     const auto validationError = BatchFileRecovery::validateExport(m_plan, exportOptions());
 
-    m_open->setEnabled(!working);
-    m_rescan->setEnabled(!working && !m_directory.isEmpty());
     m_source->setEnabled(!working);
     m_filter->setEnabled(!working);
-    m_tree->setEnabled(!working);
     m_output->setEnabled(!working);
     m_newlines->setEnabled(!working);
     m_bomPolicy->setEnabled(!working);
     m_copyUnchanged->setEnabled(!working);
-    m_cancel->setVisible(working);
 
     const bool hasPlan = !m_plan.root.isEmpty() && m_plan.error.isEmpty() && !m_plan.cancelled;
+    m_view.show(!m_directory.isEmpty(), working, hasPlan);
+    m_view.options->setModified(m_source->currentIndex() != 0 || !m_filter->text().trimmed().isEmpty() || m_newlines->currentIndex() != 0
+                                || m_bomPolicy->currentIndex() != 0 || !m_copyUnchanged->isChecked());
     int readyCount = 0, convertCount = 0, repairedCount = 0, otherCount = 0;
     for (const auto& e : m_plan.entries) {
         if (e.directory) continue;
@@ -495,10 +372,11 @@ void BatchFileRecoveryPage::refresh() {
     m_selectAll->setEnabled(!working && hasPlan && readyCount > 0);
     m_selectRepaired->setEnabled(!working && hasPlan && repairedCount > 0);
     m_deselectAll->setEnabled(!working && hasPlan && convertCount > 0);
-    m_export->setEnabled(!working && hasPlan && validationError.isEmpty());
+    m_view.save->setEnabled(!working && hasPlan && validationError.isEmpty());
 
-    m_path->setText(m_directory.isEmpty() ? tr("No directory selected.") : m_directory);
-    m_summary->setText(hasPlan
+    m_view.path->setFullText(m_directory);
+    QString status;
+    m_view.summary->setText(hasPlan
         ? tr("%1 selected to convert (%2 repaired) · %3 text · %4 other").arg(convertCount).arg(repairedCount).arg(readyCount).arg(otherCount)
         : QString());
 
@@ -506,62 +384,51 @@ void BatchFileRecoveryPage::refresh() {
         const int done = m_scanProgress ? m_scanProgress->processed.load() : 0;
         const int total = m_scanProgress ? m_scanProgress->total.load() : 0;
         const double mib = m_scanProgress ? static_cast<double>(m_scanProgress->bytes.load()) / (1024.0 * 1024.0) : 0.0;
-        m_status->setText(tr("Scanning and analyzing files locally: %1 / %2 entries (%3 MiB)…").arg(done).arg(total).arg(mib, 0, 'f', 1));
-        m_progress->setVisible(true);
-        m_progress->setRange(0, std::max(1, total));
-        m_progress->setValue(done);
+        status = tr("Scanning and analyzing files locally: %1 / %2 entries (%3 MiB)…").arg(done).arg(total).arg(mib, 0, 'f', 1);
+        m_view.progress->setVisible(true);
+        m_view.progress->setRange(0, std::max(1, total));
+        m_view.progress->setValue(done);
     } else if (m_exporting) {
         const int done = m_exportProgress ? m_exportProgress->processed.load() : 0;
         const int total = m_exportProgress ? m_exportProgress->total.load() : 0;
         const double mib = m_exportProgress ? static_cast<double>(m_exportProgress->bytes.load()) / (1024.0 * 1024.0) : 0.0;
-        m_status->setText(tr("Verifying and writing converted copy: %1 / %2 entries (%3 MiB)…").arg(done).arg(total).arg(mib, 0, 'f', 1));
-        m_progress->setVisible(true);
-        m_progress->setRange(0, std::max(1, total));
-        m_progress->setValue(done);
+        status = tr("Verifying and writing converted copy: %1 / %2 entries (%3 MiB)…").arg(done).arg(total).arg(mib, 0, 'f', 1);
+        m_view.progress->setVisible(true);
+        m_view.progress->setRange(0, std::max(1, total));
+        m_view.progress->setValue(done);
     } else {
-        m_progress->hide();
+        m_view.progress->hide();
         if (!m_exportResult.error.isEmpty()) {
-            m_status->setText(m_exportResult.error + (m_exportResult.outputCreated
+            status = m_exportResult.error + (m_exportResult.outputCreated
                 ? tr(" Partial output remains at %1; choose a new destination for another attempt.").arg(m_exportResult.destination)
-                : QString()));
+                : QString());
         } else if (m_exportResult.success) {
-            m_status->setText(tr("Created directory copy: %1 (%2 converted, %3 copied verbatim, %4 skipped). Source files were preserved.")
-                .arg(m_exportResult.destination).arg(m_exportResult.convertedFiles).arg(m_exportResult.copiedFiles).arg(m_exportResult.skippedFiles));
+            status = tr("Created directory copy: %1 (%2 converted, %3 copied verbatim, %4 skipped). Source files were preserved.")
+                .arg(m_exportResult.destination).arg(m_exportResult.convertedFiles).arg(m_exportResult.copiedFiles).arg(m_exportResult.skippedFiles);
         } else if (!m_plan.error.isEmpty()) {
-            m_status->setText(m_plan.error);
+            status = m_plan.error;
         } else if (m_plan.cancelled) {
-            m_status->setText(tr("Scan cancelled; no complete plan is available."));
+            status = tr("Scan cancelled; no complete plan is available.");
         } else if (hasPlan) {
-            m_status->setText(tr("Scanned %1 entries (%2 MiB). Review selected files and candidates before exporting.")
-                .arg(m_plan.entries.size()).arg(static_cast<double>(m_plan.totalBytes) / (1024.0 * 1024.0), 0, 'f', 1));
+            status = tr("Scanned %1 entries (%2 MiB). Review selected files and candidates before exporting.")
+                .arg(m_plan.entries.size()).arg(static_cast<double>(m_plan.totalBytes) / (1024.0 * 1024.0), 0, 'f', 1);
         } else {
-            m_status->setText(tr("Choose or drop a directory. Files are analyzed locally; source files are never modified."));
+            status = tr("Choose or drop a directory. Files are analyzed locally; source files are never modified.");
         }
     }
 
     const bool selected = m_selected >= 0 && m_selected < m_plan.entries.size();
     const BatchEntry* entry = selected ? &m_plan.entries[m_selected] : nullptr;
+    m_view.frame->setStatus(status);
     for (int i = 0; i < 5; ++i) {
         const bool available = entry && entry->state == BatchFileState::Ready && i < entry->candidates.size();
-        auto* b = m_candidates[i];
-        b->setEnabled(available && !working);
-        b->setChecked(available && entry->selectedCandidate == i);
-        if (available) {
-            const auto label = candidateLabel(entry->candidates[i]);
-            b->setText(QStringLiteral("%1\n%2 / 100")
-                .arg(b->fontMetrics().elidedText(label, Qt::ElideMiddle, std::max(60, b->width() - 16)))
-                .arg(entry->candidates[i].score, 0, 'f', 1));
-            b->setToolTip(label);
-        } else {
-            b->setText(tr("Candidate %1\nUnavailable").arg(i + 1));
-            b->setToolTip({});
-        }
-        ui::styleSegmentedButton(b, b->isChecked());
+        m_view.setCandidate(i, available, available && entry->selectedCandidate == i, !working, available ? candidateLabel(entry->candidates[i]) : QString(),
+                            !available ? QString() : entry->candidates[i].reversible ? tr("Exact inverse verified") : tr("Partial or lossy"), available ? entry->candidates[i].score : -1);
     }
 
     if (!entry) {
         m_preview->clear();
-        m_details->clear();
+        m_view.details->clear();
         return;
     }
     const auto* cand = entry->currentCandidate();
@@ -586,36 +453,38 @@ void BatchFileRecoveryPage::refresh() {
     if (entry->inverseRepairSkipped)
         details << tr("For files larger than 1 MiB, only direct encoding detection was performed.");
     details << tr("All batch processing stays offline. Source files are verified by SHA-256 before and after export.");
-    m_details->setPlainText(details.join('\n'));
+    m_view.details->setPlainText(details.join('\n'));
 }
 
 void BatchFileRecoveryPage::dragEnterEvent(QDragEnterEvent* event) {
-    if (!singleDirectory(event->mimeData()).isEmpty()) event->acceptProposedAction();
+    if (!droppedDirectory(event->mimeData()).isEmpty()) event->acceptProposedAction();
 }
 
 void BatchFileRecoveryPage::dropEvent(QDropEvent* event) {
-    const auto path = singleDirectory(event->mimeData());
+    const auto path = droppedDirectory(event->mimeData());
     if (path.isEmpty()) return;
     event->acceptProposedAction();
     scanDirectory(path);
 }
 
 void BatchFileRecoveryPage::retranslate() {
-    m_title->setText(tr("1  Choose a directory for batch conversion"));
-    m_description->setText(tr("Scan a directory locally to detect encodings and repair mojibake in text files, then export to a new directory. Limits: 1,000 entries, 32 levels, 256 MiB total, 10 MiB per text file. Links are not followed."));
-    m_open->setText(tr("Choose directory"));
-    m_rescan->setText(tr("Scan again"));
-    m_cancel->setText(tr("Cancel"));
+    m_view.zoneText->setText(tr("Drop a folder here. Encodings are detected and mojibake in its text files is repaired; you review the result, then a converted copy of the folder is created.")
+        + '\n' + tr("Limits: 1,000 entries, 32 levels, 256 MiB, 10 MiB per text file. Links are not followed."));
+    m_view.list.title->setText(tr("Files"));
+    m_view.entry.title->setText(tr("Selected file"));
+    m_view.options->setTitle(tr("Scan and export options"));
+    ui::setButtonText(m_view.open, tr("Choose directory"));
+    m_view.other->setText(tr("Choose another"));
+    m_view.rescan->setText(tr("Scan again"));
+    m_view.cancel->setText(tr("Cancel"));
     m_sourceLabel->setText(tr("Source encoding"));
     m_source->setItemText(0, tr("Automatic comparison"));
     m_filterLabel->setText(tr("Extensions"));
     m_filter->setPlaceholderText(tr("e.g. txt, md, csv (empty = all text files)"));
-    m_planLabel->setText(tr("2  Review files and export a converted copy"));
     m_selectAll->setText(tr("Select all text"));
     m_selectRepaired->setText(tr("Select repaired only"));
     m_deselectAll->setText(tr("Deselect all"));
-    m_model->setHorizontalHeaderLabels({tr("File / Folder"), tr("Detected encoding / repair"), tr("Action"), tr("Size")});
-    m_previewLabel->setText(tr("Selected file preview"));
+    m_view.model->setHorizontalHeaderLabels({tr("File / Folder"), tr("Detected encoding / repair"), tr("Action"), tr("Size")});
     m_preview->setPlaceholderText(tr("Select a scanned text file to inspect its decoded preview."));
     m_outputLabel->setText(tr("Output encoding"));
     m_newlineLabel->setText(tr("Output newlines"));
@@ -627,7 +496,7 @@ void BatchFileRecoveryPage::retranslate() {
     m_bomPolicy->setItemText(1, tr("No BOM"));
     m_bomPolicy->setItemText(2, tr("Write BOM"));
     m_copyUnchanged->setText(tr("Copy non-converted files verbatim"));
-    m_export->setText(tr("Create converted directory copy…"));
+    ui::setButtonText(m_view.save, tr("Create converted directory copy…"));
     refreshRows();
     refresh();
 }

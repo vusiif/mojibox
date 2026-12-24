@@ -12,6 +12,7 @@
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
 #include <ElaTheme.h>
+#include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDialog>
@@ -52,6 +53,24 @@
 #include "tool/ToolRegistry.h"
 #include "navigation/NavigationManager.h"
 
+namespace {
+// The AI settings are folded away until they are asked for.
+void openAiOptions(const QWidget& page, const QString& prefix)
+{
+    auto* options = page.findChild<QWidget*>(prefix + "AiOptions");
+    QVERIFY(options && options->isVisible());
+    options->findChild<QPushButton*>("moreOptions")->setChecked(true);
+}
+// The main buttons on show: there must never be more than one.
+QStringList mainButtons(const QWidget& page)
+{
+    QStringList names;
+    for (const auto* button : page.findChildren<ElaPushButton*>())
+        if (button->isVisible() && button->property("tbPrimaryBound").toBool()) names << button->objectName();
+    return names;
+}
+}
+
 void TestUi::mojibakeWorkflow()
 {
     QTemporaryDir dir;
@@ -72,16 +91,29 @@ void TestUi::mojibakeWorkflow()
     auto* input = window.findChild<ElaPlainTextEdit*>("mojibakeInput");
     auto* output = window.findChild<ElaPlainTextEdit*>("mojibakeOutput");
     auto* process = window.findChild<ElaPlainTextEdit*>("mojibakeProcess");
-    auto* analyze = window.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* analyze = window.findChild<QPushButton*>("mojibakeAnalyze");
     QVERIFY(input && output && process && analyze);
+    auto* textPage = window.findChild<MojibakePage*>();
+    auto* sourceLine = window.findChild<QWidget*>("mojibakeSourceLine");
+    QVERIFY(input->isVisible() && !output->isVisible() && !sourceLine->isVisible());
+    QCOMPARE(mainButtons(*textPage), QStringList("mojibakeAnalyze"));
     input->setPlainText(QString::fromUtf8("ä½ å¥½"));
     analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
+    // The result takes the room of the input, which shrinks to one line.
+    QVERIFY(!input->isVisible() && output->isVisible() && sourceLine->isVisible());
+    QCOMPARE(mainButtons(*textPage), QStringList("mojibakeCopy"));
+    // Looking at the input again loses nothing.
+    window.findChild<QPushButton*>("mojibakeEdit")->click();
+    QVERIFY(input->isVisible() && !output->isVisible());
+    QCOMPARE(mainButtons(*textPage), QStringList("mojibakeBack"));
+    window.findChild<QPushButton*>("mojibakeBack")->click();
+    QVERIFY(!input->isVisible() && output->isVisible());
     QVERIFY(process->toPlainText().contains("UTF-8"));
     QVERIFY(process->toPlainText().contains("Yes"));
-    auto* first = window.findChild<ElaPushButton*>("mojibakeCandidate1");
-    auto* second = window.findChild<ElaPushButton*>("mojibakeCandidate2");
+    auto* first = window.findChild<QPushButton*>("mojibakeCandidate1");
+    auto* second = window.findChild<QPushButton*>("mojibakeCandidate2");
     QVERIFY(first && second && first->isChecked() && second->isEnabled());
     second->click();
     QVERIFY(second->isChecked() && !first->isChecked());
@@ -90,12 +122,12 @@ void TestUi::mojibakeWorkflow()
     // managers and IMEs can hold open (CLIPBRD_E_CANT_OPEN).
     QString copied;
     window.findChild<MojibakePage*>()->setClipboardWriter([&copied](const QString& text) { copied = text; return true; });
-    window.findChild<ElaPushButton*>("mojibakeCopy")->click();
+    window.findChild<QPushButton*>("mojibakeCopy")->click();
     const auto alternative = copied;
     first->click();
     QVERIFY(first->isChecked() && !second->isChecked());
     QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
-    window.findChild<ElaPushButton*>("mojibakeCopy")->click();
+    window.findChild<QPushButton*>("mojibakeCopy")->click();
     QCOMPARE(copied, QString::fromUtf8("你好"));
     QVERIFY(alternative != copied);
     QVERIFY(settings.setLocale("zh_CN"));
@@ -104,9 +136,10 @@ void TestUi::mojibakeWorkflow()
     QCOMPARE(analyze->text(), QString::fromUtf8("智能分析"));
     QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
     input->setPlainText("normal text");
+    QCOMPARE(mainButtons(*textPage), QStringList("mojibakeAnalyze"));
     QVERIFY(output->toPlainText().isEmpty());
     for (int i = 1; i <= 5; ++i) {
-        auto* b = window.findChild<ElaPushButton*>(QString("mojibakeCandidate%1").arg(i));
+        auto* b = window.findChild<QPushButton*>(QString("mojibakeCandidate%1").arg(i));
         QVERIFY(b && !b->isEnabled() && !b->isChecked());
     }
     analyze->click();
@@ -117,7 +150,7 @@ void TestUi::mojibakeWorkflow()
     analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
-    window.findChild<ElaPushButton*>("mojibakeDetails")->click();
+    window.findChild<QPushButton*>("mojibakeDetails")->click();
     QCoreApplication::processEvents();
     QVERIFY(testui::saveUiShot(&window, "mojibake-repair.png"));
     input->setPlainText(QString::fromUtf8("璇峰皬缁勮礋璐ｄ汉鍦ㄧ兢鍐呮眹鎶ュ綋鍓嶉」鐩繘搴︿互鍙婇亣鍒扮殑闂锛屾柟渚挎寚瀵艰�佸笀鎺屾彙椤圭洰鎯呭喌銆佸強鏃剁粰鍑烘寚瀵煎缓璁�傜鍚勪綅椤圭洰鎺ㄨ繘椤哄埄"));
@@ -135,7 +168,7 @@ void TestUi::mojibakeWorkflow()
     // Destruction while a worker is running must not capture a dangling page.
     auto* page = new MojibakePage;
     page->findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(QString::fromUtf8("ä½ å¥½ ").repeated(16000));
-    page->findChild<ElaPushButton*>("mojibakeAnalyze")->click();
+    page->findChild<QPushButton*>("mojibakeAnalyze")->click();
     delete page;
     QTest::qWait(100);
 }
@@ -159,23 +192,23 @@ void TestUi::aiWorkflow()
     page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(900, 1100); page.show();
     auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput");
     auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
-    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
-    auto* aiAnalyze = page.findChild<ElaPushButton*>("mojibakeAiAnalyze");
-    auto* aiCard = page.findChild<ElaPushButton*>("mojibakeAiCandidate");
-    auto* localCard = page.findChild<ElaPushButton*>("mojibakeCandidate1");
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
+    auto* aiAnalyze = page.findChild<QAction*>("mojibakeAiAnalyze");
+    auto* aiCard = page.findChild<QPushButton*>("mojibakeAiCandidate");
+    auto* localCard = page.findChild<QPushButton*>("mojibakeCandidate1");
     QVERIFY(aiCard && localCard);
     input->setPlainText(QString::fromUtf8("浣犲ソ"));
     QVERIFY(!aiAnalyze->isEnabled());
     analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QVERIFY(aiAnalyze->isEnabled()); QCOMPARE(server.requests, 0); QVERIFY(!aiCard->isEnabled());
     // The AI reply becomes its own card, shown at once; local candidates stay available.
-    aiAnalyze->click(); QTRY_VERIFY_WITH_TIMEOUT(aiCard->isEnabled(), 3000);
+    aiAnalyze->trigger(); QTRY_VERIFY_WITH_TIMEOUT(aiCard->isEnabled(), 3000);
     QVERIFY(aiCard->isChecked()); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好！"));
     QString copied; page.setClipboardWriter([&copied](const QString& text) { copied = text; return true; });
-    page.findChild<ElaPushButton*>("mojibakeCopy")->click();
+    page.findChild<QPushButton*>("mojibakeCopy")->click();
     QCOMPARE(copied, QString::fromUtf8("你好！"));
     QVERIFY(testui::saveUiShot(&page, "mojibake-ai.png"));
-    auto* received = page.findChild<ElaPushButton*>("mojibakeAiReceived");
+    auto* received = page.findChild<QAction*>("mojibakeAiReceived");
     QVERIFY(received && received->isVisible());
     bool inspected = false;
     QTimer::singleShot(0, &page, [&] {
@@ -186,18 +219,18 @@ void TestUi::aiWorkflow()
             dialog->reject();
         }
     });
-    received->click(); QVERIFY(inspected);
+    received->trigger(); QVERIFY(inspected);
     localCard->click(); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
     aiCard->click(); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好！"));
     QVERIFY(settings.setLocale("zh_CN"));
     QCoreApplication::processEvents(); QCOMPARE(aiAnalyze->text(), QString::fromUtf8("AI 深度分析"));
     QCOMPARE(output->toPlainText(), QString::fromUtf8("你好！"));
     server.hold = true;
-    aiAnalyze->click(); QTRY_COMPARE_WITH_TIMEOUT(server.requests, 2, 3000);
+    aiAnalyze->trigger(); QTRY_COMPARE_WITH_TIMEOUT(server.requests, 2, 3000);
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("已等待")));
     QVERIFY(!aiCard->isEnabled()); // A new request replaces the previous suggestion.
     input->setPlainText("changed input");
-    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), 3000);
     QVERIFY(output->toPlainText().isEmpty()); QVERIFY(!aiAnalyze->isEnabled()); QVERIFY(!aiCard->isEnabled());
 }
 void TestUi::lossyVoteColours()
@@ -221,20 +254,26 @@ void TestUi::lossyVoteColours()
     };
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
-    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
     page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged); analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
+    // The next step is the main button; what it sends, where and that it costs money is in view.
+    QCOMPARE(mainButtons(page), QStringList("mojibakeAiMain"));
+    QCOMPARE(page.findChild<QPushButton*>("mojibakeAiMain")->text(), page.findChild<QAction*>("mojibakeAiAnalyze")->text());
+    const auto* notice = page.findChild<QLabel*>("mojibakeAiNotice");
+    QVERIFY(notice->isVisible() && notice->text().contains("127.0.0.1") && notice->text().contains(QString::fromUtf8("费用")) && notice->text().contains(QString::fromUtf8("约 1 次")));
     page.findChild<ElaComboBox*>("mojibakeAiAttempts")->setCurrentIndex(1);
-    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
+    QVERIFY(notice->text().contains(QString::fromUtf8("约 3 次")));
+    page.findChild<QPushButton*>("mojibakeAiMain")->click();
     QTRY_COMPARE_WITH_TIMEOUT(page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), expected, 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
     QCOMPARE(server.requests, 3);
     // The vote left a □ on purpose: no single reply is offered to fill it. Review brings new context and stays.
-    QVERIFY(!page.findChild<ElaPushButton*>("mojibakeAiPolish")->isVisible());
-    QVERIFY(page.findChild<ElaPushButton*>("mojibakeAiReview")->isVisible());
+    QVERIFY(!page.findChild<QAction*>("mojibakeAiPolish")->isVisible());
+    QVERIFY(page.findChild<QAction*>("mojibakeAiReview")->isVisible());
     // Both kinds are in the legend, each with its own colour; the count holds them together.
     QString legend;
-    for (const auto* label : page.findChildren<QLabel*>()) if (label->text().contains(QString::fromUtf8("AI（3 次一致）"))) legend = label->text();
+    for (const auto* label : page.findChildren<QLabel*>()) if (auto text = label->text().replace("&nbsp;", " "); text.contains(QString::fromUtf8("AI（3 次一致）"))) legend = text;
     QVERIFY(legend.contains(QString::fromUtf8("AI（不足 3 次）")));
     const auto colour = [](const mojibake::CharEvidence e, const bool dark) { return EvidenceView::color(static_cast<char>(e), dark); };
     for (const bool dark : {false, true}) QVERIFY(colour(mojibake::CharEvidence::Agreed, dark) != colour(mojibake::CharEvidence::Guided, dark));
@@ -250,8 +289,8 @@ void TestUi::lossyVoteColours()
     // Asked once, the same gap can still be polished.
     server.onRequest = [&](const QByteArray&) { server.response = TestHttpServer::success(expected); };
     page.findChild<ElaComboBox*>("mojibakeAiAttempts")->setCurrentIndex(0);
-    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
-    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("mojibakeAiPolish")->isVisible(), 10000);
+    page.findChild<QAction*>("mojibakeAiAnalyze")->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QAction*>("mojibakeAiPolish")->isVisible(), 10000);
     QCOMPARE(server.requests, 4);
 }
 void TestUi::aiDraftPreview()
@@ -290,16 +329,18 @@ void TestUi::aiDraftPreview()
     server.chunks = {content(QStringLiteral("{\"recovered_text\":\"") + truth.left(20)), ": wait\n\n"};
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
-    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
     auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
-    auto* copy = page.findChild<ElaPushButton*>("mojibakeCopy");
+    auto* copy = page.findChild<QPushButton*>("mojibakeCopy");
     page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged); analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
     const auto local = output->toPlainText();
-    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
+    page.findChild<QAction*>("mojibakeAiAnalyze")->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(output->toPlainText().startsWith(truth.left(19)), 8000);
     QVERIFY(output->toPlainText() != truth);
     QVERIFY(!copy->isEnabled());
+    QCOMPARE(mainButtons(page), QStringList());  // only cancelling makes sense now
+    QVERIFY(page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible());
     QVERIFY(page.findChild<QLabel*>("mojibakeAiLive")->text().contains(QString::fromUtf8("暂定")));
     QVERIFY(page.findChild<QLabel*>("mojibakeEvidenceStats")->text().contains(QString::fromUtf8("暂定")));
     const auto mode = eTheme->getThemeMode();
@@ -308,7 +349,7 @@ void TestUi::aiDraftPreview()
         eTheme->setThemeMode(theme); QCoreApplication::processEvents();
         QVERIFY(testui::saveUiShot(&page, theme == ElaThemeType::Light ? "mojibake-draft-light.png" : "mojibake-draft-dark.png"));
     }
-    page.findChild<ElaPushButton*>("mojibakeAiCancel")->click();
+    page.findChild<QPushButton*>("mojibakeAiCancel")->click();
     QCOMPARE(output->toPlainText(), local); QVERIFY(copy->isEnabled());
     QVERIFY(!page.findChild<QLabel*>("mojibakeAiLive")->isVisible());
 }
@@ -341,29 +382,36 @@ void TestUi::aiDeepGuess()
     const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
     const auto check = [&](QWidget& page, const QString& prefix, const QString& preview, const QString& cards) {
         auto* output = page.findChild<ElaPlainTextEdit*>(preview);
-        auto* guess = page.findChild<ElaPushButton*>(prefix + "AiGuess");
+        auto* guess = page.findChild<QAction*>(prefix + "AiGuess");
         auto* hint = page.findChild<QLabel*>(prefix + "AiGuessHint");
-        auto* card = page.findChild<ElaPushButton*>(cards + "GuessCandidate");
+        auto* card = page.findChild<QPushButton*>(cards + "GuessCandidate");
         QVERIFY(output && guess && hint && card);
         QVERIFY(!guess->isVisible());
-        page.findChild<ElaPushButton*>(prefix + "AiAnalyze")->click();
+        page.findChild<QAction*>(prefix + "AiAnalyze")->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(guess->isVisible(), 10000);
         const auto refined = output->toPlainText();
         QVERIFY(refined.contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
         QVERIFY(guess->text().contains(QString::number(refined.count(QChar(mojibake::LossyGbkRecovery::UnknownMark)))));
+        // Filling the rest is the next step offered, and says without unfolding anything that it is made up.
+        QCOMPARE(mainButtons(page), QStringList(prefix + "AiMain"));
+        QCOMPARE(page.findChild<QPushButton*>(prefix + "AiMain")->text(), guess->text());
+        const auto* notice = page.findChild<QLabel*>(prefix + "AiNotice");
+        QVERIFY(notice->isVisible() && notice->text().contains(QString::fromUtf8("不是原文")) && notice->text().contains(QString::fromUtf8("费用")));
+        openAiOptions(page, prefix);
         QVERIFY(hint->isVisible() && hint->text().contains(QString::fromUtf8("不是原文")));
         QVERIFY(!card->isVisible());
-        guess->click();
+        page.findChild<QPushButton*>(prefix + "AiMain")->click();
         QTRY_VERIFY_WITH_TIMEOUT(card->isVisible() && guess->isVisible(), 10000);
         // The guess is put in front, and the refined text is still there as it was.
         QVERIFY(card->isChecked());
+        QCOMPARE(mainButtons(page), QStringList(prefix == "mojibake" ? "mojibakeCopy" : "fileRecoverySave"));
         QVERIFY(!output->toPlainText().contains(QChar(mojibake::LossyGbkRecovery::UnknownMark)));
         QVERIFY(page.findChild<QLabel*>(cards + "EvidenceStats")->text().contains(QString::fromUtf8("AI 编写")));
         for (const auto theme : {ElaThemeType::Light, ElaThemeType::Dark}) {
             eTheme->setThemeMode(theme); QCoreApplication::processEvents();
             QVERIFY(testui::saveUiShot(&page, qPrintable(prefix + (theme == ElaThemeType::Light ? "-guess-light.png" : "-guess-dark.png"))));
         }
-        page.findChild<ElaPushButton*>(cards + "AiCandidate")->click();
+        page.findChild<QPushButton*>(cards + "AiCandidate")->click();
         QCOMPARE(output->toPlainText(), refined);
         card->click();
     };
@@ -371,11 +419,11 @@ void TestUi::aiDeepGuess()
         MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
         QString copied; page.setClipboardWriter([&](const QString& text) { copied = text; return true; });
         page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged);
-        auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze"); analyze->click();
+        auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze"); analyze->click();
         QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
         check(page, "mojibake", "mojibakeOutput", "mojibake");
         if (QTest::currentTestFailed()) return;
-        page.findChild<ElaPushButton*>("mojibakeCopy")->click();
+        page.findChild<QPushButton*>("mojibakeCopy")->click();
         QCOMPARE(copied, page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText());
         QVERIFY(page.findChild<ElaPlainTextEdit*>("mojibakeInput")->toPlainText() == damaged);
     }
@@ -384,12 +432,12 @@ void TestUi::aiDeepGuess()
         { QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
         TextFileRecoveryPage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
         page.openFile(path);
-        QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAiAnalyze")->isEnabled(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QAction*>("fileRecoveryAiAnalyze")->isEnabled(), 10000);
         check(page, "fileRecovery", "fileRecoveryPreview", "fileRecovery");
         if (QTest::currentTestFailed()) return;
         page.exportCopy(saved);
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(saved), 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("fileRecoverySave")->isEnabled(), 10000);
         QFile file(saved); QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(file.readAll()), page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText());
     }
@@ -398,7 +446,7 @@ void TestUi::detailsOpenInOneStep()
 {
     // The page used to take its new height only after a first, squeezed frame had been painted.
     TextFileRecoveryPage page; page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1200, 820); page.show();
-    auto* toggle = page.findChild<ElaPushButton*>("fileRecoveryDetailsToggle");
+    auto* toggle = page.findChild<QPushButton*>("fileRecoveryDetailsToggle");
     auto* preview = page.findChild<QWidget*>("fileRecoveryPreview");
     QVERIFY(toggle && preview);
     for (auto* w = toggle->parentWidget(); w && w != &page; w = w->parentWidget()) w->show();
@@ -435,7 +483,7 @@ void TestUi::buttonsWrapInNarrowWindows()
         auto* sources = page.findChild<QStackedWidget*>("mojibakeSources");
         const auto modes = {"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"};
         for (const auto* mode : modes) {
-            page.findChild<ElaPushButton*>(mode)->click();
+            page.findChild<QPushButton*>(mode)->click();
             auto* source = sources->currentWidget();
             for (auto* w : source->findChildren<QWidget*>())
                 if (w->isHidden() && !w->objectName().isEmpty() && !w->objectName().startsWith("qt_") && (qobject_cast<ElaPushButton*>(w) || qobject_cast<ElaComboBox*>(w))) w->show();
@@ -444,6 +492,22 @@ void TestUi::buttonsWrapInNarrowWindows()
             if (!scroll) scroll = source->findChild<QScrollArea*>();
             QVERIFY2(scroll, mode);
             QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0, qPrintable(QStringLiteral("%1 %2: %3 px too wide").arg(locale, mode).arg(scroll->horizontalScrollBar()->maximum())));
+        }
+        // Nor with the results of damaged text on show, beside the window's own navigation.
+        QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+        const QString damaged = utf8(gbk(QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯。")));
+        const auto path = dir.filePath("damaged.txt");
+        { QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
+        MojibakePage small(nullptr, &settings); small.setAttribute(Qt::WA_DontShowOnScreen); small.resize(576, 440); small.show();
+        small.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged);
+        small.findChild<QPushButton*>("mojibakeAnalyze")->click();
+        small.findChild<TextFileRecoveryPage*>()->openFile(path);
+        QTRY_VERIFY_WITH_TIMEOUT(small.findChild<QPushButton*>("mojibakeAnalyze")->isEnabled() && small.findChild<QPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
+        for (const auto* mode : {"mojibakeTextMode", "mojibakeFileMode"}) {
+            small.findChild<QPushButton*>(mode)->click();
+            QTest::qWait(50);
+            auto* bar = small.findChild<QStackedWidget*>("mojibakeSources")->currentWidget()->findChild<QScrollArea*>()->horizontalScrollBar();
+            QVERIFY2(bar->maximum() == 0, qPrintable(QStringLiteral("%1 %2 with results: %3 px too wide").arg(locale, mode).arg(bar->maximum())));
         }
     }
 }
@@ -483,11 +547,11 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
     auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput");
-    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
     auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
-    auto* aiAnalyze = page.findChild<ElaPushButton*>("mojibakeAiAnalyze");
+    auto* aiAnalyze = page.findChild<QAction*>("mojibakeAiAnalyze");
     input->setPlainText(damaged); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
-    auto* review = page.findChild<ElaPushButton*>("mojibakeAiReview");
+    auto* review = page.findChild<QAction*>("mojibakeAiReview");
     QVERIFY(review && !review->isVisible());
     QVERIFY(page.findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("受损的 GBK")));
     QVERIFY(page.findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("无法可靠")));  // heavy damage: no AI promise
@@ -511,9 +575,10 @@ void TestUi::lossyRecoveryWorkflow()
     }
     QVERIFY(testui::saveUiShot(&page, "mojibake-lossy.png"));
     // Default mode is WholeSection (Route A): sends raw damaged sections and realigns replies.
+    openAiOptions(page, "mojibake");
     auto* aiMode = page.findChild<ElaComboBox*>("mojibakeAiMode");
     auto* aiReasoning = page.findChild<ElaComboBox*>("mojibakeAiReasoning");
-    auto* polish = page.findChild<ElaPushButton*>("mojibakeAiPolish");
+    auto* polish = page.findChild<QAction*>("mojibakeAiPolish");
     QVERIFY(aiMode && aiMode->isVisible() && aiMode->currentIndex() == 0);
     // Asking three times and voting is offered, but only on request, and says what it costs.
     {
@@ -610,9 +675,9 @@ void TestUi::lossyRecoveryWorkflow()
                 {"reason", "Context."}, {"fills", fills}}).toJson(QJsonDocument::Compact)));
         };
     }
-    aiAnalyze->click();
-    auto* aiCard = page.findChild<ElaPushButton*>("mojibakeAiCandidate");
-    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    aiAnalyze->trigger();
+    auto* aiCard = page.findChild<QPushButton*>("mojibakeAiCandidate");
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QVERIFY(aiCard->isEnabled() && aiCard->isChecked());
     QCOMPARE(server.requests, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged), MojibakeAi::RefinementMode::WholeSection));
     QVERIFY(server.lastBody.contains("lossy_gbk_section") && server.lastBody.contains("\\\"damaged\\\""));
@@ -620,8 +685,8 @@ void TestUi::lossyRecoveryWorkflow()
     // Residual Polish button appears when Pass 1 leaves □ or rejected positions, and clears them on click.
     QVERIFY(polish->isVisible());
     QVERIFY(polish->text().contains(QString::fromUtf8("残差补修")));
-    polish->click();
-    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    polish->trigger();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QVERIFY(server.lastBody.contains("lossy_gbk_polish"));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("残差补修完成")));
     QCOMPARE(output->toPlainText(), truth);
@@ -629,8 +694,8 @@ void TestUi::lossyRecoveryWorkflow()
     // Switching to legacy span-by-span fills mode still works end-to-end.
     const int afterSection = server.requests;
     aiMode->setCurrentIndex(1);
-    aiAnalyze->click();
-    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    aiAnalyze->trigger();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QCOMPARE(output->toPlainText(), truth);
     QCOMPARE(server.requests - afterSection, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged), MojibakeAi::RefinementMode::MarkedUnits));
     QVERIFY(server.lastBody.contains("glossary") && server.lastBody.contains("before") && server.lastBody.contains("after"));
@@ -662,8 +727,8 @@ void TestUi::lossyRecoveryWorkflow()
         QVERIFY(ok->isEnabled());
         ok->click();
     });
-    review->click();
-    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    review->trigger();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QVERIFY(server.lastBody.contains("lossy_gbk_review") && server.lastBody.contains("neighbor_context"));
     QVERIFY(server.lastBody.contains(QByteArray("石板路尽头的老茶馆。")));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("复审完成")));
@@ -688,28 +753,28 @@ void TestUi::lossyRecoveryWorkflow()
     spanReplies = false;
     const auto source = dir.filePath("damaged.txt"), copy = dir.filePath("repaired.txt");
     { QFile file(source); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
-    page.findChild<ElaPushButton*>("mojibakeFileMode")->click();
+    page.findChild<QPushButton*>("mojibakeFileMode")->click();
     auto* filePage = page.findChild<TextFileRecoveryPage*>();
     filePage->openFile(source);
-    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
     QVERIFY(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText().contains(QChar(0x25a1)));
     QVERIFY(page.findChild<QLabel*>("fileRecoveryStatus")->text().contains(QString::fromUtf8("请先找找备份")));
     QVERIFY(testui::saveUiShot(&page, "file-recovery-lossy-reminder.png"));
-    auto* fileAi = page.findChild<ElaPushButton*>("fileRecoveryAiAnalyze");
-    auto* fileReview = page.findChild<ElaPushButton*>("fileRecoveryAiReview");
+    auto* fileAi = page.findChild<QAction*>("fileRecoveryAiAnalyze");
+    auto* fileReview = page.findChild<QAction*>("fileRecoveryAiReview");
     QVERIFY(fileReview && !fileReview->isVisible());
     QVERIFY(fileAi->isEnabled());
     QVERIFY(page.findChild<QLabel*>("fileRecoveryAiHint")->text().contains(QString::fromUtf8("损坏严重")));
-    fileAi->click();
-    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("fileRecoveryAiCancel")->isVisible(), 10000);
+    fileAi->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<QPushButton*>("fileRecoveryAiCancel")->isVisible(), 10000);
     QVERIFY(fileReview->isVisible());
     QCOMPARE(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText(), truth);
-    filePage->exportCopy(copy); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 5000);
+    filePage->exportCopy(copy); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("fileRecoverySave")->isEnabled(), 5000);
     { QFile file(copy); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(file.readAll()), truth); }
     QVERIFY(testui::saveUiShot(&page, "file-recovery-lossy-ai.png"));
     // Verified model enables per-page reasoning selector, updates hint, and sends thinking on the wire.
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "mimo-v2.6-flash", .apiKey = "test-only-key", .thinking = false, .reasoningEffort = "off"}));
-    page.findChild<ElaPushButton*>("mojibakeTextMode")->click();
+    page.findChild<QPushButton*>("mojibakeTextMode")->click();
     QVERIFY(aiReasoning->isVisible());
     QCOMPARE(aiReasoning->currentData().toString(), QString("off"));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiHint")->text().contains(QString::fromUtf8("思考已关闭")));
@@ -722,8 +787,8 @@ void TestUi::lossyRecoveryWorkflow()
         }).toJson(QJsonDocument::Compact)));
     };
     aiMode->setCurrentIndex(0);
-    aiAnalyze->click();
-    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    aiAnalyze->trigger();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     const auto sentWithThinking = QJsonDocument::fromJson(server.lastBody).object();
     QCOMPARE(sentWithThinking.value("thinking").toObject().value("type").toString(), QString("enabled"));
     QCOMPARE(sentWithThinking.value("max_completion_tokens").toInt(), ai::AiService::MiMoRepairMaxOutput);
@@ -753,17 +818,17 @@ void TestUi::foundSourceWorkflow()
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
     auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput");
-    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
     auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
-    auto* paste = page.findChild<ElaPushButton*>("mojibakeFoundSource");
-    auto* card = page.findChild<ElaPushButton*>("mojibakeFoundCandidate");
+    auto* paste = page.findChild<QPushButton*>("mojibakeFoundSource");
+    auto* card = page.findChild<QPushButton*>("mojibakeFoundCandidate");
     QVERIFY(paste && !paste->isVisible() && card && !card->isVisible());
     input->setPlainText(damaged); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
     QVERIFY(paste->isVisible());
     const QString local = output->toPlainText();
     QVERIFY(local.contains(QChar(0x25a1)));
     // Opens the dialog with button, runs steps in it and closes it.
-    const auto withDialog = [&](ElaPushButton* button, const std::function<void(FoundSourceDialog*)>& steps) {
+    const auto withDialog = [&](QPushButton* button, const std::function<void(FoundSourceDialog*)>& steps) {
         bool ran = false;
         QTimer::singleShot(0, &page, [&] {
             auto* dialog = page.findChild<FoundSourceDialog*>();
@@ -852,7 +917,7 @@ void TestUi::foundSourceWorkflow()
         for (const auto e : {mojibake::CharEvidence::Partial, mojibake::CharEvidence::Guided, mojibake::CharEvidence::Agreed, mojibake::CharEvidence::Unknown})
             QVERIFY(EvidenceView::color(EvidenceView::FoundMark, dark) != EvidenceView::color(static_cast<char>(e), dark));
     QString copied; page.setClipboardWriter([&](const QString& text) { copied = text; return true; });
-    page.findChild<ElaPushButton*>("mojibakeCopy")->click();
+    page.findChild<QPushButton*>("mojibakeCopy")->click();
     QCOMPARE(copied, output->toPlainText());
     {
         const auto mode = eTheme->getThemeMode();
@@ -870,9 +935,9 @@ void TestUi::foundSourceWorkflow()
     for (qsizetype i = first.size() + 4; i < truth.size() - 4; ++i)
         if (static_cast<mojibake::CharEvidence>(draft.evidence[i]) == mojibake::CharEvidence::Unknown) reply[i] = u'人';
     server.response = TestHttpServer::success(reply);
-    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
-    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
-    auto* aiCard = page.findChild<ElaPushButton*>("mojibakeAiCandidate");
+    page.findChild<QAction*>("mojibakeAiAnalyze")->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<QPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
+    auto* aiCard = page.findChild<QPushButton*>("mojibakeAiCandidate");
     QVERIFY(aiCard->isVisible() && card->isVisible());
     aiCard->click();
     QVERIFY(output->toPlainText() != truth);
@@ -891,11 +956,11 @@ void TestUi::foundSourceWorkflow()
     // The file page offers the same and saves the completed text.
     const auto source = dir.filePath("damaged.txt"), saved = dir.filePath("repaired.txt");
     { QFile file(source); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
-    page.findChild<ElaPushButton*>("mojibakeFileMode")->click();
+    page.findChild<QPushButton*>("mojibakeFileMode")->click();
     auto* filePage = page.findChild<TextFileRecoveryPage*>();
     filePage->openFile(source);
-    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
-    auto* filePaste = page.findChild<ElaPushButton*>("fileRecoveryFoundSource");
+    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
+    auto* filePaste = page.findChild<QPushButton*>("fileRecoveryFoundSource");
     QVERIFY(filePaste->isVisible());
     withDialog(filePaste, [&](FoundSourceDialog* dialog) {
         const auto [text, use, status] = parts(dialog);
@@ -904,7 +969,7 @@ void TestUi::foundSourceWorkflow()
         use->click();
     });
     QCOMPARE(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText(), truth);
-    filePage->exportCopy(saved); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 5000);
+    filePage->exportCopy(saved); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("fileRecoverySave")->isEnabled(), 5000);
     { QFile file(saved); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(file.readAll()), truth); }
 }
 void TestUi::modelListingWorkflow()
@@ -1015,10 +1080,10 @@ void TestUi::fileRecoveryWorkflow()
     { QFile file(source); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(original); }
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
     auto* pasted = page.findChild<ElaPlainTextEdit*>("mojibakeInput"); pasted->setPlainText("preserve pasted input");
-    page.findChild<ElaPushButton*>("mojibakeFileMode")->click();
+    page.findChild<QPushButton*>("mojibakeFileMode")->click();
     auto* filePage = page.findChild<TextFileRecoveryPage*>(); QVERIFY(filePage);
-    auto* analyze = page.findChild<ElaPushButton*>("fileRecoveryAnalyze");
-    auto* save = page.findChild<ElaPushButton*>("fileRecoverySave");
+    auto* analyze = page.findChild<QPushButton*>("fileRecoveryAnalyze");
+    auto* save = page.findChild<QPushButton*>("fileRecoverySave");
     auto* preview = page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview");
     auto* details = page.findChild<ElaPlainTextEdit*>("fileRecoveryDetails");
     auto* status = page.findChild<QLabel*>("fileRecoveryStatus");
@@ -1033,9 +1098,9 @@ void TestUi::fileRecoveryWorkflow()
     QVERIFY(status->text().contains("never overwritten"));
     { QFile file(source); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(), original); }
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents();
-    QCOMPARE(page.findChild<ElaPushButton*>("mojibakeFileMode")->text(), QString::fromUtf8("文本文件"));
+    QCOMPARE(page.findChild<QPushButton*>("mojibakeFileMode")->text(), QString::fromUtf8("文本文件"));
     QCOMPARE(save->text(), QString::fromUtf8("另存修复副本…"));
-    page.findChild<ElaPushButton*>("mojibakeTextMode")->click(); QCOMPARE(pasted->toPlainText(), QString("preserve pasted input"));
+    page.findChild<QPushButton*>("mojibakeTextMode")->click(); QCOMPARE(pasted->toPlainText(), QString("preserve pasted input"));
     const auto large = dir.filePath("large.txt"), largeCopy = dir.filePath("large-copy.txt");
     const QByteArray bytes(100 * 1024, 'a');
     { QFile file(large); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(bytes); }
@@ -1052,24 +1117,24 @@ void TestUi::filenameRecoveryWorkflow()
     { QFile f(root + "/浣犲ソ/浣犲ソ.txt"); QVERIFY(f.open(QIODevice::WriteOnly)); f.write("bytes stay unchanged\r\n"); }
     { QFile f(root + "/浣犲ソ/other.txt"); QVERIFY(f.open(QIODevice::WriteOnly)); f.write("other"); }
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
-    auto* mode = page.findChild<ElaPushButton*>("mojibakeNameMode"); QCOMPARE(mode->text(), QString("文件与文件夹名")); mode->click();
+    auto* mode = page.findChild<QPushButton*>("mojibakeNameMode"); QCOMPARE(mode->text(), QString("文件名")); QCOMPARE(mode->toolTip(), QString("文件与文件夹名")); mode->click();
     auto* names = page.findChild<FilenameRecoveryPage*>(); QVERIFY(names);
-    auto* rescan = page.findChild<ElaPushButton*>("filenameRescan");
-    auto* exportButton = page.findChild<ElaPushButton*>("filenameExport");
+    auto* rescan = page.findChild<QPushButton*>("filenameRescan");
+    auto* exportButton = page.findChild<QPushButton*>("filenameExport");
     auto* tree = page.findChild<QTreeView*>("filenameTree");
     auto* details = page.findChild<ElaPlainTextEdit*>("filenameDetails");
     auto* field = page.findChild<ElaLineEdit*>("filenameProposedName");
     auto* status = page.findChild<QLabel*>("filenameStatus");
     names->scanDirectory(root); QTRY_VERIFY_WITH_TIMEOUT(rescan->isEnabled(), 5000); QVERIFY(exportButton->isEnabled());
     // One-click apply recommended & restore originals work cleanly on the scanned tree.
-    page.findChild<ElaPushButton*>("filenameApplyRecommended")->click();
+    page.findChild<QPushButton*>("filenameApplyRecommended")->click();
     QCOMPARE(tree->model()->index(0, 1).data().toString(), QString::fromUtf8("你好"));
-    page.findChild<ElaPushButton*>("filenameRestoreOriginals")->click();
+    page.findChild<QPushButton*>("filenameRestoreOriginals")->click();
     QCOMPARE(tree->model()->index(0, 1).data().toString(), QString::fromUtf8("浣犲ソ"));
     const auto folder = tree->model()->index(0, 0); QCOMPARE(folder.data().toString(), QString("浣犲ソ"));
     auto choose = [&page](const QString& name) {
         for (int i = 1; i <= 5; ++i) {
-            if (auto* b = page.findChild<ElaPushButton*>(QString("filenameCandidate%1").arg(i)); b->isEnabled() && b->toolTip() == name) {
+            if (auto* b = page.findChild<QPushButton*>(QString("filenameCandidate%1").arg(i)); b->isEnabled() && b->toolTip() == name) {
                 b->click(); return true;
             }
         }
@@ -1083,9 +1148,9 @@ void TestUi::filenameRecoveryWorkflow()
     }
     QVERIFY(file.isValid()); tree->setCurrentIndex(file); QVERIFY(choose("你好.txt"));
     QVERIFY(details->toPlainText().contains("你好/你好.txt"));
-    field->setText("other.txt"); page.findChild<ElaPushButton*>("filenameApplyName")->click();
+    field->setText("other.txt"); page.findChild<QPushButton*>("filenameApplyName")->click();
     QVERIFY(!exportButton->isEnabled()); QVERIFY(details->toPlainText().contains("名称冲突"));
-    field->setText("../escape"); page.findChild<ElaPushButton*>("filenameApplyName")->click(); QVERIFY(!exportButton->isEnabled());
+    field->setText("../escape"); page.findChild<QPushButton*>("filenameApplyName")->click(); QVERIFY(!exportButton->isEnabled());
     QVERIFY(choose("你好.txt")); QVERIFY(exportButton->isEnabled());
     QVERIFY(testui::saveUiShot(&page, "filename-recovery-preview.png"));
     names->exportCopy(output); QTRY_VERIFY_WITH_TIMEOUT(rescan->isEnabled(), 5000);
@@ -1093,20 +1158,20 @@ void TestUi::filenameRecoveryWorkflow()
     { QFile f(output + "/你好/你好.txt"); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("bytes stay unchanged\r\n")); }
     QVERIFY(QFileInfo::exists(root + "/浣犲ソ/浣犲ソ.txt")); QVERIFY(!QFileInfo::exists(root + "/你好"));
     names->exportCopy(output); QTRY_VERIFY_WITH_TIMEOUT(rescan->isEnabled(), 5000); QVERIFY2(status->text().contains("输出已存在"), qPrintable(status->text()));
-    QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(mode->text(), QString("File and folder names"));
+    QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(mode->text(), QString("Names")); QCOMPARE(mode->toolTip(), QString("File and folder names"));
     QCOMPARE(tree->model()->headerData(1, Qt::Horizontal).toString(), QString("Proposed name"));
 }
 void TestUi::clipboardSourceWorkflow()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("clipboard-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 900); page.show();
-    auto* mode = page.findChild<ElaPushButton*>("mojibakeClipboardMode"); QCOMPARE(mode->text(), QString("剪贴板")); mode->click();
+    auto* mode = page.findChild<QPushButton*>("mojibakeClipboardMode"); QCOMPARE(mode->text(), QString("剪贴板")); mode->click();
     auto* clipboardPage = page.findChild<ClipboardSourcePage*>(); QVERIFY(clipboardPage);
     auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput"); input->setPlainText("keep current input");
-    auto* read = page.findChild<ElaPushButton*>("clipboardRead");
-    auto* use = page.findChild<ElaPushButton*>("clipboardUse");
-    auto* plain = page.findChild<ElaPushButton*>("clipboardPlain");
-    auto* html = page.findChild<ElaPushButton*>("clipboardHtml");
+    auto* read = page.findChild<QPushButton*>("clipboardRead");
+    auto* use = page.findChild<QPushButton*>("clipboardUse");
+    auto* plain = page.findChild<QPushButton*>("clipboardPlain");
+    auto* html = page.findChild<QPushButton*>("clipboardHtml");
     auto* details = page.findChild<ElaPlainTextEdit*>("clipboardDetails");
     auto* status = page.findChild<QLabel*>("clipboardStatus");
     QVERIFY(!use->isEnabled()); QVERIFY(status->text().contains("不会自动监听"));
@@ -1117,8 +1182,8 @@ void TestUi::clipboardSourceWorkflow()
     html->click(); QVERIFY(html->isChecked()); QVERIFY(!plain->isChecked());
     QVERIFY(testui::saveUiShot(&page, "clipboard-source-preview.png"));
     use->click(); QCOMPARE(input->toPlainText(), QString("你好")); QCOMPARE(page.findChild<QStackedWidget*>("mojibakeSources")->currentIndex(), 0);
-    QVERIFY(!page.findChild<ElaPushButton*>("mojibakeCandidate1")->isEnabled()); // Reading/importing does not start analysis.
-    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze"); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
+    QVERIFY(!page.findChild<QPushButton*>("mojibakeCandidate1")->isEnabled()); // Reading/importing does not start analysis.
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze"); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QCOMPARE(page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), QString("你好"));
     mode->click(); plain->click(); use->click(); QCOMPARE(input->toPlainText(), QString("浣犲ソ"));
     analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000); QCOMPARE(page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), QString("你好"));
@@ -1132,7 +1197,7 @@ void TestUi::clipboardSourceWorkflow()
     mime.setText(QString(100 * 1024, 'a')); clipboardPage->inspect(mime); QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 5000);
     QVERIFY(page.findChild<ElaPlainTextEdit*>("clipboardPlainPreview")->toPlainText().size() <= 32768); QVERIFY(details->toPlainText().contains("完整文本"));
     use->click(); QCOMPARE(input->toPlainText().size(), 100 * 1024);
-    mode->click(); page.findChild<ElaPushButton*>("clipboardClear")->click(); QVERIFY(!use->isEnabled()); QCOMPARE(input->toPlainText().size(), 100 * 1024);
+    mode->click(); page.findChild<QPushButton*>("clipboardClear")->click(); QVERIFY(!use->isEnabled()); QCOMPARE(input->toPlainText().size(), 100 * 1024);
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(mode->text(), QString("Clipboard")); QCOMPARE(read->text(), QString("Read clipboard"));
     page.resize(640, 480); QCoreApplication::processEvents(); QVERIFY(testui::saveUiShot(&page, "clipboard-source-small.png"));
     // A worker only owns captured values; destroying a page during extraction is safe.
@@ -1142,36 +1207,36 @@ void TestUi::diagnosticReportWorkflow()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("report-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1100); page.show();
-    auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput"); auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput"); auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
     auto* report = page.findChild<DiagnosticReportWidget*>("textDiagnosticReport"); QVERIFY(report);
-    auto* exportButton = report->findChild<ElaPushButton*>("diagnosticExport"); QVERIFY(!exportButton->isEnabled());
+    auto* exportButton = report->findChild<QPushButton*>("diagnosticExport"); QVERIFY(!exportButton->isEnabled());
     input->setPlainText("浣犲ソ"); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
-    page.findChild<ElaPushButton*>("mojibakeDetails")->click(); // The report sits with the recovery process.
+    page.findChild<QPushButton*>("mojibakeDetails")->click(); // The report sits with the recovery process.
     QVERIFY(exportButton->isEnabled()); QVERIFY(report->findChild<QLabel*>("diagnosticSummary")->text().contains("Unicode 文本"));
     const auto destination = dir.filePath("diagnostic.json"); QVERIFY(report->exportReport(destination));
     QVERIFY(report->findChild<QLabel*>("diagnosticExportStatus")->isVisible());
     { QFile file(destination); QVERIFY(file.open(QIODevice::ReadOnly)); const auto bytes = file.readAll(); QVERIFY(!bytes.contains(QString("浣犲ソ").toUtf8())); QCOMPARE(QJsonDocument::fromJson(bytes).object()["selected_candidate"].toInt(), 1); }
-    page.findChild<ElaPushButton*>("mojibakeCandidate2")->click(); QVERIFY(report->exportReport(dir.filePath("alternative.json")));
+    page.findChild<QPushButton*>("mojibakeCandidate2")->click(); QVERIFY(report->exportReport(dir.filePath("alternative.json")));
     { QFile file(dir.filePath("alternative.json")); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QJsonDocument::fromJson(file.readAll()).object()["selected_candidate"].toInt(), 2); }
     QVERIFY(!report->exportReport(destination)); input->setPlainText("changed"); QVERIFY(!exportButton->isEnabled());
     const auto source = dir.filePath("utf8.txt"); { QFile file(source); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(QString("正常文字").toUtf8()); }
-    page.findChild<ElaPushButton*>("mojibakeFileMode")->click(); page.findChild<TextFileRecoveryPage*>()->openFile(source);
-    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAnalyze")->isEnabled(), 5000);
+    page.findChild<QPushButton*>("mojibakeFileMode")->click(); page.findChild<TextFileRecoveryPage*>()->openFile(source);
+    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("fileRecoveryAnalyze")->isEnabled(), 5000);
     auto* fileReport = page.findChild<DiagnosticReportWidget*>("fileDiagnosticReport"); QVERIFY(fileReport->findChild<QLabel*>("diagnosticSummary")->text().contains("原始文件字节"));
     QVERIFY(!fileReport->exportReport(source));
-    page.findChild<ElaPushButton*>("mojibakeClipboardMode")->click(); QMimeData mime; mime.setText("normal");
-    page.findChild<ClipboardSourcePage*>()->inspect(mime); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("clipboardRead")->isEnabled(), 5000);
+    page.findChild<QPushButton*>("mojibakeClipboardMode")->click(); QMimeData mime; mime.setText("normal");
+    page.findChild<ClipboardSourcePage*>()->inspect(mime); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("clipboardRead")->isEnabled(), 5000);
     auto* clipboardReport = page.findChild<DiagnosticReportWidget*>("clipboardDiagnosticReport");
     QVERIFY(clipboardReport->findChild<QLabel*>("diagnosticSummary")->text().contains("尚未运行"));
-    page.findChild<ElaPushButton*>("clipboardClear")->click(); QVERIFY(!clipboardReport->findChild<ElaPushButton*>("diagnosticExport")->isEnabled());
-    page.findChild<ElaPushButton*>("mojibakeNameMode")->click(); const auto root = dir.filePath("names"); QVERIFY(QDir().mkdir(root));
+    page.findChild<QPushButton*>("clipboardClear")->click(); QVERIFY(!clipboardReport->findChild<QPushButton*>("diagnosticExport")->isEnabled());
+    page.findChild<QPushButton*>("mojibakeNameMode")->click(); const auto root = dir.filePath("names"); QVERIFY(QDir().mkdir(root));
     { QFile file(root + "/浣犲ソ.txt"); QVERIFY(file.open(QIODevice::WriteOnly)); file.write("body"); }
-    page.findChild<FilenameRecoveryPage*>()->scanDirectory(root); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("filenameRescan")->isEnabled(), 5000);
+    page.findChild<FilenameRecoveryPage*>()->scanDirectory(root); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<QPushButton*>("filenameRescan")->isEnabled(), 5000);
     auto* nameReport = page.findChild<DiagnosticReportWidget*>("nameDiagnosticReport"); QVERIFY(nameReport->exportReport(dir.filePath("names.json")));
-    auto* field = page.findChild<ElaLineEdit*>("filenameProposedName"); field->setText("CON.txt"); page.findChild<ElaPushButton*>("filenameApplyName")->click();
+    auto* field = page.findChild<ElaLineEdit*>("filenameProposedName"); field->setText("CON.txt"); page.findChild<QPushButton*>("filenameApplyName")->click();
     QVERIFY(nameReport->findChild<QLabel*>("diagnosticSummary")->text().contains("操作受阻"));
     QVERIFY(testui::saveUiShot(&page, "diagnostic-report-preview.png"));
-    QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(nameReport->findChild<ElaPushButton*>("diagnosticExport")->text(), QString("Export diagnostic report…"));
+    QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(nameReport->findChild<QPushButton*>("diagnosticExport")->text(), QString("Export diagnostic report…"));
     QVERIFY(nameReport->findChild<QLabel*>("diagnosticSummary")->text().contains("Blocked"));
 }
 void TestUi::batchFileRecoveryWorkflow()
@@ -1189,22 +1254,22 @@ void TestUi::batchFileRecoveryWorkflow()
     { QFile f(root + "/c_bin.dat"); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(QByteArray("\x00\x01\x02\x03\x04\x05", 6)); }
 
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
-    auto* mode = page.findChild<ElaPushButton*>("mojibakeBatchMode");
+    auto* mode = page.findChild<QPushButton*>("mojibakeBatchMode");
     QVERIFY(mode); QCOMPARE(mode->text(), QString::fromUtf8("批量文件"));
     mode->click();
     auto* batch = page.findChild<BatchFileRecoveryPage*>();
     QVERIFY(batch);
     batch->scanDirectory(root);
-    auto* exportBtn = batch->findChild<ElaPushButton*>("batchExport");
+    auto* exportBtn = batch->findChild<QPushButton*>("batchExport");
     QTRY_VERIFY_WITH_TIMEOUT(exportBtn->isEnabled(), 8000);
     QVERIFY(batch->findChild<QLabel*>("batchSummary")->text().contains("2"));
     QVERIFY(!batch->findChild<ElaPlainTextEdit*>("batchPreview")->toPlainText().isEmpty());
 
     // Select repaired only -> deselects plain GBK file, keeps garbled file.
-    batch->findChild<ElaPushButton*>("batchSelectRepaired")->click();
+    batch->findChild<QPushButton*>("batchSelectRepaired")->click();
     QVERIFY(batch->findChild<QLabel*>("batchSummary")->text().contains(QString::fromUtf8("已选 1 个转换")));
     // Select all text -> back to 2 files.
-    batch->findChild<ElaPushButton*>("batchSelectAll")->click();
+    batch->findChild<QPushButton*>("batchSelectAll")->click();
     QVERIFY(batch->findChild<QLabel*>("batchSummary")->text().contains(QString::fromUtf8("已选 2 个转换")));
 
     const QString out = dir.filePath("converted");
@@ -1261,13 +1326,13 @@ void TestUi::zipArchiveRecoveryWorkflow()
     { QFile f(zipPath); QVERIFY(f.open(QIODevice::WriteOnly)); QCOMPARE(f.write(archive), archive.size()); }
 
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
-    auto* mode = page.findChild<ElaPushButton*>("mojibakeZipMode");
-    QVERIFY(mode); QCOMPARE(mode->text(), QString::fromUtf8("ZIP 压缩包"));
+    auto* mode = page.findChild<QPushButton*>("mojibakeZipMode");
+    QVERIFY(mode); QCOMPARE(mode->text(), QString("ZIP")); QCOMPARE(mode->toolTip(), QString::fromUtf8("ZIP 压缩包"));
     mode->click();
     auto* zipPage = page.findChild<ZipArchiveRecoveryPage*>();
     QVERIFY(zipPage);
     zipPage->openArchive(zipPath);
-    auto* exportBtn = zipPage->findChild<ElaPushButton*>("zipExport");
+    auto* exportBtn = zipPage->findChild<QPushButton*>("zipExport");
     QTRY_VERIFY_WITH_TIMEOUT(exportBtn->isEnabled(), 8000);
     auto* tree = zipPage->findChild<QTreeView*>("zipTree");
     QVERIFY(tree && tree->model()->rowCount() == 1);
@@ -1281,6 +1346,6 @@ void TestUi::zipArchiveRecoveryWorkflow()
     { QFile f(out + QString::fromUtf8("/日本語/表示テスト.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("sjis data")); }
     { QFile f(out + QString::fromUtf8("/日本語/中文说明.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("gbk data")); }
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents();
-    QCOMPARE(mode->text(), QString("ZIP archive"));
+    QCOMPARE(mode->toolTip(), QString("ZIP archive"));
 }
 #include "TestUiMojibake.moc"

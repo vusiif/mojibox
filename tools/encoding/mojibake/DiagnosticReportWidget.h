@@ -2,7 +2,7 @@
 #include "DiagnosticReport.h"
 #include <QWidget>
 class QLabel;
-class ElaPushButton;
+class QPushButton;
 class DiagnosticReportWidget : public QWidget {
     Q_OBJECT
 public:
@@ -15,5 +15,5 @@ private:
     void refresh();
     mojibake::DiagnosticReport m_report;
     QLabel *m_summary, *m_notice, *m_status;
-    ElaPushButton* m_export;
+    QPushButton* m_export;
 };

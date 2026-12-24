@@ -116,7 +116,7 @@ constexpr struct {
     {"case", createToolPage<case_converter::CasePage>, 0},
     {"delimiter", createToolPage<delimiter_tool::DelimiterPage>, 0},
     {"base64", createToolPage<Base64Page>, 0},
-    {"mojibake", createToolPage<MojibakePage>, 0},
+    {"mojibake", createToolPage<MojibakePage>, 6},
     {"text.style_converter", createToolPage<TextStylePage>, 0},
     {"voice_designer", createToolPage<VoiceDesignerPage>, 0},
     {"character_art", createToolPage<CharacterArtPage>, 0},
@@ -162,7 +162,7 @@ void TestUi::compactToolPages()
     auto* scroll = page->findChild<ElaScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
     if (!scroll && QByteArrayView(spec.id) == "mojibake") {
         auto* sources = page->findChild<QStackedWidget*>("mojibakeSources");
-        scroll = sources ? sources->findChild<ElaScrollArea*>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
+        scroll = sources ? sources->currentWidget()->findChild<ElaScrollArea*>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
     }
     QVERIFY(scroll);
     QCOMPARE(scroll->verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);

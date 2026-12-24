@@ -164,6 +164,8 @@ public:
     void reset();  // cancel and forget any result
     bool hasResult() const { return !m_text.isEmpty(); }
     bool refined() const { return m_refining; }
+    // Stopped before every section was asked: refine() continues with the rest.
+    bool refinementIncomplete() const { return !m_busy && m_refining && m_done + m_failed < m_needed; }
     QString text() const { return m_text; }
     QString receivedText() const;
     quint64 revision() const { return m_revision; }  // changes whenever text() or evidence() does

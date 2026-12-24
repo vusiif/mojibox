@@ -1,20 +1,20 @@
 #include "DiagnosticReportWidget.h"
-#include "UiTheme.h"
-#include <ElaPushButton.h>
+#include "ToolFrame.h"
 #include <QLabel>
+#include <QPushButton>
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QEvent>
 #include <QPointer>
 DiagnosticReportWidget::DiagnosticReportWidget(QWidget* parent) : QWidget(parent) {
-    auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(6);
-    m_summary = ui::label({}, 10, ui::Tone::Primary, this); m_summary->setTextFormat(Qt::PlainText);
+    auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(4);
+    m_summary = ui::label({}, ui::kBodySize, ui::Tone::Primary, this); m_summary->setTextFormat(Qt::PlainText);
     m_summary->setObjectName("diagnosticSummary"); m_summary->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_notice = ui::label({}, 9, ui::Tone::Secondary, this); m_status = ui::label({}, 9, ui::Tone::Secondary, this); m_status->setTextFormat(Qt::PlainText);
+    m_notice = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, this); m_status = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, this); m_status->setTextFormat(Qt::PlainText);
     m_status->setObjectName("diagnosticExportStatus");
-    m_export = new ElaPushButton(this); m_export->setObjectName("diagnosticExport");
+    m_export = ui::flatButton(this, "diagnosticExport", ElaIconType::None, ui::FlatKind::Outline);
     layout->addWidget(m_summary); layout->addWidget(m_notice); layout->addWidget(m_export, 0, Qt::AlignLeft); layout->addWidget(m_status);
-    connect(m_export, &ElaPushButton::clicked, this, [this] {
+    connect(m_export, &QPushButton::clicked, this, [this] {
         QPointer<DiagnosticReportWidget> safeThis(this);
         QFileDialog dialog(nullptr, tr("Export diagnostic report"), "toolbox-diagnosis.json", tr("JSON report (*.json)"));
         if (testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);

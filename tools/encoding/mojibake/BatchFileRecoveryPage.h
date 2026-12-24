@@ -1,19 +1,16 @@
 #pragma once
 #include "BatchFileRecovery.h"
+#include "PlanView.h"
 #include <QFutureWatcher>
 #include <QTimer>
 #include <QWidget>
-#include <array>
 class ElaCheckBox;
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPlainTextEdit;
-namespace ui { class FunProgressBar; }
-class ElaPushButton;
-class ElaTreeView;
 class QLabel;
+class QPushButton;
 class QStandardItem;
-class QStandardItemModel;
 class BatchFileRecoveryPage : public QWidget {
     Q_OBJECT
 public:
@@ -27,6 +24,7 @@ protected:
     void dropEvent(QDropEvent* event) override;
 private:
     void retranslate();
+    void chooseDirectory();
     void rebuildTree();
     void refreshRows();
     void refresh();
@@ -40,17 +38,13 @@ private:
     QString stateLabel(const mojibake::BatchEntry& entry) const;
     QString actionLabel(const mojibake::BatchEntry& entry) const;
 
-    QLabel *m_title, *m_description, *m_path, *m_status, *m_sourceLabel, *m_filterLabel;
-    QLabel *m_planLabel, *m_summary, *m_outputLabel, *m_newlineLabel, *m_bomLabel, *m_previewLabel;
-    ElaPushButton *m_open, *m_rescan, *m_cancel, *m_selectAll, *m_selectRepaired, *m_deselectAll, *m_export;
+    PlanView m_view;
+    QLabel *m_sourceLabel, *m_filterLabel, *m_outputLabel, *m_newlineLabel, *m_bomLabel;
+    QPushButton *m_selectAll, *m_selectRepaired, *m_deselectAll;
     ElaComboBox *m_source, *m_output, *m_newlines, *m_bomPolicy;
     ElaLineEdit* m_filter;
     ElaCheckBox* m_copyUnchanged;
-    ui::FunProgressBar* m_progress;
-    ElaTreeView* m_tree;
-    QStandardItemModel* m_model;
-    std::array<ElaPushButton*, 5> m_candidates;
-    ElaPlainTextEdit *m_preview, *m_details;
+    ElaPlainTextEdit* m_preview;
     QList<QStandardItem*> m_rows;
     mojibake::BatchPlan m_plan;
     mojibake::BatchExportResult m_exportResult;

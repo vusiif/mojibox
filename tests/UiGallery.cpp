@@ -35,6 +35,8 @@
 #include <QMenu>
 #include <QPdfWriter>
 #include <QPushButton>
+#include <QStackedWidget>
+#include <QStringConverter>
 #include <QScrollBar>
 #include <QSettings>
 #include <QScopeGuard>
@@ -181,7 +183,39 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
     };
     out.mkpath("example");
     const QDir files(out.absoluteFilePath("example"));
-    if (id == "encoding.base64") {
+    if (id == "encoding.mojibake") {
+        const auto lost = [](const QString& text) {
+            QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+            return QString(utf8(gbk(text)));
+        };
+        const auto write = [&files](const QString& name, const QByteArray& bytes) {
+            files.mkpath(QFileInfo(name).path());
+            if (QFile file(files.filePath(name)); file.open(QIODevice::WriteOnly)) file.write(bytes);
+        };
+        const auto damaged = lost(QStringLiteral("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板娘正在收拾柜台。"));
+        if (auto* input = page->findChild<QPlainTextEdit*>("mojibakeInput")) input->setPlainText(damaged);
+        if (auto* analyze = page->findChild<QPushButton*>("mojibakeAnalyze")) analyze->click();
+        write("damaged.txt", damaged.toUtf8());
+        write("mixed/浣犲ソ/浣犲ソ.txt", QByteArray("body"));
+        write("mixed/notes.txt", QStringLiteral("浣犲ソ锛屼笘鐣�").toUtf8());
+        const auto dropInto = [page](const char* child, const QString& path) {
+            auto* tree = page->findChild<QWidget*>(child);
+            auto* sources = page->findChild<QStackedWidget*>("mojibakeSources");
+            if (!tree || !sources) return;
+            QMimeData mime; mime.setUrls({QUrl::fromLocalFile(path)});
+            for (int i = 0; i < sources->count(); ++i) {
+                if (!sources->widget(i)->isAncestorOf(tree)) continue;
+                QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(sources->widget(i), &enter);
+                QDropEvent event(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(sources->widget(i), &event);
+            }
+        };
+        dropInto("fileRecoveryPreview", files.filePath("damaged.txt"));
+        dropInto("batchTree", files.filePath("mixed"));
+        dropInto("filenameTree", files.filePath("mixed"));
+        settle(2500);
+    } else if (id == "encoding.base64") {
         if (auto* input = page->findChild<QPlainTextEdit*>("inputText")) input->setPlainText(QStringLiteral("你好，Toolbox！"));
     } else if (id == "dev.tree") {
         for (const auto* name : {"src/main.cpp", "src/ui/Page.cpp", "docs/readme.md", "notes.txt"}) {

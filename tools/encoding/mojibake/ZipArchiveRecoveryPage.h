@@ -1,21 +1,17 @@
 #pragma once
+#include "PlanView.h"
 #include "ZipArchiveRecovery.h"
 #include <QFutureWatcher>
 #include <QTimer>
 #include <QWidget>
-#include <array>
 
 class ElaComboBox;
 class ElaLineEdit;
-class ElaPlainTextEdit;
-namespace ui { class FunProgressBar; }
-class ElaPushButton;
-class ElaTreeView;
 class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
+class QPushButton;
 class QStandardItem;
-class QStandardItemModel;
 
 class ZipArchiveRecoveryPage : public QWidget {
     Q_OBJECT
@@ -32,6 +28,7 @@ protected:
 
 private:
     void retranslate();
+    void chooseArchive();
     void rebuildTree();
     void refreshPlan();
     void refresh();
@@ -40,16 +37,11 @@ private:
     bool busy() const;
     QString encodingLabel(const mojibake::ZipEntry& entry) const;
 
-    QLabel *m_title, *m_description, *m_path, *m_status, *m_planLabel, *m_summary, *m_nameLabel, *m_folderEncLabel;
-    ElaPushButton *m_open, *m_rescan, *m_cancel, *m_applyRecommended, *m_applyFolderEncoding;
-    ElaPushButton *m_applyName, *m_resetName, *m_export;
+    PlanView m_view;
+    QLabel *m_nameLabel, *m_folderEncLabel;
+    QPushButton *m_applyRecommended, *m_applyFolderEncoding, *m_applyName, *m_resetName;
     ElaComboBox* m_folderEncoding;
-    ui::FunProgressBar* m_progress;
-    ElaTreeView* m_tree;
-    QStandardItemModel* m_model;
     ElaLineEdit* m_name;
-    ElaPlainTextEdit* m_details;
-    std::array<ElaPushButton*, 5> m_candidates;
     QList<QStandardItem*> m_rows;
 
     mojibake::ZipPlan m_plan;

@@ -1,10 +1,11 @@
 #pragma once
 #include <ElaPushButton.h>
 #include <ElaPlainTextEdit.h>
-#include <QBoxLayout>
 #include <QList>
 #include <QWidget>
 #include <optional>
+class ElaScrollArea;
+class QHBoxLayout;
 class QLabel;
 class QButtonGroup;
 class QVBoxLayout;
@@ -19,14 +20,17 @@ struct WorkspaceCandidate {
     QByteArray evidence;  // optional per-QChar mojibake::CharEvidence or EvidenceView::FoundMark
     double score = -1;    // < 0 hides the score bar
 };
-// A checkable card: title and badge, one-line evidence summary, preview and score bar.
+// A checkable card: title and badge, one-line evidence summary and, if there is a
+// text, a preview of it with a score bar.
 class CandidateCard : public ElaPushButton {
     Q_OBJECT
 public:
     explicit CandidateCard(QWidget* parent = nullptr);
     void setContent(const WorkspaceCandidate& content);
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return {120, sizeHint().height()}; }  // the texts are elided
 protected:
+    void changeEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
@@ -68,12 +72,17 @@ public:
     EvidenceView* preview() const { return m_preview; }
     void setPreviewLimit(const qsizetype limit) { m_limit = limit; }
     qsizetype shownCharacters() const { return m_shown; }
-    void setPlaceholder(const QString& text);
+    // The line above the preview, for what can be done with the text.
+    QHBoxLayout* actions() const { return m_actions; }
+    // Shown in place of the text while showDetails(true).
+    void setDetails(QWidget* details);
+    void showDetails(bool on);
     ElaPushButton* card(int index) const;
 signals:
     void selectionChanged(int index);
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 private:
     const WorkspaceCandidate* candidate(int index) const;  // null if that slot is empty
     void showSelected();
@@ -83,8 +92,11 @@ private:
     QList<CandidateCard*> m_cards;  // LocalSlots local cards, then the AI, the found and the guess card
     QButtonGroup* m_group;
     EvidenceView* m_preview;
-    QBoxLayout* m_footer = nullptr;
-    QLabel *m_listTitle, *m_legend, *m_stats;
+    QWidget *m_list, *m_reading, *m_details = nullptr;
+    ElaScrollArea* m_scroll;
+    QVBoxLayout* m_column;
+    QHBoxLayout* m_actions;
+    QLabel *m_listTitle, *m_previewTitle, *m_legend, *m_stats;
     int m_selected = -1, m_lastShown = -1;
     qsizetype m_limit = 32768, m_shown = 0;
 };

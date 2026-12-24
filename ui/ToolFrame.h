@@ -51,6 +51,8 @@ public:
     [[nodiscard]] QWidget* box() const { return m_box; }
     void setModified(bool modified);
     void setExpanded(bool expanded);
+    // Says what is folded away; "More options" without one.
+    void setTitle(const QString& title);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -59,6 +61,7 @@ private:
     void refresh();
     QPushButton* m_toggle;
     QWidget* m_box;
+    QString m_title;
     bool m_modified = false;
 };
 
@@ -82,8 +85,11 @@ QLabel* valueLabel(QWidget* parent, int pointSize = kBodySize, bool bold = false
 class ToolFrame final : public QObject {
     Q_DECLARE_TR_FUNCTIONS(ui::ToolFrame)
 public:
-    explicit ToolFrame(QWidget* page);
+    // With pages, the frame is only the title line above them: each of these pages
+    // has a frame of its own, without a title line, for its middle and its bar.
+    explicit ToolFrame(QWidget* page, QWidget* pages = nullptr);
     void setTitle(const QString& title, const QString& help);
+    void hideTitle() { m_header->hide(); }
     void setMode(QWidget* mode);
     // Adds a choice to the switch in the title line and returns the part of the page it shows.
     QVBoxLayout* addMode(const char* name);
@@ -102,6 +108,8 @@ public:
     void setStatus(const QString& text, Tone tone = Tone::Secondary);
     // Puts text on the clipboard and says so in the status line.
     void copy(const QString& text);
+    // A second text beside the buttons, below the status.
+    void addStatusLine(QLabel* line);
     void addFooterButton(QWidget* button);
     void addProgress(QWidget* progress);
 
@@ -121,8 +129,8 @@ private:
     QToolButton* m_help;
     QWidget* m_mode = nullptr;
     bool m_modeBelow = false;
-    QWidget* m_content;
-    QVBoxLayout* m_body;
+    QWidget* m_content = nullptr;
+    QVBoxLayout* m_body = nullptr;
     QList<QBoxLayout*> m_splits;
     Segmented* m_modes = nullptr;
     QList<QWidget*> m_modeParts;
@@ -130,6 +138,7 @@ private:
     QFrame* m_footer;
     QVBoxLayout* m_footerRows;
     QHBoxLayout* m_footerRow;
+    QVBoxLayout* m_statusLines;
     QLabel* m_status;
 };
 }

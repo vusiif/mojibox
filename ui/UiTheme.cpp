@@ -407,6 +407,7 @@ void applyGlobalStyleSheet()
         QToolButton[tbKind] { padding: 0 6px; }
         QPushButton[tbKind="outline"], QPushButton[tbKind="slot"] { background: %3; color: %4; border-color: %5; }
         QPushButton[tbKind]:hover, QToolButton[tbKind]:hover { background: %6; color: %4; }
+        QPushButton[tbToggle="true"]:checked { background: %6; color: %4; border-color: %7; }
         QPushButton[tbKind="slot"]:hover { border-color: %7; }
         QPushButton[tbKind]:focus, QToolButton[tbKind]:focus { border-color: %7; }
         QPushButton[tbKind]:disabled { color: %8; }
@@ -757,10 +758,15 @@ QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget*
     font.setPointSize(size);
     result->setFont(font);
     result->setWordWrap(true);
-    setTone(result, tone);
-    onThemeChanged(result, [result] { refreshLabel(result); });
-    new LabelColorKeeper(result);
+    keepTone(result, tone);
     return result;
+}
+
+void ui::keepTone(QLabel* label, const Tone tone)
+{
+    setTone(label, tone);
+    onThemeChanged(label, [label] { refreshLabel(label); });
+    new LabelColorKeeper(label);
 }
 
 void ui::setTone(QLabel* label, Tone tone) { label->setProperty("tone", static_cast<int>(tone)); refreshLabel(label); }

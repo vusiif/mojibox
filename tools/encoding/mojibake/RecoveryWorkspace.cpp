@@ -1,6 +1,7 @@
 #include "RecoveryWorkspace.h"
 #include "LossyGbkRecovery.h"
-#include "UiTheme.h"
+#include "ToolFrame.h"
+#include <ElaScrollArea.h>
 #include <ElaTheme.h>
 #include <QButtonGroup>
 #include <QEvent>
@@ -20,21 +21,34 @@ QString oneLine(QString text) {
     text.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ').replace('\t', ' ');
     return text.left(200);
 }
+QFont sized(QFont font, const int pixels, const bool bold = false) { font.setPixelSize(pixels); font.setBold(bold); return font; }
+constexpr int TitlePixels = 13, NotePixels = 12, CardPadding = 7, LineGap = 2;
 }
 // ------------------------------------------------------------------ card
 CandidateCard::CandidateCard(QWidget* parent) : ElaPushButton(parent) {
     setCheckable(true);
     setCursor(Qt::PointingHandCursor);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setProperty("tbOwnHeight", true);
     setFixedHeight(CandidateCard::sizeHint().height());
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { update(); });
 }
-QSize CandidateCard::sizeHint() const { return {240, 84}; }
+QSize CandidateCard::sizeHint() const {
+    const int note = QFontMetrics(sized(font(), NotePixels)).height();
+    int height = 2 * CardPadding + QFontMetrics(sized(font(), TitlePixels, true)).height() + LineGap + note;
+    if (!m_content.text.isEmpty()) height += LineGap + note + 6;
+    return {200, height};
+}
+void CandidateCard::changeEvent(QEvent* event) {
+    ElaPushButton::changeEvent(event);
+    if (event->type() == QEvent::FontChange) setFixedHeight(CandidateCard::sizeHint().height());
+}
 void CandidateCard::setContent(const WorkspaceCandidate& content) {
     m_content = content;
     // Accessible names and tooltips carry what the custom painting shows.
     setToolTip(content.title + (content.subtitle.isEmpty() ? QString() : "\n" + content.subtitle));
     setAccessibleName(content.title);
+    setFixedHeight(CandidateCard::sizeHint().height());
     update();
 }
 void CandidateCard::enterEvent(QEnterEvent* event) { m_hover = true; update(); ElaPushButton::enterEvent(event); }
@@ -54,10 +68,10 @@ void CandidateCard::paintEvent(QPaintEvent*) {
     }
     p.setPen(QPen(themeColor(on ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBorder), on ? 1.6 : 1.0));
     p.drawPath(shape);
-    const QRect area = rect().adjusted(12, 8, -12, -9);
+    const QRect area = rect().adjusted(10, CardPadding, -10, -CardPadding);
     int top = area.top();
     // Title line with an optional badge.
-    QFont badgeFont = font(); badgeFont.setPixelSize(11); badgeFont.setBold(true);
+    const QFont badgeFont = sized(font(), 11, true);
     int badgeWidth = 0;
     if (!m_content.badge.isEmpty()) {
         const QFontMetrics metrics(badgeFont);
@@ -71,15 +85,15 @@ void CandidateCard::paintEvent(QPaintEvent*) {
         p.setPen(themeColor(accent ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText));
         p.drawText(badge, Qt::AlignCenter, m_content.badge);
     }
-    QFont titleFont = font(); titleFont.setPixelSize(13); titleFont.setBold(true);
+    const QFont titleFont = sized(font(), TitlePixels, true);
     const QFontMetrics titleMetrics(titleFont);
     p.setFont(titleFont);
     p.setPen(themeColor(ElaThemeType::BasicText));
     p.drawText(QRect(area.left(), top, area.width() - badgeWidth - 6, titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
                titleMetrics.elidedText(m_content.title, Qt::ElideRight, area.width() - badgeWidth - 6));
-    top += titleMetrics.height() + 3;
+    top += titleMetrics.height() + LineGap;
     // Evidence summary and score.
-    QFont smallFont = font(); smallFont.setPixelSize(11);
+    const QFont smallFont = sized(font(), NotePixels);
     const QFontMetrics smallMetrics(smallFont);
     p.setFont(smallFont);
     p.setPen(themeColor(ElaThemeType::BasicDetailsText));
@@ -89,14 +103,12 @@ void CandidateCard::paintEvent(QPaintEvent*) {
     p.drawText(QRect(area.left(), top, area.width() - scoreWidth, smallMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
                smallMetrics.elidedText(m_content.subtitle, Qt::ElideRight, area.width() - scoreWidth));
     if (!score.isEmpty()) p.drawText(QRect(area.right() - scoreWidth, top, scoreWidth, smallMetrics.height()), Qt::AlignRight | Qt::AlignVCenter, score);
-    top += smallMetrics.height() + 3;
+    if (m_content.text.isEmpty()) return;
+    top += smallMetrics.height() + LineGap;
     // Preview of the text itself.
-    QFont previewFont = font(); previewFont.setPixelSize(12);
-    const QFontMetrics previewMetrics(previewFont);
-    p.setFont(previewFont);
     p.setPen(themeColor(ElaThemeType::BasicText));
-    p.drawText(QRect(area.left(), top, area.width(), previewMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
-               previewMetrics.elidedText(oneLine(m_content.text), Qt::ElideRight, area.width()));
+    p.drawText(QRect(area.left(), top, area.width(), smallMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
+               smallMetrics.elidedText(oneLine(m_content.text), Qt::ElideRight, area.width()));
     // Score bar: a quality index, not a probability.
     if (m_content.score >= 0) {
         const QRectF track(area.left(), area.bottom() - 2, area.width(), 3);
@@ -192,13 +204,19 @@ qsizetype EvidenceView::show(const QString& text, const QByteArray& evidence, co
 }
 // ---------------------------------------------------------- workspace
 RecoveryWorkspace::RecoveryWorkspace(const QString& prefix, const QString& previewName, QWidget* parent) : QWidget(parent) {
-    auto* layout = new QHBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(14);
-    auto* column = new QVBoxLayout; column->setSpacing(8);
-    m_listTitle = ui::label({}, 10, ui::Tone::Secondary, this);
-    column->addWidget(m_listTitle);
+    auto* layout = new QHBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(12);
+    const auto candidates = ui::makePane(this);
+    m_list = candidates.widget; m_listTitle = candidates.title;
+    m_scroll = new ElaScrollArea(m_list);
+    ui::styleToolScrollArea(m_scroll);
+    m_scroll->setMinimumHeight(150);
+    auto* cards = new QWidget(m_scroll);
+    m_scroll->setWidget(cards);
+    cards->setAutoFillBackground(false); m_scroll->viewport()->setAutoFillBackground(false);
+    auto* column = new QVBoxLayout(cards); column->setContentsMargins(0, 0, 0, 0); column->setSpacing(4);
     m_group = new QButtonGroup(this); m_group->setExclusive(true);
     for (int i = 0; i < Slots; ++i) {
-        auto* card = new CandidateCard(this);
+        auto* card = new CandidateCard(cards);
         card->setObjectName(i < LocalSlots ? QString("%1Candidate%2").arg(prefix).arg(i + 1) : prefix + (i == AiSlot ? "AiCandidate" : i == FoundSlot ? "FoundCandidate" : "GuessCandidate"));
         card->setEnabled(false); card->hide();
         m_cards.append(card); m_group->addButton(card, i);
@@ -207,23 +225,40 @@ RecoveryWorkspace::RecoveryWorkspace(const QString& prefix, const QString& previ
     column->addWidget(m_cards[FoundSlot]); column->addWidget(m_cards[AiSlot]); column->addWidget(m_cards[GuessSlot]);
     for (int i = 0; i < LocalSlots; ++i) column->addWidget(m_cards[i]);
     column->addStretch();
-    auto* list = new QWidget(this); list->setLayout(column); list->setFixedWidth(270);
-    layout->addWidget(list);
-    auto* right = new QVBoxLayout; right->setSpacing(6);
-    m_preview = new EvidenceView(this); m_preview->setObjectName(previewName); m_preview->setMinimumHeight(240);
-    right->addWidget(m_preview, 1);
-    m_footer = new QBoxLayout(QBoxLayout::LeftToRight); m_footer->setSpacing(12);
-    m_legend = ui::label({}, 9, ui::Tone::Secondary, this); m_legend->setTextFormat(Qt::RichText); m_legend->setWordWrap(false);
-    m_stats = ui::label({}, 9, ui::Tone::Secondary, this); m_stats->setObjectName(prefix + "EvidenceStats"); m_stats->setTextFormat(Qt::PlainText);
-    m_footer->addWidget(m_legend); m_footer->addWidget(m_stats, 1);
-    right->addLayout(m_footer);
-    layout->addLayout(right, 1);
+    candidates.body->addWidget(m_scroll, 1);
+    m_list->setFixedWidth(240);
+    layout->addWidget(m_list);
+    const auto text = ui::makePane(this);
+    m_previewTitle = text.title; m_actions = text.header; m_column = text.body;
+    m_reading = new QWidget(text.widget);
+    auto* reading = new QVBoxLayout(m_reading); reading->setContentsMargins(0, 0, 0, 0); reading->setSpacing(4);
+    m_preview = new EvidenceView(m_reading); m_preview->setObjectName(previewName); m_preview->setMinimumHeight(150);
+    reading->addWidget(m_preview, 1);
+    m_legend = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, m_reading); m_legend->setTextFormat(Qt::RichText);
+    m_stats = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, m_reading); m_stats->setObjectName(prefix + "EvidenceStats"); m_stats->setTextFormat(Qt::PlainText);
+    reading->addWidget(m_legend); reading->addWidget(m_stats);
+    m_column->addWidget(m_reading, 1);
+    layout->addWidget(text.widget, 1);
     connect(m_group, &QButtonGroup::idClicked, this, [this](const int id) { select(id); });
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { showSelected(); });
     retranslate();
 }
 ElaPushButton* RecoveryWorkspace::card(const int index) const { return index >= 0 && index < m_cards.size() ? m_cards[index] : nullptr; }
-void RecoveryWorkspace::setPlaceholder(const QString& text) { m_preview->setPlaceholderText(text); }
+void RecoveryWorkspace::setDetails(QWidget* details) {
+    m_details = details;
+    m_details->hide();
+    m_column->addWidget(m_details, 1);
+}
+void RecoveryWorkspace::showDetails(const bool on) {
+    if (!m_details) return;
+    // Hide first: both at once would need more height than either.
+    ui::setVisibleInPage(on ? m_reading : m_details, false);
+    ui::setVisibleInPage(on ? m_details : m_reading, true);
+}
+void RecoveryWorkspace::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    m_list->setFixedWidth(qBound(160, width() * 32 / 100, 280));
+}
 const WorkspaceCandidate* RecoveryWorkspace::candidate(const int index) const {
     if (index == AiSlot) return m_ai ? &*m_ai : nullptr;
     if (index == FoundSlot) return m_found ? &*m_found : nullptr;
@@ -244,7 +279,6 @@ void RecoveryWorkspace::setCandidates(const QList<WorkspaceCandidate>& local, co
     }
     if (m_selected == GuessSlot && !m_guess && m_ai) m_selected = AiSlot;
     if (!candidate(m_selected)) m_selected = !m_local.isEmpty() ? 0 : m_ai ? AiSlot : -1;
-    m_listTitle->setVisible(!m_local.isEmpty() || m_ai || m_found);
     showSelected();
 }
 void RecoveryWorkspace::select(const int index) {
@@ -258,6 +292,7 @@ void RecoveryWorkspace::showSelected() {
     m_group->setExclusive(false);
     for (int i = 0; i < Slots; ++i) m_cards[i]->setChecked(i == m_selected);
     m_group->setExclusive(true);
+    if (m_selected >= 0 && m_selected != m_lastShown) m_scroll->ensureWidgetVisible(m_cards[m_selected], 0, 0);
     const auto* current = candidate(m_selected);
     if (!current) { m_preview->show({}, {}, m_limit); m_shown = 0; m_lastShown = -1; m_legend->clear(); m_stats->clear(); return; }
     // Re-showing the same card (for example as AI chunks arrive) keeps the reading position.
@@ -271,19 +306,15 @@ void RecoveryWorkspace::showSelected() {
     const bool dark = darkTheme();
     const auto mark = [&](const char kind, const QString& name) {
         if (!e.contains(kind)) return;
-        legend << QString("<span style=\"background:%1\">&nbsp;&nbsp;&nbsp;</span>&nbsp;%2").arg(EvidenceView::color(kind, dark).name(), name.toHtmlEscaped());
+        legend << QString("<span style=\"background:%1\">&nbsp;&nbsp;&nbsp;</span>&nbsp;%2").arg(EvidenceView::color(kind, dark).name(), name.toHtmlEscaped().replace(' ', "&nbsp;"));
     };
     const auto chip = [&](const CharEvidence kind, const QString& name) { mark(static_cast<char>(kind), name); };
     if (!e.isEmpty()) {
         chip(CharEvidence::Partial, tr("guessed from one surviving byte"));
         const auto agreed = e.count(static_cast<char>(CharEvidence::Agreed));
         const auto found = e.count(EvidenceView::FoundMark);
-        // Four kinds or more need the whole line; the counts go below.
         const auto drafted = e.count(EvidenceView::DraftMark);
         const auto guessed = e.count(EvidenceView::GuessMark);
-        const bool wide = agreed || found || drafted || guessed;
-        m_footer->setDirection(wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        m_footer->setSpacing(wide ? 2 : 12);
         mark(EvidenceView::FoundMark, tr("from the found original"));
         mark(EvidenceView::DraftMark, tr("provisional, still being written"));
         mark(EvidenceView::GuessMark, tr("made up by AI"));
@@ -297,11 +328,12 @@ void RecoveryWorkspace::showSelected() {
         if (guessed) stats << tr("%1 made up by AI").arg(guessed);
     }
     if (m_shown < current->text.size()) stats << tr("Preview shows the first %1 characters.").arg(m_shown);
-    m_legend->setText(legend.join("&nbsp;&nbsp;&nbsp;"));
+    m_legend->setText(legend.join("&nbsp;&nbsp; "));
     m_legend->setVisible(!legend.isEmpty());
     m_stats->setText(stats.join("  "));
+    m_stats->setVisible(!stats.isEmpty());
 }
-void RecoveryWorkspace::retranslate() { m_listTitle->setText(tr("Candidates")); showSelected(); }
+void RecoveryWorkspace::retranslate() { m_listTitle->setText(tr("Candidates")); m_previewTitle->setText(tr("Text")); showSelected(); }
 void RecoveryWorkspace::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) retranslate();

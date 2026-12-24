@@ -11,6 +11,10 @@
             <source>More options (changed)</source>
             <translation>更多选项（已修改）</translation>
         </message>
+        <message>
+            <source>%1 (changed)</source>
+            <translation>%1（已修改）</translation>
+        </message>
     </context>
     <context>
         <name>Base64Page</name>
@@ -849,16 +853,6 @@
             <translation>HTML 仅提取文字，不加载外部资源。不读取未知格式内容。AI 只能在文本分析页面单独调用。</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/ClipboardSourcePage.cpp" line="114" />
-            <source>Clipboard source analysis</source>
-            <translation>剪贴板来源分析</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/ClipboardSourcePage.cpp" line="115" />
-            <source>Read one snapshot and compare plain text with HTML-extracted text. Choose the text to analyze; reading does not upload it or replace your current input.</source>
-            <translation>读取一次快照，比较纯文本与 HTML 提取文本，再选择要分析的内容。读取不会上传内容，也不会替换当前输入。</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/mojibake/ClipboardSourcePage.cpp" line="116" />
             <source>Read clipboard</source>
             <translation>读取剪贴板</translation>
@@ -872,6 +866,14 @@
             <location filename="../tools/encoding/mojibake/ClipboardSourcePage.cpp" line="116" />
             <source>Use selected text</source>
             <translation>使用所选文本</translation>
+        </message>
+        <message>
+            <source>Compare the plain and the HTML version of what you copied, and use the one that is not garbled. Nothing is uploaded, and your current input stays until you choose.</source>
+            <translation>比较剪贴板里的纯文本和 HTML 两个版本，选用没有乱码的那一个。不会上传；选定之前，原来的输入保持不变。</translation>
+        </message>
+        <message>
+            <source>Formats and details</source>
+            <translation>格式与详情</translation>
         </message>
     </context>
     <context>
@@ -1212,11 +1214,6 @@
             <translation>保留原名</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="157" />
-            <source>No directory selected.</source>
-            <translation>未选择目录。</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="158" />
             <source>Scanning names and hashing file bytes locally: %1 entries, %2 MiB…</source>
             <translation>正在本地扫描名称并计算文件哈希：%1 个条目，%2 MiB…</translation>
@@ -1252,13 +1249,6 @@
             <translation>请选择较小的目录。将复制全部条目，仅更改计划中选定的名称。</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="174" />
-            <source>Candidate %1
-Unavailable</source>
-            <translation>候选 %1
-不可用</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="181" />
             <source>Original relative path: %1</source>
             <translation>原相对路径：%1</translation>
@@ -1276,7 +1266,7 @@ Unavailable</source>
         <message>
             <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="185" />
             <source>Exact inverse verified</source>
-            <translation>已验证精确逆向转换</translation>
+            <translation>可精确还原</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="185" />
@@ -1300,16 +1290,6 @@ Unavailable</source>
             <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="191" />
             <source>Scores rank possibilities, not probabilities. Extensions are preserved in generated file-name candidates. No names or contents are sent to AI.</source>
             <translation>评分用于排序，不是正确率。生成文件名候选时保留扩展名。名称和文件内容不会发送给 AI。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="196" />
-            <source>File and folder name recovery</source>
-            <translation>文件名与文件夹名修复</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="197" />
-            <source>Scan a directory, select name candidates and review the complete plan. Create a new directory copy; file contents stay unchanged. Limits: 1,000 entries, 32 levels, 256 MiB. Links are not followed.</source>
-            <translation>扫描目录、选择名称候选并检查完整计划。创建新目录副本，文件内容保持不变。上限：1,000 个条目、32 层、256 MiB。不跟随链接。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="198" />
@@ -1389,6 +1369,26 @@ Unavailable</source>
         <message>
             <source>Apply to folder</source>
             <translation>应用到当前目录</translation>
+        </message>
+        <message>
+            <source>Drop a folder here to repair the names in it. You review every name, then a copy of the folder is created; the original and all file contents stay unchanged.</source>
+            <translation>把文件夹拖到这里，修复其中的文件名和文件夹名。逐个核对之后再生成副本，原文件夹和文件内容都不会改动。</translation>
+        </message>
+        <message>
+            <source>Limits: 1,000 entries, 32 levels, 256 MiB. Links are not followed.</source>
+            <translation>上限：1,000 个条目、32 层、共 256 MiB；不跟随链接。</translation>
+        </message>
+        <message>
+            <source>Names</source>
+            <translation>文件名</translation>
+        </message>
+        <message>
+            <source>Selected entry</source>
+            <translation>选中的条目</translation>
+        </message>
+        <message>
+            <source>Choose another</source>
+            <translation>换一个</translation>
         </message>
     </context>
     <context>
@@ -2027,18 +2027,14 @@ Unavailable</source>
             <translation>正在填写，尚未核对</translation>
         </message>
         <message>
-            <source>Paste a found original…</source>
-            <translation>粘贴找到的原文…</translation>
-        </message>
-    <message>
         <source>Ask once</source>
         <translation>请求 1 次</translation>
     </message>
-    <message>
+        <message>
         <source>Ask %1 times and vote</source>
         <translation>请求 %1 次并投票</translation>
     </message>
-    <message>
+        <message>
         <source>Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.</source>
         <translation>投票会把每段请求 %1 次，请求数和 token 用量约为 %1 倍。字节全部丢失的字，至少两次回复一致才填入，否则保留 □。2026 年 12 月用 deepseek-flash（低强度思考）实测，填错的字比只请求一次少约 70%，整体正确率相近。</translation>
     </message>
@@ -2101,11 +2097,6 @@ Unavailable</source>
             <translation>取消 AI</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="397" />
-            <source>Clicking AI analysis sends the original text and local candidates to %1 using model %2. Suggestions may contain inferred characters. Run local analysis first.</source>
-            <translation>点击 AI 分析会将原文和本地候选发送至 %1，使用模型 %2。建议可能包含推测字符，请先完成本地分析。</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="390" />
             <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="315" />
             <source>Configure the AI API address and model in Settings first. Local analysis does not upload text.</source>
@@ -2145,11 +2136,6 @@ Unavailable</source>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="429" />
             <source>Recovery process</source>
             <translation>查看恢复过程</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="430" />
-            <source>Paste garbled text here…</source>
-            <translation>在这里粘贴乱码…</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="305" />
@@ -2325,26 +2311,6 @@ Unavailable</source>
             <translation>找回用错编码保存或打开的文字。本地分析完全离线；只有点击 AI 按钮时才会联网。</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="426" />
-            <source>1  Garbled text</source>
-            <translation>1  乱码原文</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="426" />
-            <source>Paste the text exactly as it looks. You can also drop a text file here.</source>
-            <translation>按原样粘贴乱码，不要手动修改；也可以把文本文件直接拖到这里。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="427" />
-            <source>2  Choose a result</source>
-            <translation>2  选择修复结果</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="431" />
-            <source>Results appear here after analysis.</source>
-            <translation>分析后，修复结果会显示在这里。</translation>
-        </message>
-        <message>
             <source>Look for the original first: if the file itself is still intact, open it under “Text file” and it can be restored completely without AI.</source>
             <translation>请先找找原文件：如果文件本身没有损坏，在“文本文件”里打开它就能完整还原，不需要 AI。</translation>
         </message>
@@ -2386,7 +2352,7 @@ Unavailable</source>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="104" />
             <source>Exact inverse verified</source>
-            <translation>已验证精确逆向转换</translation>
+            <translation>可精确还原</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="104" />
@@ -2483,6 +2449,74 @@ Unavailable</source>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="231" />
             <source>Selected clipboard text loaded. Run local analysis before requesting AI.</source>
             <translation>已载入所选剪贴板文本，请先进行本地分析，再决定是否调用 AI。</translation>
+        </message>
+        <message>
+            <source>Names</source>
+            <translation>文件名</translation>
+        </message>
+        <message>
+            <source>ZIP</source>
+            <translation>ZIP</translation>
+        </message>
+        <message>
+            <source>Garbled text</source>
+            <translation>乱码原文</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>粘贴</translation>
+        </message>
+        <message>
+            <source>Paste the garbled text here exactly as it looks, or drop a text file.</source>
+            <translation>把乱码原样粘贴到这里，也可以拖入一个文本文件。</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>修改</translation>
+        </message>
+        <message>
+            <source>Back to the results</source>
+            <translation>返回结果</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>AI analysis sends the text and its local candidates. Its suggestion may contain inferred characters.</source>
+            <translation>AI 分析会发送原文和本地候选结果，给出的建议可能含有推测的文字。</translation>
+        </message>
+        <message>
+            <source>AI can fill lost characters from context. Set the API address and model in Settings first; local analysis never uploads text.</source>
+            <translation>AI 可以根据上下文补出丢失的字，需要先在设置里填好 API 地址和模型。本地分析从不上传文本。</translation>
+        </message>
+        <message>
+            <source>AI refinement sends the damaged text to %1 (about %2 requests) and costs API fees.</source>
+            <translation>AI 精修会把受损文本发送到 %1（约 %2 次请求），产生 API 费用。</translation>
+        </message>
+        <message>
+            <source>The deep guess sends the refined text to %1 in up to %2 requests and costs API fees. It makes up wording for what is left, only so that the text can be read; that is not the original.</source>
+            <translation>深度猜测会把精修后的文本发送到 %1（最多 %2 次请求），产生 API 费用。剩下的字由 AI 猜着补上，只求读得通，不是原文。</translation>
+        </message>
+        <message>
+            <source>The steps in the AI menu send the text to %1 and cost API fees.</source>
+            <translation>AI 菜单里的操作会把文本发送到 %1，产生 API 费用。</translation>
+        </message>
+        <message>
+            <source>AI steps</source>
+            <translation>AI 操作</translation>
+        </message>
+        <message>
+            <source>AI options</source>
+            <translation>AI 选项</translation>
+        </message>
+        <message>
+            <source>Original found…</source>
+            <translation>找到原文了…</translation>
+        </message>
+        <message>
+            <source>Paste the original text you found, to fill in what was lost.</source>
+            <translation>把找到的原文粘贴进来，用它补上丢失的字。</translation>
         </message>
     </context>
     <context>
@@ -2605,6 +2639,10 @@ Unavailable</source>
             <location filename="../tools/encoding/mojibake/RecoveryWorkspace.cpp" line="247" />
             <source>Candidates</source>
             <translation>候选结果</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>文本</translation>
         </message>
     </context>
     <context>
@@ -2824,11 +2862,6 @@ Unavailable</source>
             <translation>生成修复副本</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="238" />
-            <source>No file selected.</source>
-            <translation>尚未选择文件。</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="239" />
             <source>Analyzing file bytes locally…</source>
             <translation>正在本地分析文件字节…</translation>
@@ -3041,39 +3074,9 @@ Unavailable</source>
             <translation>分数只用于排序，不代表概率。只有点击 AI 按钮时，文件内容才会发送给 AI。</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="322" />
-            <source>Analyze a file first. AI is used only when you click it.</source>
-            <translation>请先分析文件。只有点击时才会使用 AI。</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="323" />
             <source>AI suggestions are limited to 16 KiB of text. Damaged GBK files can be refined in chunks of any size.</source>
             <translation>AI 建议只支持 16 KiB 以内的文本；受损的 GBK 文件可以不限大小分段精修。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="324" />
-            <source>Clicking AI analysis sends the decoded text and local candidates to %1.</source>
-            <translation>点击 AI 分析会把解码后的文本和本地候选发送到 %1。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="339" />
-            <source>1  Choose a text file</source>
-            <translation>1  选择文本文件</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="340" />
-            <source>Choose or drop one file. Its bytes are analyzed locally; the source file is never modified, and a repaired copy is saved separately.</source>
-            <translation>选择或拖入一个文件。文件字节只在本地分析，源文件永远不会被修改，修复结果另存为副本。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="341" />
-            <source>2  Choose a result and save a copy</source>
-            <translation>2  选择结果并另存副本</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="349" />
-            <source>Results appear here after a file is analyzed.</source>
-            <translation>分析文件后，结果会显示在这里。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="343" />
@@ -3091,6 +3094,22 @@ Unavailable</source>
         <message>
             <source>Mixed-encoding file detected line by line: %1.</source>
             <translation>检测到逐行混合编码文件：%1。</translation>
+        </message>
+        <message>
+            <source>Drop a text file here. It is analyzed locally and never modified; the repaired text is saved as a copy.</source>
+            <translation>把文本文件拖到这里。只在本地分析，不会改动原文件，修好的内容另存为副本。</translation>
+        </message>
+        <message>
+            <source>Choose another file</source>
+            <translation>换一个文件</translation>
+        </message>
+        <message>
+            <source>Save copy…</source>
+            <translation>保存副本…</translation>
+        </message>
+        <message>
+            <source>Encoding and line breaks</source>
+            <translation>编码与换行</translation>
         </message>
     </context>
     <context>
@@ -9484,10 +9503,6 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>跳过</translation>
         </message>
         <message>
-            <source>No directory selected.</source>
-            <translation>尚未选择目录。</translation>
-        </message>
-        <message>
             <source>%1 selected to convert (%2 repaired) · %3 text · %4 other</source>
             <translation>已选 %1 个转换（%2 个含修复） · %3 个文本 · %4 个其他</translation>
         </message>
@@ -9518,12 +9533,6 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
         <message>
             <source>Choose or drop a directory. Files are analyzed locally; source files are never modified.</source>
             <translation>选择或拖入目录。所有文件均在本地分析，源文件不会被修改。</translation>
-        </message>
-        <message>
-            <source>Candidate %1
-Unavailable</source>
-            <translation>候选 %1
-不可用</translation>
         </message>
         <message>
             <source>Relative path: %1</source>
@@ -9578,14 +9587,6 @@ Unavailable</source>
             <translation>全部批量处理均在本地离线完成，导出前后均对源文件执行 SHA-256 校验。</translation>
         </message>
         <message>
-            <source>1  Choose a directory for batch conversion</source>
-            <translation>1  选择待批量转码的目录</translation>
-        </message>
-        <message>
-            <source>Scan a directory locally to detect encodings and repair mojibake in text files, then export to a new directory. Limits: 1,000 entries, 32 levels, 256 MiB total, 10 MiB per text file. Links are not followed.</source>
-            <translation>本地扫描目录并检测文本编码或修复乱码，最终导出到新目录副本。上限：1,000 个条目、32 层深度、总计 256 MiB、单文本文件 10 MiB，不跟随符号链接。</translation>
-        </message>
-        <message>
             <source>Choose directory</source>
             <translation>选择目录</translation>
         </message>
@@ -9614,10 +9615,6 @@ Unavailable</source>
             <translation>如 txt, md, csv（留空表示全部文本文件）</translation>
         </message>
         <message>
-            <source>2  Review files and export a converted copy</source>
-            <translation>2  核对文件计划并导出转换副本</translation>
-        </message>
-        <message>
             <source>Select all text</source>
             <translation>全选文本</translation>
         </message>
@@ -9644,10 +9641,6 @@ Unavailable</source>
         <message>
             <source>Size</source>
             <translation>大小</translation>
-        </message>
-        <message>
-            <source>Selected file preview</source>
-            <translation>当前选中文件预览</translation>
         </message>
         <message>
             <source>Select a scanned text file to inspect its decoded preview.</source>
@@ -9692,6 +9685,38 @@ Unavailable</source>
         <message>
             <source>Mixed (%1)</source>
             <translation>混合（%1）</translation>
+        </message>
+        <message>
+            <source>Exact inverse verified</source>
+            <translation>可精确还原</translation>
+        </message>
+        <message>
+            <source>Partial or lossy</source>
+            <translation>部分恢复或有损</translation>
+        </message>
+        <message>
+            <source>Drop a folder here. Encodings are detected and mojibake in its text files is repaired; you review the result, then a converted copy of the folder is created.</source>
+            <translation>把文件夹拖到这里。自动识别其中文本文件的编码并修复乱码，核对之后再生成转换好的文件夹副本。</translation>
+        </message>
+        <message>
+            <source>Limits: 1,000 entries, 32 levels, 256 MiB, 10 MiB per text file. Links are not followed.</source>
+            <translation>上限：1,000 个条目、32 层、共 256 MiB，单个文本文件 10 MiB；不跟随链接。</translation>
+        </message>
+        <message>
+            <source>Files</source>
+            <translation>文件</translation>
+        </message>
+        <message>
+            <source>Selected file</source>
+            <translation>选中的文件</translation>
+        </message>
+        <message>
+            <source>Scan and export options</source>
+            <translation>扫描与导出选项</translation>
+        </message>
+        <message>
+            <source>Choose another</source>
+            <translation>换一个</translation>
         </message>
     </context>
     <context>
@@ -10028,10 +10053,6 @@ Unavailable</source>
             <translation>就绪</translation>
         </message>
         <message>
-            <source>No ZIP archive selected.</source>
-            <translation>尚未选择 ZIP 压缩包。</translation>
-        </message>
-        <message>
             <source>%1 entries (%2 files) · %3 decoded · %4 errors%5</source>
             <translation>%1 个条目（%2 个文件）· %3 项待解码 · %4 个错误%5</translation>
         </message>
@@ -10070,12 +10091,6 @@ Unavailable</source>
         <message>
             <source>Choose or drop a ZIP archive. Raw filename bytes are decoded per path segment without touching the archive.</source>
             <translation>选择或拖入 ZIP 压缩包。将直接解析原始文件名字节并按路径段判定编码，不修改原压缩包。</translation>
-        </message>
-        <message>
-            <source>Candidate %1
-Unavailable</source>
-            <translation>候选 %1
-不可用</translation>
         </message>
         <message>
             <source>Planned relative path: %1</source>
@@ -10118,14 +10133,6 @@ Unavailable</source>
             <translation>解压全程离线，校验 SHA-256 与 CRC-32，阻断路径穿越与压缩炸弹，并独占写入全新目录。</translation>
         </message>
         <message>
-            <source>1  Choose a ZIP archive with mixed filename encodings</source>
-            <translation>1  选择混血编码的 ZIP 压缩包</translation>
-        </message>
-        <message>
-            <source>Inspect raw ZIP central directory bytes locally, detect encodings per path segment (UTF-8, GBK, Shift-JIS, Big5, EUC-KR), and extract safely to a new directory. Supports Store and Deflate; limits: 5,000 entries, 32 levels, 512 MiB.</source>
-            <translation>在本地直接解析 ZIP 中央目录裸字节，按路径段自动判定编码（UTF-8 / GBK / Shift-JIS / Big5 / EUC-KR）并安全解压至新目录。支持 Store 与 Deflate；上限：5,000 条目、32 层、512 MiB。</translation>
-        </message>
-        <message>
             <source>Choose ZIP…</source>
             <translation>选择 ZIP…</translation>
         </message>
@@ -10136,10 +10143,6 @@ Unavailable</source>
         <message>
             <source>Cancel</source>
             <translation>取消</translation>
-        </message>
-        <message>
-            <source>2  Review decoded paths and extract safely</source>
-            <translation>2  核对还原路径并安全解压</translation>
         </message>
         <message>
             <source>Apply all recommended</source>
@@ -10184,6 +10187,26 @@ Unavailable</source>
         <message>
             <source>Size</source>
             <translation>大小</translation>
+        </message>
+        <message>
+            <source>Drop a ZIP archive with garbled file names here. The encoding of every name is detected, you review them, then everything is extracted to a new folder.</source>
+            <translation>把文件名乱码的 ZIP 压缩包拖到这里。自动识别每个文件名的编码，核对之后解压到新文件夹。</translation>
+        </message>
+        <message>
+            <source>Limits: Store and Deflate, 5,000 entries, 32 levels, 512 MiB.</source>
+            <translation>支持 Store 和 Deflate；上限：5,000 个条目、32 层、512 MiB。</translation>
+        </message>
+        <message>
+            <source>Content</source>
+            <translation>内容</translation>
+        </message>
+        <message>
+            <source>Selected entry</source>
+            <translation>选中的条目</translation>
+        </message>
+        <message>
+            <source>Choose another</source>
+            <translation>换一个</translation>
         </message>
     </context>
     <context>
