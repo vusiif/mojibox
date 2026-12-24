@@ -614,6 +614,7 @@ void HomePage::rebuildCatalog()
                         || entry.descriptor.name.contains(query, Qt::CaseInsensitive)
                         || descTr.contains(query, Qt::CaseInsensitive)
                         || entry.descriptor.description.contains(query, Qt::CaseInsensitive)
+                        || entry.descriptor.keywords.contains(query, Qt::CaseInsensitive)
                         || groupTr.contains(query, Qt::CaseInsensitive)
                         || entry.groupName.contains(query, Qt::CaseInsensitive)
                         || entry.descriptor.id.contains(query, Qt::CaseInsensitive)) {
@@ -709,7 +710,7 @@ void HomePage::retranslate()
 {
     m_headerChrome->setToolCount(static_cast<int>(m_allTools.size()));
     m_headerChrome->retranslate();
-    m_searchEdit->setPlaceholderText(tr("Search tools by name, category, or function…"));
+    m_searchEdit->setPlaceholderText(tr("Search by name, category, or function; old names work too…"));
     m_pinnedHeading->setText(tr("Pinned"));
     m_recentHeading->setText(tr("Recently Used"));
     m_emptyLabel->setText(tr("No matching tools found."));

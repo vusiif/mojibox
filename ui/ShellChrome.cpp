@@ -751,7 +751,7 @@ void WorkbenchSidebar::rebuildList()
             m_toolButtons.insert(tid, btn);
             m_toolGroupMap.insert(tid, entry.group.id);
             m_toolSearchKeys.insert(tid, (tName + u' ' + tool.name + u' ' + tDesc + u' ' + tool.description
-                                          + u' ' + tid + u' ' + trGroup(entry.group.name) + u' ' + entry.group.name).toLower());
+                                          + u' ' + tool.keywords + u' ' + tid + u' ' + trGroup(entry.group.name) + u' ' + entry.group.name).toLower());
         }
     }
 
@@ -814,7 +814,7 @@ void WorkbenchSidebar::retranslate()
                 btn->setAccessibleName(tName);
             }
             m_toolSearchKeys.insert(tool.id, (tName + u' ' + tool.name + u' ' + tDesc + u' ' + tool.description
-                                              + u' ' + tool.id + u' ' + gTitle + u' ' + entry.group.name).toLower());
+                                              + u' ' + tool.keywords + u' ' + tool.id + u' ' + gTitle + u' ' + entry.group.name).toLower());
         }
     }
     applyFilter();

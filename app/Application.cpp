@@ -39,6 +39,39 @@
 #include "UiTheme.h"
 #include <ElaApplication.h>
 #include <ElaTheme.h>
+#include <QHash>
+namespace {
+// Names used before the tools were renamed; the search boxes still find them.
+QString earlierNames(const QString& id)
+{
+    static const QHash<QString, QString> names = {
+        {"encoding.url", "URL编解码与乱码复原 / URL編解碼與亂碼復原"},
+        {"text.delimiter_checker", "引号与括号闭合检测器 / 分隔符检查 / 引號與括號閉合檢測器 / 分隔符檢查"},
+        {"image.character_art", "字符画生成器 / 字元畫產生器"},
+        {"image.carrier", "图种制作与解离 / 图种工具 / 圖種製作與解離 / 圖種工具"},
+        {"image.phantom_tank", "幻影坦克制作与预览 / 幻影坦克製作與預覽"},
+        {"image.prism_tank", "光棱坦克制作与显示 / 棱镜坦克 / 光棱坦克製作與顯示 / 稜鏡坦克"},
+        {"image.obfuscation", "图片混淆与逆向 / 圖片混淆與逆向"},
+        {"image.cutout", "简易抠图工具 / 简易抠图与纯色背景替换 / 簡易去背工具 / 簡易去背與純色背景替換"},
+        {"image.exif", "EXIF 隐私与元数据 / EXIF 隱私與中繼資料"},
+        {"dev.regex", "正则表达式助手 / 正则表达式构建与测试助手 / 正則表達式助手 / 正則表達式構建與測試助手"},
+        {"dev.tree", "文件树生成器 / 目录树 / 檔案樹生成器 / 目錄樹"},
+        {"dev.kmap", "卡诺图求解器 / 卡諾圖求解器"},
+        {"math.matrix", "矩阵分析与计算器 / 矩阵计算器 / 矩陣分析與計算器 / 矩陣計算器"},
+        {"math.polynomial", "四次以内方程求解器 / 四次以內方程式求解器"},
+        {"math.prime", "分解质因数与素数判定 / 素数工具 / 分解質因數與質數判定 / 質數工具"},
+        {"security.hash", "哈希计算与校验 / 哈希与校验和 / 雜湊計算與校驗 / 雜湊與總和檢查"},
+        {"security.vault", "安全保险箱与加密容器 / 安全保險箱與加密容器"},
+        {"utility.batch_rename", "批量重命名与替换 / 批次重新命名與取代"},
+        {"utility.time", "时间与日期计算器 / 時間與日期計算器"},
+        {"physics.circuit", "并联与阻抗电路计算器 / 电路计算器 / 並聯與阻抗電路計算器 / 電路計算器"},
+        {"casual.dice", "多面骰子模拟器 / 多面骰子模擬器"},
+        {"casual.progress_gallery", "趣味进度条图鉴 / 趣味進度條圖鑑"},
+    };
+    return names.value(id);
+}
+}
+
 Application::Application(int& argc, char** argv, const QString& settingsPath, const bool headless) : QApplication(argc, argv)
 {
     setApplicationName("Toolbox");
@@ -58,6 +91,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
                                      const char* description, auto factory) {
         m_tools->registerTool({.id = QString::fromLatin1(id), .name = QString::fromLatin1(name),
                                .icon = icon, .description = QString::fromLatin1(description),
+                               .keywords = earlierNames(QString::fromLatin1(id)),
                                .factory = std::move(factory)});
     };
     const auto make = [](auto factory) { return factory; };

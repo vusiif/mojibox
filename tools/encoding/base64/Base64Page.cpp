@@ -155,7 +155,7 @@ void Base64Page::retranslate()
     const bool encoding = m_mode->current() == 0;
     m_mode->setText(0, tr("Encode"));
     m_mode->setText(1, tr("Decode"));
-    m_frame->setTitle(tr("Base64"), tr("Encode text to Base64 or decode Base64 to text. The result follows the input; nothing leaves this computer."));
+    m_frame->setTitle(tr("Base64", "page title"), tr("Encode text to Base64 or decode Base64 to text. The result follows the input; nothing leaves this computer."));
     m_inputPane.title->setText(encoding ? tr("Text") : tr("Base64"));
     m_outputPane.title->setText(tr("Result"));
     m_paste->setText(tr("Paste"));

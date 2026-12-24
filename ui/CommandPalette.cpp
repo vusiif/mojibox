@@ -125,7 +125,7 @@ void CommandPalette::rebuildEntries(const QStringList& recentToolIds)
                 : QCoreApplication::translate("ToolDescriptions", tool->description.toUtf8().constData());
             const int recentIdx = recentToolIds.indexOf(tool->id);
             const int prio = recentIdx >= 0 ? (100 - recentIdx) : 10;
-            const QString blob = (title + ' ' + tool->name + ' ' + groupZh + ' ' + section.group.name + ' ' + desc + ' ' + tool->id).toLower();
+            const QString blob = (title + ' ' + tool->name + ' ' + groupZh + ' ' + section.group.name + ' ' + desc + ' ' + tool->keywords + ' ' + tool->id).toLower();
             m_entries.append({
                 .id = tool->id,
                 .title = title,

@@ -59,6 +59,11 @@
             <translation>Base64</translation>
         </message>
         <message>
+            <source>Base64</source>
+            <comment>page title</comment>
+            <translation>Base64 编解码</translation>
+        </message>
+        <message>
             <source>Encode text to Base64 or decode Base64 to text. The result follows the input; nothing leaves this computer.</source>
             <translation>把文字编码为 Base64，或把 Base64 解码为文字。结果随输入更新，全部在本机完成。</translation>
         </message>
@@ -275,7 +280,7 @@
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="163" />
             <source>Character Art Generator</source>
-            <translation>字符画生成器</translation>
+            <translation>字符画</translation>
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="163" />
@@ -1404,8 +1409,8 @@ Unavailable</source>
         </message>
         <message>
             <location filename="../ui/HomePage.cpp" line="632" />
-            <source>Search tools by name, category, or function…</source>
-            <translation>按名称、分类或功能搜索工具…</translation>
+            <source>Search by name, category, or function; old names work too…</source>
+            <translation>按名称、分类或功能搜索，旧名字也能找到…</translation>
         </message>
         <message>
             <location filename="../ui/HomePage.cpp" line="633" />
@@ -3596,7 +3601,7 @@ Unavailable</source>
         <message>
             <location filename="../app/Application.cpp" line="173" />
             <source>Batch Rename &amp; Replace</source>
-            <translation>批量重命名与替换</translation>
+            <translation>批量重命名</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="49" />
@@ -3626,7 +3631,7 @@ Unavailable</source>
         <message>
             <location filename="../app/Application.cpp" line="79" />
             <source>Character Art Generator</source>
-            <translation>字符画生成器</translation>
+            <translation>字符画</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="84" />
@@ -3636,87 +3641,87 @@ Unavailable</source>
         <message>
             <location filename="../app/Application.cpp" line="89" />
             <source>Image Carrier</source>
-            <translation>图种制作与解离</translation>
+            <translation>图种</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="94" />
             <source>Phantom Tank</source>
-            <translation>幻影坦克制作与预览</translation>
+            <translation>幻影坦克</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="99" />
             <source>Prism Tank</source>
-            <translation>光棱坦克制作与显示</translation>
+            <translation>光棱坦克</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="104" />
             <source>Image Obfuscation</source>
-            <translation>图片混淆与逆向</translation>
+            <translation>图片混淆</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="109" />
             <source>Image Cutout</source>
-            <translation>简易抠图工具</translation>
+            <translation>抠图</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="119" />
             <source>Karnaugh Map Solver</source>
-            <translation>卡诺图求解器</translation>
+            <translation>卡诺图</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="124" />
             <source>File Tree Generator</source>
-            <translation>文件树生成器</translation>
+            <translation>文件树</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="129" />
             <source>Regex Assistant</source>
-            <translation>正则表达式助手</translation>
+            <translation>正则助手</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="135" />
             <source>Delimiter &amp; Bracket Checker</source>
-            <translation>引号与括号闭合检测器</translation>
+            <translation>括号引号检查</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="141" />
             <source>Dice Roller</source>
-            <translation>多面骰子模拟器</translation>
+            <translation>掷骰子</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="146" />
             <source>Prime Factorization</source>
-            <translation>分解质因数与素数判定</translation>
+            <translation>素数与分解</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="151" />
             <source>URL Repair &amp; Codec</source>
-            <translation>URL编解码与乱码复原</translation>
+            <translation>URL 编解码</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="156" />
             <source>Hash &amp; Checksum</source>
-            <translation>哈希计算与校验</translation>
+            <translation>哈希校验</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="168" />
             <source>Time &amp; Date Calculator</source>
-            <translation>时间与日期计算器</translation>
+            <translation>时间与日期</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="178" />
             <source>Circuit &amp; Impedance</source>
-            <translation>并联与阻抗电路计算器</translation>
+            <translation>电路计算</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="183" />
             <source>Polynomial Equation Solver</source>
-            <translation>四次以内方程求解器</translation>
+            <translation>多项式求解</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="188" />
             <source>Matrix Analysis &amp; Solver</source>
-            <translation>矩阵分析与计算器</translation>
+            <translation>矩阵计算</translation>
         </message>
         <message>
             <source>Note Calculator</source>
@@ -3725,12 +3730,12 @@ Unavailable</source>
         <message>
             <location filename="../app/Application.cpp" line="162" />
             <source>Secure Vault</source>
-            <translation>安全保险箱与加密容器</translation>
+            <translation>保险箱</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="114" />
             <source>EXIF Privacy Inspector</source>
-            <translation>EXIF 隐私与元数据</translation>
+            <translation>图片元数据</translation>
         </message>
         <message>
             <source>Theme Studio</source>
@@ -3738,7 +3743,7 @@ Unavailable</source>
         </message>
         <message>
             <source>Fun Progress Gallery</source>
-            <translation>趣味进度条图鉴</translation>
+            <translation>进度条图鉴</translation>
         </message>
     </context>
     <context>
@@ -4441,7 +4446,7 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="250" />
             <source>Image Carrier</source>
-            <translation>图种工具</translation>
+            <translation>图种</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="251" />
@@ -4699,7 +4704,7 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="120" />
             <source>Circuit Calculator</source>
-            <translation>电路计算器</translation>
+            <translation>电路计算</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="121" />
@@ -5039,7 +5044,7 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="210" />
             <source>Smart Cutout &amp; Chroma Key</source>
-            <translation>简易抠图与纯色背景替换</translation>
+            <translation>抠图</translation>
         </message>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="211" />
@@ -5424,7 +5429,7 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="354" />
             <source>Delimiter Checker</source>
-            <translation>分隔符检查</translation>
+            <translation>括号引号检查</translation>
         </message>
         <message>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="355" />
@@ -6383,7 +6388,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="132" />
             <source>Matrix Calculator</source>
-            <translation>矩阵计算器</translation>
+            <translation>矩阵计算</translation>
         </message>
         <message>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="133" />
@@ -7695,7 +7700,7 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/math/prime/PrimePage.cpp" line="45" />
             <location filename="../tools/math/prime/PrimePage.cpp" line="331" />
             <source>Prime Numbers</source>
-            <translation>素数工具</translation>
+            <translation>素数与分解</translation>
         </message>
         <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="47" />
@@ -8058,7 +8063,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="511" />
             <source>Prism Tank</source>
-            <translation>棱镜坦克</translation>
+            <translation>光棱坦克</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="512" />
@@ -8501,7 +8506,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="921" />
             <source>Regular Expression Assistant</source>
-            <translation>正则表达式构建与测试助手</translation>
+            <translation>正则助手</translation>
         </message>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="922" />
@@ -8989,7 +8994,7 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/security/hash/HashPage.cpp" line="57" />
             <location filename="../tools/security/hash/HashPage.cpp" line="405" />
             <source>Hash &amp; Checksum</source>
-            <translation>哈希与校验和</translation>
+            <translation>哈希校验</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="58" />
@@ -9357,7 +9362,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="112" />
             <source>Time &amp; Date Calculator</source>
-            <translation>时间与日期计算器</translation>
+            <translation>时间与日期</translation>
         </message>
         <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="113" />
@@ -9711,7 +9716,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="471" />
             <source>Directory Tree</source>
-            <translation>目录树</translation>
+            <translation>文件树</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="472" />
@@ -11893,7 +11898,7 @@ Unavailable</source>
         </message>
         <message>
             <source>Fun Progress Gallery</source>
-            <translation>趣味进度条图鉴</translation>
+            <translation>进度条图鉴</translation>
         </message>
         <message>
             <source>Pause All</source>

@@ -1,12 +1,22 @@
 #include <QTest>
 #include <QTemporaryDir>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
 #include <QSet>
 #include <ElaTheme.h>
 #include "Application.h"
+#include "CommandPalette.h"
+#include "HomePage.h"
+#include "ShellChrome.h"
+#include "tool/ToolPage.h"
 #include "MainWindow.h"
 #include "LazyToolPage.h"
 #include "services/AppSettings.h"
 #include "tool/ToolRegistry.h"
+#include <algorithm>
+#include <memory>
 
 namespace {
 class TestApplication : public QObject {
@@ -15,6 +25,7 @@ public:
     explicit TestApplication(Application& app) : m_app(app) {}
 private slots:
     void registersAllToolsAndOpensPages();
+    void namesAreShortAndTheSameEverywhere();
 private:
     Application& m_app;
 };
@@ -65,6 +76,52 @@ void TestApplication::registersAllToolsAndOpensPages() {
     }
 
     QVERIFY(window->close());
+}
+
+void TestApplication::namesAreShortAndTheSameEverywhere() {
+    const auto all = m_app.tools()->allTools();
+    for (const QString locale : {"zh_CN", "zh_TW"}) {
+        QVERIFY(m_app.settings()->setLocale(locale));
+        for (const auto& descriptor : all) {
+            const QString name = QCoreApplication::translate("Tools", descriptor.name.toUtf8().constData());
+            const auto han = std::ranges::count_if(name, [](const QChar c) { return c.script() == QChar::Script_Han; });
+            QVERIFY2(han > 0 && han <= 8, qPrintable(name));
+            const std::unique_ptr<QWidget> page(descriptor.factory(nullptr));
+            const auto labels = page->findChildren<QLabel*>();
+            QVERIFY2(std::ranges::any_of(labels, [&name](const QLabel* label) { return label->text() == name; }),
+                     qPrintable(locale + " page title differs from " + name));
+        }
+    }
+
+    // Every earlier name still finds its tool on the home page, in the sidebar filter and in the command palette.
+    auto* home = m_app.window()->findChild<HomePage*>();
+    auto* search = home->findChild<QLineEdit*>("homeSearchEdit");
+    auto* sidebar = m_app.window()->findChild<WorkbenchSidebar*>();
+    auto* filter = sidebar->findChild<QLineEdit*>("workbenchFilterEdit");
+    auto* palette = m_app.window()->findChild<CommandPalette*>();
+    QVERIFY(palette);
+    palette->openWithRecent({});
+    auto* jump = palette->findChild<QLineEdit*>("commandPaletteInput");
+    auto* found = palette->findChild<QListWidget*>("commandPaletteList");
+    QVERIFY(search && filter && jump && found);
+    int renamed = 0;
+    for (const auto& descriptor : all) {
+        for (const QString& name : descriptor.keywords.split(" / ", Qt::SkipEmptyParts)) {
+            ++renamed;
+            search->setText(name);
+            filter->setText(name);
+            jump->setText(name);
+            QCoreApplication::processEvents();
+            const auto* card = home->findChild<QWidget*>("homeCard_" + descriptor.id);
+            const auto* button = sidebar->findChild<QPushButton*>("workbenchBtn_" + descriptor.id);
+            QVERIFY2(card && !card->isHidden(), qPrintable("home: " + name));
+            bool listed = false;
+            for (int i = 0; i < found->count(); ++i) listed |= found->item(i)->data(Qt::UserRole).toString() == descriptor.id;
+            QVERIFY2(listed, qPrintable("palette: " + name));
+            QVERIFY2(button && !button->isHidden(), qPrintable("sidebar: " + name));
+        }
+    }
+    QVERIFY(renamed >= 22);
 }
 }  // namespace
 
