@@ -44,6 +44,7 @@ private slots:
     void mojibakeWorkflow();
     void aiWorkflow();
     void lossyRecoveryWorkflow();
+    void lossyLengthIsAnEstimate();
     void lossyVoteColours();
     void aiDraftPreview();
     void aiDeepGuess();

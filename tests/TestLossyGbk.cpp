@@ -46,6 +46,8 @@ private slots:
     void glossaryIsByteProven();
     void repairUnitsCoverDamage();
     void fitsAndCandidates();
+    void fillsOfAnotherLength();
+    void marksDoubtfulLetters();
     void repairSessionChecksEdits();
     void repairSessionSearchFits();
     void combinesAttemptsByVote();
@@ -672,6 +674,58 @@ void TestLossyGbk::foundSourceFillsWhatFits() {
         QCOMPARE(inside.differences, 0);
         for (const auto& s : inside.adopted) QVERIFY(truth.contains(QStringView(inside.recovery.text).sliced(s.textBegin, s.textEnd - s.textBegin)));
     }
+}
+void TestLossyGbk::fillsOfAnotherLength() {
+    // 丢 is B6 AA, two broken sequences of one byte. 涓 is E4 B8, one broken sequence of two,
+    // so 涓涓 leaves the same two marks if a mark stands for a sequence.
+    const auto truth = "(丢)" + readFixture("lossy_gbk_prose.txt");
+    auto r = LossyGbkRecovery::recover(damage(truth));
+    QVERIFY(r.success); QCOMPARE(r.replacement, Utf8Replacement::MaximalSubpart);
+    QCOMPARE(r.text.left(3), QStringLiteral("(□)"));
+    const auto before = r;
+    QVERIFY(!LossyGbkRecovery::fits(r, 1, 2, QStringLiteral("涓涓")));
+    for (const auto& bad : {QString(), QStringLiteral("涓"), QStringLiteral("涓涓涓"), QStringLiteral("丢丢"), QStringLiteral("一一")})
+        QVERIFY2(!LossyGbkRecovery::replaceSpan(r, 1, 2, bad, 'I'), qPrintable(bad));
+    QCOMPARE(r.text, before.text); QCOMPARE(r.bytes, before.bytes);
+    QVERIFY(LossyGbkRecovery::replaceSpan(r, 1, 2, QStringLiteral("涓涓"), 'I'));
+    QCOMPARE(r.text, "(涓涓)" + before.text.mid(3));
+    QCOMPARE(r.evidence, before.evidence.left(1) + "II" + before.evidence.mid(2));
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(r.bytes, r.replacement), r.source);
+    QCOMPARE(r.spans.last().textEnd, r.text.size());
+    QVERIFY(LossyGbkRecovery::replaceSpan(r, 1, 3, QStringLiteral("丢"), 'I'));
+    QCOMPARE(r.text, "(丢)" + before.text.mid(3)); QCOMPARE(LossyGbkRecovery::lossyUtf8(r.bytes, r.replacement), r.source);
+    // With one mark per byte the length is known.
+    auto exact = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte));
+    QCOMPARE(exact.replacement, Utf8Replacement::PerByte);
+    QVERIFY(!LossyGbkRecovery::replaceSpan(exact, 1, 2, QStringLiteral("涓涓"), 'I'));
+}
+void TestLossyGbk::marksDoubtfulLetters() {
+    int certain = 0, wrong = 0, marked = 0, markedWrong = 0;
+    for (const auto* name : {"lossy_gbk_essay.txt", "lossy_gbk_prose.txt"}) {
+        const auto truth = readFixture(name);
+        QVERIFY(LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte)).doubtful.isEmpty());
+        const auto r = LossyGbkRecovery::recover(damage(truth));
+        QVERIFY(r.success); QVERIFY(std::ranges::is_sorted(r.doubtful));
+        const auto shown = LossyGbkRecovery::shownEvidence(r);
+        QCOMPARE(shown.size(), r.evidence.size());
+        QCOMPARE(shown.count(LossyGbkRecovery::DoubtMark), r.doubtful.size());
+        // Character by character only where the lengths agree up to here from either end.
+        const auto same = [&](const qsizetype i) {
+            const auto from = std::max<qsizetype>(0, i - 40);
+            return QStringView(truth).sliced(std::min(from, truth.size()), std::min<qsizetype>(80, truth.size() - std::min(from, truth.size()))).contains(r.text[i]);
+        };
+        for (qsizetype i = 0; i < r.text.size(); ++i) {
+            if (shown[i] != LossyGbkRecovery::DoubtMark) { QCOMPARE(shown[i], r.evidence[i]); }
+            else { QCOMPARE(static_cast<CharEvidence>(r.evidence[i]), CharEvidence::Exact); QVERIFY(r.text[i].unicode() >= 0x80); }
+            if (static_cast<CharEvidence>(r.evidence[i]) != CharEvidence::Exact || r.text[i].unicode() < 0x80) continue;
+            const bool bad = !same(i), mark = shown[i] == LossyGbkRecovery::DoubtMark;
+            ++certain; wrong += bad; marked += mark; markedWrong += mark && bad;
+        }
+    }
+    qInfo("certain %d, not in the original %d; marked %d, of these %d", certain, wrong, marked, markedWrong);
+    QVERIFY(marked > 0 && marked * 8 <= certain);
+    // A marked letter is much more often wrong than the others.
+    QVERIFY(markedWrong * (certain - marked) > 4 * (wrong - markedWrong) * marked);
 }
 void TestLossyGbk::foundSourceIsNotTrustedBlindly() {
     const auto truth = readFixture("lossy_gbk_prose.txt");

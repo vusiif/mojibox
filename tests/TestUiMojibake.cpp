@@ -534,6 +534,33 @@ void TestUi::mojibakeDialogsAreThemed()
     MojibakePage::showReceivedOutput(&page, &ai);
     QCOMPARE(received, QStringList());
 }
+void TestUi::lossyLengthIsAnEstimate()
+{
+    // One mark per broken sequence: the page says that □ are counted by estimate and which letters may be misread.
+    QFile file(QStringLiteral(TEST_DATA_DIR "/lossy_gbk_essay.txt")); QVERIFY(file.open(QIODevice::ReadOnly));
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk(QString::fromUtf8(file.readAll()));
+    QTemporaryDir dir; AppSettings settings(dir.filePath("lossy-length.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
+    auto* analyze = page.findChild<QPushButton*>("mojibakeAnalyze");
+    const auto* stats = page.findChild<QLabel*>("mojibakeEvidenceStats");
+    const auto* process = page.findChild<ElaPlainTextEdit*>("mojibakeProcess");
+    const auto run = [&](const mojibake::Utf8Replacement how) {
+        page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(mojibake::LossyGbkRecovery::lossyUtf8(bytes, how));
+        analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 30000);
+    };
+    run(mojibake::Utf8Replacement::MaximalSubpart);
+    if (QTest::currentTestFailed()) return;
+    QVERIFY2(stats->text().contains(QString::fromUtf8("可能拼错")) && stats->text().contains(QString::fromUtf8("个数是估计值")), qPrintable(stats->text()));
+    QTRY_VERIFY(stats->height() >= stats->heightForWidth(stats->width()));  // not cut off
+    QVERIFY(process->toPlainText().contains(QString::fromUtf8("可能拼错的字")) && process->toPlainText().contains(QString::fromUtf8("吞掉")));
+    QVERIFY(testui::saveUiShot(&page, "mojibake-lossy-length.png"));
+    // One mark per byte: nothing to estimate.
+    run(mojibake::Utf8Replacement::PerByte);
+    if (QTest::currentTestFailed()) return;
+    QVERIFY2(!stats->text().contains(QString::fromUtf8("可能拼错")) && !stats->text().contains(QString::fromUtf8("估计值")), qPrintable(stats->text()));
+    QVERIFY(!process->toPlainText().contains(QString::fromUtf8("吞掉")));
+}
 void TestUi::lossyRecoveryWorkflow()
 {
     // GBK text read as UTF-8 with replacement characters and saved again.
@@ -915,7 +942,10 @@ void TestUi::foundSourceWorkflow()
     QVERIFY(page.findChild<ElaPlainTextEdit*>("mojibakeProcess")->toPlainText().contains(QString::fromUtf8("补进本地结果")));
     for (const bool dark : {false, true})
         for (const auto e : {mojibake::CharEvidence::Partial, mojibake::CharEvidence::Guided, mojibake::CharEvidence::Agreed, mojibake::CharEvidence::Unknown})
+        {
             QVERIFY(EvidenceView::color(EvidenceView::FoundMark, dark) != EvidenceView::color(static_cast<char>(e), dark));
+            QVERIFY(EvidenceView::color(EvidenceView::DoubtMark, dark) != EvidenceView::color(static_cast<char>(e), dark));
+        }
     QString copied; page.setClipboardWriter([&](const QString& text) { copied = text; return true; });
     page.findChild<QPushButton*>("mojibakeCopy")->click();
     QCOMPARE(copied, output->toPlainText());

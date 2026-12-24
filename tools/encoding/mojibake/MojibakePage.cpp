@@ -100,7 +100,8 @@ WorkspaceCandidate MojibakePage::describe(const Candidate& c, const bool recomme
     if (c.path.isEmpty()) { w.title = tr("Original text"); w.subtitle = tr("No conversion"); }
     else if (lossy(c)) {
         w.title = tr("Rebuilt damaged GBK text");
-        w.subtitle = tr("%1 certain · %2 guessed · %3 lost").arg(c.evidence.count(static_cast<char>(CharEvidence::Exact)))
+        if (c.lossy) { w.evidence = LossyGbkRecovery::shownEvidence(*c.lossy); w.note = MojibakeAi::lostCountNote(*c.lossy); }
+        w.subtitle = tr("%1 certain · %2 guessed · %3 lost").arg(w.evidence.count(static_cast<char>(CharEvidence::Exact)))
                          .arg(c.evidence.count(static_cast<char>(CharEvidence::Partial))).arg(c.evidence.count(static_cast<char>(CharEvidence::Unknown)));
     } else {
         QStringList steps;
@@ -123,11 +124,15 @@ QStringList MojibakePage::processLines(const Candidate& candidate, const int exa
     QStringList path;
     path << tr("Quality score: %1 / 100 (not a probability).").arg(candidate.score, 0, 'f', 1);
     if (lossy(candidate)) {
-        const auto& e = candidate.evidence;
+        const auto e = candidate.lossy ? LossyGbkRecovery::shownEvidence(*candidate.lossy) : candidate.evidence;
         path << tr("The original bytes were GBK. They were read as UTF-8, which replaced every invalid byte sequence with U+FFFD, so those bytes are missing from this text.");
         path << tr("Every byte that formed valid UTF-8 survived. The tool searched GBK byte sequences that reproduce the damaged text exactly and ranked them with a character frequency model (jieba dictionary).");
         path << tr("Certain characters: %1 (both bytes survived). Guessed: %2 (one byte survived; the model chose the other). Lost: %3 (no byte survived), shown as □.")
                     .arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial))).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
+        if (const auto doubtful = e.count(LossyGbkRecovery::DoubtMark))
+            path << tr("Possibly misread characters: %1. Both bytes survived, but the first may be the end of one character and the second the start of the next.").arg(doubtful);
+        if (candidate.lossy && candidate.lossy->replacement == Utf8Replacement::MaximalSubpart)
+            path << tr("The number of □ is an estimate: each U+FFFD hides one to three bytes, and a character has two. A run of □ may stand for one character more, rarely for one fewer.");
         if (candidate.lossy) path << (candidate.lossy->replacement == Utf8Replacement::PerByte
             ? tr("The damage matches a decoder that writes one U+FFFD per invalid byte (for example Qt or .NET).")
             : tr("The damage matches a decoder that writes one U+FFFD per invalid sequence (for example browsers, Java or Python)."));

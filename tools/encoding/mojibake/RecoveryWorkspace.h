@@ -19,6 +19,7 @@ struct WorkspaceCandidate {
     QString text;
     QByteArray evidence;  // optional per-QChar mojibake::CharEvidence or EvidenceView::FoundMark
     double score = -1;    // < 0 hides the score bar
+    QString note;         // added to the line that counts the kinds of characters
 };
 // A checkable card: title and badge, one-line evidence summary and, if there is a
 // text, a preview of it with a score bar.
@@ -48,6 +49,8 @@ public:
     static constexpr char DraftMark = 'D';
     // Display only: invented by the AI deep guess (MojibakeAi::GuessMark).
     static constexpr char GuessMark = 'I';
+    // Display only: both bytes survived but may belong to two characters (LossyGbkRecovery::DoubtMark).
+    static constexpr char DoubtMark = 'Q';
     explicit EvidenceView(QWidget* parent = nullptr);
     // Shows at most limit characters; returns the number shown. Text of the same
     // shape is changed in place, so scrolling and selection survive.

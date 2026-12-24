@@ -133,6 +133,7 @@ WorkspaceCandidate MojibakeAiPanel::card() const {
         ai.badge = "AI";
         ai.text = m_ai->displayText();
         ai.evidence = m_ai->displayEvidence();
+        ai.note = m_ai->lostCountNote();
         ai.subtitle = m_ai->hasDraft() ? MojibakePage::tr("Being written; not checked yet")
                     : m_ai->refined() ? MojibakePage::tr("Checked against the surviving bytes")
                                       : MojibakePage::tr("Semantic guess, not byte-verified");
@@ -146,7 +147,8 @@ WorkspaceCandidate MojibakeAiPanel::guessCard() const {
     guess.badge = MojibakePage::tr("Not original"); guess.accentBadge = false;
     guess.subtitle = MojibakePage::tr("Readable wording made up by AI; gives the same garbled text");
     guess.text = m_ai->guessText();
-    guess.evidence = m_ai->guessEvidence();
+    guess.evidence = m_ai->shownGuessEvidence();
+    guess.note = m_ai->lostCountNote();
     return guess;
 }
 

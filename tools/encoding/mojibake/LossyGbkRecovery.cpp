@@ -249,6 +249,23 @@ class Search {
 public:
     Search(const Tables& t, const std::vector<Token>& tokens, const int begin, const int end, const bool atTextEnd, const QString& guide, const bool perByte)
         : t(t), tokens(tokens.data()), begin(begin), end(end), atTextEnd(atTextEnd), perByte(perByte), guide(guide) {}
+    // What a search went through at each level: its beam, the best score, and the state on
+    // the path it chose in the end, if that has one there.
+    struct Trace {
+        struct State { double score = -1e300; quint64 key = 0; int level = -1; };
+        std::vector<std::vector<Hyp>> kept;
+        std::vector<double> best;
+        std::vector<State> chosen;
+        double score = -1e300;
+    };
+    void record(Trace& to) { recording = &to; }
+    // Leaves out the reading in which this byte of a token and the next one are one
+    // character. Goes on from the trace of the same search without that restriction, and
+    // gives up on what falls more than margin behind it. Only the score of the result is
+    // meant to be used: the search ends where it is back on the traced path.
+    void split(const int token, const int byte, const Trace& from, const double margin) {
+        splitToken = token; splitByte = byte; resumed = &from; behind = margin;
+    }
     SpanResult run(const Cancellation& cancel) {
         constexpr int Ring = 32;
         std::array<std::vector<Hyp>, Ring> buckets;
@@ -259,15 +276,35 @@ public:
         const int last = 4 * (end - begin) + 3;
         double finalScore = -1e300; int finalNode = -1;
         std::vector<Hyp> kept;
-        for (int level = 0; level <= last; ++level) {
+        // A character reaches at most two tokens and three pending bytes further.
+        constexpr int Reach = 12;
+        constexpr int Back = 2;  // states in a row; other readings may not have one at the first level
+        const int resumeAt = resumed ? std::max(0, 4 * (splitToken - begin) - Reach) : 0;
+        if (recording) { recording->kept.assign(static_cast<size_t>(last) + 1, {}); recording->best.assign(static_cast<size_t>(last) + 1, -1e300); recording->chosen.assign(static_cast<size_t>(last) + 1, {}); }
+        std::vector<Trace::State> states;  // of each node, when recording
+        int back = 0;
+        for (int level = std::max(0, resumeAt - Reach); level <= last; ++level) {
             if ((level & 255) == 0 && cancel && cancel->load()) return {};
             auto& bucket = buckets[level % Ring];
-            if (bucket.empty()) continue;
-            prune(bucket);
+            if (resumed && level < resumeAt) {
+                bucket = resumed->kept[level];
+                for (auto& h : bucket) h.parent = -1;  // the nodes of the traced search are not here
+            }
+            else if (resumed) std::erase_if(bucket, [floor = resumed->best[level] - behind](const Hyp& h) { return h.score < floor; });
+            if (bucket.empty()) { best[level % Ring] = -1e300; continue; }
+            if (!resumed || level >= resumeAt) prune(bucket);
+            if (recording) { recording->kept[level] = bucket; recording->best[level] = std::ranges::max(bucket, {}, &Hyp::score).score; }
+            if (resumed && resumed->chosen[level].level >= 0 && level >= 4 * (splitToken + 1 - begin)) {
+                // From the same state on, the difference stays what it is now.
+                const auto& mine = std::ranges::max(bucket, {}, &Hyp::score); const auto& traced = resumed->chosen[level];
+                back = mine.key == traced.key ? back + 1 : 0;
+                if (back == Back) { SpanResult r; r.success = true; r.score = resumed->score - (traced.score - mine.score); return r; }
+            }
             kept.swap(bucket); bucket.clear(); best[level % Ring] = -1e300;
             for (const auto& h : kept) {
                 const int node = static_cast<int>(nodes.size());
                 nodes.push_back({.parent = h.parent, .step = h.step, .matched = h.matched});
+                if (recording) states.push_back({.score = h.score, .key = h.key, .level = level});
                 const auto& [token, pending] = h.cursor;
                 const double complete = h.score + endWord(t, h.lm);  // the last word ends with the span
                 if (token == end && !pending.length) {
@@ -293,6 +330,10 @@ public:
             }
             kept.clear();
         }
+        if (recording) {
+            recording->score = finalScore;
+            for (int n = finalNode; n >= 0; n = nodes[n].parent) recording->chosen[states[n].level] = states[n];
+        }
         if (finalNode < 0) return {};
         auto result = assemble(finalNode);
         result.score = finalScore;
@@ -301,7 +342,10 @@ public:
 private:
     const Tables& t;
     const Token* tokens;
-    int begin, end;
+    int begin, end, splitToken = -1, splitByte = 0;
+    Trace* recording = nullptr;
+    const Trace* resumed = nullptr;
+    double behind = 0;
     bool atTextEnd, perByte;
     const QString& guide;
     std::vector<Node> nodes;
@@ -325,7 +369,12 @@ private:
     }
     template <typename Sink> void tryCandidate(const Hyp& h, const int node, const Choice& c, Sink& sink) {
         Cursor cursor = h.cursor;
-        for (int k = 0; k < c.length; ++k) if (!feed(cursor, c.bytes[k], tokens, end, perByte)) return;
+        bool starts = false;
+        for (int k = 0; k < c.length; ++k) {
+            if (!feed(cursor, c.bytes[k], tokens, end, perByte)) return;
+            if (k == 0) starts = cursor.token == splitToken && cursor.pending.length == splitByte + 1;
+        }
+        if (starts && ((cursor.token == splitToken && cursor.pending.length == splitByte + 2) || (cursor.token == splitToken + 1 && !cursor.pending.length))) return;
         if (!viable(cursor, tokens, end, perByte)) return;
         const auto withGuide = [&](const double score, const quint32 lm) {
             const auto push = [&](const double s, const int g, const bool matched) {
@@ -461,6 +510,7 @@ bool LossyGbkRecovery::applicable(const QString& damaged) {
     // A stray replacement character inside ordinary Chinese text is a hole, not this pattern.
     return replacement >= 4 && replacement * 8 >= damaged.size() && debris > cjk;
 }
+namespace { QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel); }
 LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellation& cancel, const std::function<void(double)>& progress) {
     std::vector<Token> tokens; std::vector<qsizetype> offsets;
     if (!tokenize(damaged, tokens, offsets)) return {};
@@ -578,8 +628,115 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
     }
     auto r = combine(offsets, jobs, results);
     r.replacement = usePerByte ? Utf8Replacement::PerByte : Utf8Replacement::MaximalSubpart;
-    if (r.success) r.source = damaged;
+    if (!r.success) return r;
+    r.source = damaged;
+    r.doubtful = findDoubtful(r, cancel);
+    if (cancel && cancel->load()) { LossyRecovery stopped; stopped.cancelled = true; return stopped; }
     return r;
+}
+namespace {
+// Where each byte of a reconstruction stands in the damaged text.
+struct Layout {
+    std::vector<qsizetype> byteOf;  // of each character, and the end
+    std::vector<int> token, within;  // of each byte: its token, and which byte of the token it is
+    std::vector<qsizetype> offsets;  // of each token in the damaged text, and the end
+    std::vector<Token> tokens;
+    bool ok = false;
+};
+Layout layoutOf(const LossyRecovery& r) {
+    Layout l;
+    if (r.evidence.size() != r.text.size() || !tokenize(r.source, l.tokens, l.offsets)) return l;
+    l.byteOf.push_back(0);
+    for (const QChar c : r.text) l.byteOf.push_back(l.byteOf.back() + (c.unicode() < 0x80 ? 1 : 2));
+    const auto size = r.bytes.size();
+    if (l.byteOf.back() != size) return l;
+    const auto* b = reinterpret_cast<const quint8*>(r.bytes.constData());
+    const bool perByte = r.replacement == Utf8Replacement::PerByte;
+    int token = 0;
+    for (qsizetype at = 0; at < size;) {
+        const int need = b[at] < 0x80 ? 0 : trailCount(b[at]);
+        int k = 1;
+        while (k <= need && at + k < size && continues(b + at, k, b[at + k])) ++k;
+        const bool apart = perByte && need > 0 && k != need + 1;
+        for (int q = 0; q < k; ++q) { l.token.push_back(token + (apart ? q : 0)); l.within.push_back(apart ? 0 : q); }
+        token += apart ? k : 1;
+        at += k;
+    }
+    l.ok = token == static_cast<int>(l.tokens.size());
+    return l;
+}
+// Where both bytes of a character survived in one letter of the damaged text.
+bool inOneLetter(const LossyRecovery& r, const Layout& l, const qsizetype i) {
+    if (static_cast<CharEvidence>(r.evidence.at(i)) != CharEvidence::Exact || r.text[i].unicode() < 0x80) return false;
+    const auto at = static_cast<size_t>(l.byteOf[i]);
+    return l.token[at] == l.token[at + 1] && l.tokens[l.token[at]].length;
+}
+// The best other reading of a letter may score this much less than the chosen one before the
+// choice counts as safe. Measured on 13 documents: 4 % of the certain characters are below
+// it, a third of those are wrong, and they are half of all wrong ones.
+constexpr double DoubtMargin = 3.7;
+constexpr double GiveUp = 5.0;
+// Letters read as one character that could as well be the end of one and the start of the next.
+QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel) {
+    // With one mark per byte the number of lost bytes is known, so nothing can shift.
+    if (r.replacement == Utf8Replacement::PerByte) return {};
+    const auto l = layoutOf(r);
+    if (!l.ok) return {};
+    const auto n = r.text.size();
+    const auto exact = [&](const qsizetype i) { return static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact; };
+    // Characters whose reading cannot shift: ASCII, and two or more intact characters in a row.
+    const auto solid = [&](const qsizetype i) {
+        return exact(i) && (r.text[i].unicode() < 0x80 || (i > 0 && exact(i - 1)) || (i + 1 < n && exact(i + 1)));
+    };
+    const auto starts = [&](const qsizetype i) { return i == n || l.within[l.byteOf[i]] == 0; };
+    struct Window { qsizetype begin, end; std::vector<qsizetype> asked; };
+    std::vector<Window> windows;
+    for (qsizetype i = 0; i < n; ++i) {
+        if (solid(i) || !inOneLetter(r, l, i)) continue;
+        if (!windows.empty() && i < windows.back().end) { windows.back().asked.push_back(i); continue; }
+        auto a = i, z = i + 1;
+        while (a > 0 && !solid(a - 1)) --a;
+        while (z < n && !solid(z)) ++z;
+        // Some of the intact characters around it are context for the word model.
+        constexpr int Context = 6;
+        for (int k = 0; k < Context && a > 0 && solid(a - 1) && r.text[a - 1].unicode() >= 0x80; ++k) --a;
+        for (int k = 0; k < Context && z < n && solid(z) && r.text[z].unicode() >= 0x80; ++k) ++z;
+        while (!starts(a)) --a;
+        while (!starts(z)) ++z;
+        windows.push_back({.begin = a, .end = z, .asked = {i}});
+    }
+    QThreadPool pool;
+    pool.setMaxThreadCount(std::max(1, QThread::idealThreadCount()));
+    const auto found = QtConcurrent::blockingMapped<QList<QList<qsizetype>>>(&pool, windows.begin(), windows.end(), [&](const Window& w) {
+        const QString none;
+        const int from = l.token[l.byteOf[w.begin]], to = w.end == n ? static_cast<int>(l.tokens.size()) : l.token[l.byteOf[w.end]];
+        Search::Trace trace;
+        Search first(tables(), l.tokens, from, to, w.end == n, none, false);
+        first.record(trace);
+        const auto chosen = first.run(cancel);
+        QList<qsizetype> out;
+        if (!chosen.success) return out;
+        for (const auto i : w.asked) {
+            const auto at = static_cast<size_t>(l.byteOf[i]);
+            Search search(tables(), l.tokens, from, to, w.end == n, none, false);
+            search.split(l.token[at], l.within[at], trace, GiveUp);
+            if (const auto other = search.run(cancel); other.success && chosen.score - other.score < DoubtMargin) out.append(l.offsets[l.token[at]]);
+        }
+        return out;
+    });
+    QList<qsizetype> all;
+    for (const auto& part : found) all += part;
+    return cancel && cancel->load() ? QList<qsizetype>() : all;
+}
+}
+QByteArray LossyGbkRecovery::shownEvidence(const LossyRecovery& r) {
+    auto marks = r.evidence;
+    if (r.doubtful.isEmpty()) return marks;
+    const auto l = layoutOf(r);
+    if (!l.ok) return marks;
+    for (qsizetype i = 0; i < marks.size(); ++i)
+        if (inOneLetter(r, l, i) && std::ranges::binary_search(r.doubtful, l.offsets[l.token[l.byteOf[i]]])) marks[i] = DoubtMark;
+    return marks;
 }
 LossyRecovery LossyGbkRecovery::guided(const QString& damaged, const QString& guide, Utf8Replacement replacement, const Cancellation& cancel) {
     std::vector<Token> tokens; std::vector<qsizetype> offsets;

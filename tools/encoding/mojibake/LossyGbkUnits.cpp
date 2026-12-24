@@ -254,13 +254,13 @@ struct RunWindow {
     qsizetype at = 0;  // byte offset of the run
     bool perByte = false, ok = false;
 };
-RunWindow runWindow(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd) {
+RunWindow runWindow(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const bool any = false) {
     RunWindow w;
     if (textBegin < 0 || textBegin >= textEnd || textEnd > r.text.size() || textEnd > r.evidence.size()) return w;
-    for (qsizetype i = textBegin; i < textEnd; ++i)
+    for (qsizetype i = textBegin; i < textEnd && !any; ++i)
         if (static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact) return w;  // only lossy characters, two bytes each
     w.at = byteOffset(r.text, textBegin);
-    const qsizetype atEnd = w.at + 2 * (textEnd - textBegin);
+    const qsizetype atEnd = w.at + byteOffset(r.text.mid(textBegin, textEnd - textBegin), textEnd - textBegin);
     if (atEnd > r.bytes.size()) return w;
     constexpr qsizetype Margin = 6;
     const qsizetype from = std::max<qsizetype>(0, w.at - Margin), to = std::min(r.bytes.size(), atEnd + Margin);
@@ -301,10 +301,8 @@ const std::vector<Choice>& lostPool() {
     }();
     return pool;
 }
-}
-bool LossyGbkRecovery::fits(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const QString& fill) {
-    if (fill.size() != textEnd - textBegin) return false;
-    const auto w = runWindow(r, textBegin, textEnd);
+// Whether the window is reproduced with fill, of characters with two bytes, in place of the run.
+bool reproduces(const RunWindow& w, const QString& fill) {
     if (!w.ok) return false;
     const auto& t = tables();
     const int end = static_cast<int>(w.tokens.size());
@@ -315,6 +313,27 @@ bool LossyGbkRecovery::fits(const LossyRecovery& r, const qsizetype textBegin, c
             || !feed(c, static_cast<quint8>(bytes), w.tokens.data(), end, w.perByte)) return false;
     }
     return finish(w, c);
+}
+}
+bool LossyGbkRecovery::fits(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const QString& fill) {
+    return fill.size() == textEnd - textBegin && reproduces(runWindow(r, textBegin, textEnd), fill);
+}
+bool LossyGbkRecovery::replaceSpan(LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const QString& fill, const char evidence) {
+    if (fill.isEmpty()) return false;
+    const auto w = runWindow(r, textBegin, textEnd, true);
+    if (!reproduces(w, fill)) return false;
+    const auto& t = tables();
+    QByteArray bytes;
+    for (const QChar c : fill) { const auto b = t.bytesOf[c.unicode()]; bytes += static_cast<char>(b >> 8); bytes += static_cast<char>(b & 0xff); }
+    r.bytes.replace(w.at, byteOffset(r.text.mid(textBegin, textEnd - textBegin), textEnd - textBegin), bytes);
+    r.text.replace(textBegin, textEnd - textBegin, fill);
+    r.evidence.replace(textBegin, textEnd - textBegin, QByteArray(fill.size(), evidence));
+    const auto grown = fill.size() - (textEnd - textBegin);
+    for (auto& span : r.spans) {
+        if (span.textBegin >= textEnd) span.textBegin += grown;
+        if (span.textEnd >= textEnd) span.textEnd += grown;
+    }
+    return true;
 }
 bool LossyGbkRecovery::replaceRun(LossyRecovery& r, const qsizetype textBegin, const QString& fill, const char evidence) {
     if (!fits(r, textBegin, textBegin + fill.size(), fill)) return false;

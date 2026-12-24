@@ -1516,6 +1516,14 @@
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>The number of lost characters is an estimate, so a gap may have been filled with one character more or fewer where the bytes allow it.</source>
+            <translation>丢失的字数只是估计，所以在字节允许的地方，填的字可能比 □ 多一个或少一个。</translation>
+        </message>
+        <message>
+            <source>The number of □ is an estimate.</source>
+            <translation>□ 的个数是估计值。</translation>
+        </message>
+        <message>
             <source>The AI refined text has changed since. Run the deep guess again to start from the new one.</source>
             <translation>「AI 精修版」之后又改过。重新深度猜测，会从新的文本开始。</translation>
         </message>
@@ -1996,6 +2004,14 @@
     </context>
     <context>
         <name>MojibakePage</name>
+        <message>
+            <source>The number of □ is an estimate: each U+FFFD hides one to three bytes, and a character has two. A run of □ may stand for one character more, rarely for one fewer.</source>
+            <translation>□ 的个数是估计值：每个替换符（U+FFFD）吞掉 1～3 个字节，而一个汉字占 2 个。一串 □ 实际可能多一个字，偶尔少一个字。</translation>
+        </message>
+        <message>
+            <source>Possibly misread characters: %1. Both bytes survived, but the first may be the end of one character and the second the start of the next.</source>
+            <translation>可能拼错的字：%1 个。两个字节都在，但可能前一个是上个字的后半、后一个是下个字的前半。</translation>
+        </message>
         <message>
             <source>AI deep guess lets %1 make up wording for the remaining □ and replace guessed characters that read wrongly, so that the text can be read. Characters whose bytes survived never change. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.</source>
             <translation>「AI 深度猜测」让 %1 自由发挥，把剩下的 □ 填成通顺的文字，并改掉读不通的推测字；字节完整的字不会动。只采用重新弄乱后能得到同样乱码的填法，结果另列一张卡片，不是原文。它会把精修后的文本分 %2 段发送，每段最多 %3 次请求，会产生 API 费用。</translation>
@@ -2578,6 +2594,14 @@
     </context>
     <context>
         <name>RecoveryWorkspace</name>
+        <message>
+            <source>%1 possibly misread</source>
+            <translation>可能拼错 %1 字</translation>
+        </message>
+        <message>
+            <source>possibly misread</source>
+            <translation>可能拼错</translation>
+        </message>
         <message>
             <source>%1 made up by AI</source>
             <translation>AI 编写 %1 字</translation>

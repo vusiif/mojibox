@@ -24,6 +24,10 @@ struct LossyRecovery {
     QList<LossySpan> spans;
     int exact = 0, partial = 0, guided = 0, unknown = 0;
     int guideRejected = 0;  // guide characters that contradict the surviving bytes
+    // Offsets in source, ascending, of letters read as one character although another
+    // reading, with a different number of lost bytes before them, is nearly as likely.
+    // Set by recover(); it holds for every reconstruction of the same source.
+    QList<qsizetype> doubtful;
     bool success = false, cancelled = false;
     Utf8Replacement replacement = Utf8Replacement::MaximalSubpart;  // the convention that explains the damage
     void count();
@@ -53,6 +57,10 @@ public:
     // progress receives the processed fraction (0..1) from worker threads.
     static LossyRecovery recover(const QString& damaged, const Cancellation& cancel = {},
                                  const std::function<void(double)>& progress = {});
+    // recovery.evidence for display: DoubtMark instead of Exact where the two bytes of a
+    // character survived but may belong to two different ones (see LossyRecovery::doubtful).
+    static constexpr char DoubtMark = 'Q';
+    static QByteArray shownEvidence(const LossyRecovery& recovery);
     // The same search, preferring the characters of guide (for example an AI
     // proposal for this span). Guide characters that contradict the surviving
     // bytes are rejected and counted; they never override them. Markup the
@@ -113,5 +121,9 @@ public:
                                            const QStringList& preferred = {});
     // Puts fill at text[textBegin...] if fits() allows it, marked with evidence.
     static bool replaceRun(LossyRecovery& recovery, qsizetype textBegin, const QString& fill, char evidence);
+    // Puts fill in place of text[textBegin, textEnd), certain characters included, if that
+    // reproduces the damage. fill may have another length: a mark for a broken sequence
+    // hides one to three bytes, so the number of lost characters is only an estimate.
+    static bool replaceSpan(LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd, const QString& fill, char evidence);
 };
 }

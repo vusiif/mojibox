@@ -77,6 +77,7 @@ private slots:
     void residualPolishImprovesAndGuardsRegression();
     void deepGuessFillsWhatIsLeft();
     void deepGuessStopsAndGoesOn();
+    void deepGuessMayChangeTheLength();
     void deepGuessRewordsWrongGuesses();
     void sectionsAreVoted();
     void voteSurvivesFailuresAndResumes();
@@ -897,6 +898,54 @@ void TestAiRefinement::deepGuessRewordsWrongGuesses() {
     ai.guess();
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
     QCOMPARE(asked.size(), 1); QVERIFY(!ai.hasGuess());
+}
+void TestAiRefinement::deepGuessMayChangeTheLength() {
+    // A mark per broken sequence does not say how many bytes are gone: 丢 (B6 AA) and 涓涓 (E4 B8 E4 B8) both leave two.
+    using mojibake::LossyGbkRecovery, mojibake::Utf8Replacement;
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk("(丢)" + VoteTruth);
+    const auto local = std::make_shared<const mojibake::LossyRecovery>(LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(bytes)));
+    QVERIFY(local->success); QCOMPARE(local->replacement, Utf8Replacement::MaximalSubpart);
+    QVERIFY(local->text.startsWith(QStringLiteral("(□)")));
+    for (const bool fix : {false, true}) {  // once as a filled gap, once as a correction
+        QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+        TestHttpServer server;
+        QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+        MojibakeAi ai(&settings);
+        auto refined = local->text;
+        if (fix) refined[1] = u'丢';
+        server.response = sectionReply(refined);
+        ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+        ai.refine(local);
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+        QCOMPARE(ai.text(), refined);
+        const auto evidence = ai.evidence();
+        QList<QJsonObject> asked;
+        server.onRequest = [&](const QByteArray& body) {
+            asked << refinementPrompt(body);
+            const bool first = asked.size() == 1;
+            server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"fills", first && !fix ? QJsonObject{{"1", QJsonArray{QStringLiteral("一"), QStringLiteral("涓涓")}}} : QJsonObject{}},
+                {"fixes", first && fix ? QJsonArray{QJsonObject{{"from", QStringLiteral("(丢)")}, {"to", QJsonArray{QStringLiteral("(涓涓)")}}}} : QJsonArray{}}
+            }).toJson(QJsonDocument::Compact)));
+        };
+        ai.guess();
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+        QVERIFY(!asked.isEmpty());
+        QCOMPARE(asked[0].value("lost_count_exact").toBool(true), false);
+        // Later requests see the longer text, with the other gaps in the right place.
+        if (asked.size() > 1) QVERIFY(asked[1].value("text").toString().startsWith(QStringLiteral("(涓涓)")));
+        QVERIFY(ai.hasGuess());
+        const auto guess = ai.guessText(); const auto marks = ai.guessEvidence();
+        QVERIFY2(guess.startsWith(QStringLiteral("(涓涓)")), qPrintable(guess));
+        QCOMPARE(guess.size(), refined.size() + 1); QCOMPARE(marks.size(), guess.size());
+        QCOMPARE(marks.mid(1, 2), QByteArray("II"));
+        for (qsizetype i = 2; i < refined.size(); ++i)
+            if (evidence[i] != 'U') { QCOMPARE(guess[i + 1], refined[i]); QCOMPARE(marks[i + 1], evidence[i]); }
+        const QByteArray again = gbk(guess);
+        if (!guess.contains(QChar(LossyGbkRecovery::UnknownMark))) QCOMPARE(LossyGbkRecovery::lossyUtf8(again), local->source);
+        QCOMPARE(ai.text(), refined);
+    }
 }
 void TestAiRefinement::deepGuessStopsAndGoesOn() {
     // Three paragraphs long enough for a request each.

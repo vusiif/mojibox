@@ -153,6 +153,7 @@ EvidenceView::EvidenceView(QWidget* parent) : ElaPlainTextEdit(parent), m_highli
 QColor EvidenceView::color(char evidence, const bool dark) {
     if (evidence == FoundMark) return dark ? QColor("#4A2F66") : QColor("#E6D6FB");
     if (evidence == GuessMark) return dark ? QColor("#6B2A55") : QColor("#FBCFE8");
+    if (evidence == DoubtMark) return dark ? QColor("#70400F") : QColor("#FFD2A8");
     if (evidence == DraftMark) return dark ? QColor("#0F4F55") : QColor("#C9EFF0");
     switch (static_cast<CharEvidence>(evidence)) {
     case CharEvidence::Partial: return dark ? QColor("#5C4B12") : QColor("#FFEDB0");
@@ -311,6 +312,8 @@ void RecoveryWorkspace::showSelected() {
     const auto chip = [&](const CharEvidence kind, const QString& name) { mark(static_cast<char>(kind), name); };
     if (!e.isEmpty()) {
         chip(CharEvidence::Partial, tr("guessed from one surviving byte"));
+        const auto doubtful = e.count(EvidenceView::DoubtMark);
+        mark(EvidenceView::DoubtMark, tr("possibly misread"));
         const auto agreed = e.count(static_cast<char>(CharEvidence::Agreed));
         const auto found = e.count(EvidenceView::FoundMark);
         const auto drafted = e.count(EvidenceView::DraftMark);
@@ -323,9 +326,11 @@ void RecoveryWorkspace::showSelected() {
         chip(CharEvidence::Unknown, tr("lost"));
         stats << tr("%1 certain, %2 guessed, %3 AI, %4 lost").arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial)))
                      .arg(e.count(static_cast<char>(CharEvidence::Guided)) + agreed).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
+        if (doubtful) stats << tr("%1 possibly misread").arg(doubtful);
         if (found) stats << tr("%1 from the found original").arg(found);
         if (drafted) stats << tr("%1 provisional").arg(drafted);
         if (guessed) stats << tr("%1 made up by AI").arg(guessed);
+        if (!current->note.isEmpty()) stats << current->note;
     }
     if (m_shown < current->text.size()) stats << tr("Preview shows the first %1 characters.").arg(m_shown);
     m_legend->setText(legend.join("&nbsp;&nbsp; "));

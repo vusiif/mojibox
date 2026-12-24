@@ -140,8 +140,13 @@ public:
     bool hasGuess() const { return m_guess != nullptr; }
     QString guessText() const { return m_guess ? m_guess->text : QString(); }
     QByteArray guessEvidence() const { return m_guess ? m_guess->evidence : QByteArray(); }
+    // For display: with LossyGbkRecovery::DoubtMark where a certain character may be misread.
+    QByteArray shownGuessEvidence() const { return m_guess ? mojibake::LossyGbkRecovery::shownEvidence(*m_guess) : QByteArray(); }
     quint64 guessRevision() const { return m_guessRevision; }  // changes whenever guessText() does
     QStringList guessExplanation() const;
+    // A short warning if the damage hid how many characters were lost, otherwise empty.
+    QString lostCountNote() const { return m_refining && m_local ? lostCountNote(*m_local) : QString(); }
+    static QString lostCountNote(const mojibake::LossyRecovery& local);
     // On by default. Off sends each chunk without neighbouring text or glossary,
     // to measure what the context is worth (tests/RunAiRefinement.cpp).
     void setContextEnabled(bool enabled) { m_context = enabled; }
@@ -185,7 +190,11 @@ public:
     bool hasDraft() const;
     quint64 draftRevision() const { return hasDraft() ? m_draftRevision : 0; }
     QString displayText() const { return hasDraft() ? assemble(true).first : m_text; }
-    QByteArray displayEvidence() const { return hasDraft() ? assemble(true).second : m_evidence; }
+    QByteArray displayEvidence() const {
+        if (hasDraft()) return assemble(true).second;
+        const auto r = recovery();
+        return r ? mojibake::LossyGbkRecovery::shownEvidence(*r) : m_evidence;
+    }
     // One line on what is arriving right now: the end of the reasoning, or how much of the answer.
     QString liveNote() const;
     // The refined text with its bytes, or null if there is none that reproduces the damaged text.

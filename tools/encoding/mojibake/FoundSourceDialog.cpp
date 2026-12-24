@@ -146,10 +146,11 @@ WorkspaceCandidate FoundSourceDialog::card(const FoundSource& found) {
     const auto& m = *found.match;
     w.subtitle = m.differences ? tr("%1 characters supplied, %2 differences").arg(m.filled).arg(m.differences) : tr("%1 characters supplied").arg(m.filled);
     w.text = m.recovery.text;
-    w.evidence = m.recovery.evidence;
+    w.evidence = LossyGbkRecovery::shownEvidence(m.recovery);
     for (const auto& s : m.adopted)
         for (auto i = s.textBegin; i < s.textEnd; ++i)
-            if (static_cast<CharEvidence>(w.evidence[i]) != CharEvidence::Exact) w.evidence[i] = EvidenceView::FoundMark;
+            // A doubtful letter that the original has too is certain after all.
+            w.evidence[i] = static_cast<CharEvidence>(m.recovery.evidence[i]) == CharEvidence::Exact ? m.recovery.evidence[i] : EvidenceView::FoundMark;
     return w;
 }
 QStringList FoundSourceDialog::explanation(const FoundSource& found) {

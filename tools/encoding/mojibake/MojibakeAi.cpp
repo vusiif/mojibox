@@ -193,6 +193,9 @@ QString MojibakeAi::promptForContext(const QJsonObject& context, const QString& 
             "Each fill must join the characters directly before and after its gap. "
             "Field gaps gives the length of each gap: every alternative must have exactly that many characters, Chinese punctuation "
             "included, without spaces, line breaks or Latin letters. "
+            "When lost_count_exact is false, the lengths are estimates and the true one is now and then one character more, rarely one "
+            "fewer. Where the sentence clearly asks for a word of that other length, add it as one more alternative besides the four; the same "
+            "goes for to in fixes. "
             "A program then checks every fill against leftover bytes that you cannot see. About one common character in five is "
             "impossible at any given place, so give four alternatives per gap, best first, that use different characters. "
             "If a gap lists rejected fills, those were impossible: do not repeat them. If it lists fitting fills, those are possible but "
@@ -200,7 +203,7 @@ QString MojibakeAi::promptForContext(const QJsonObject& context, const QString& 
             "The text outside the gaps is not all reliable either: many characters were guessed earlier, and some are plainly wrong, "
             "such as a word that makes no sense in its sentence. Report those in fixes: from quotes the wrong words exactly as they stand, "
             "with enough neighbouring characters to occur only once in text and without any gap, at most 20 characters; to lists up to four "
-            "corrections, best first, each with exactly as many characters as from. Fix only what is wrong or senseless, never style, and "
+            "corrections, best first, each with as many characters as from. Fix only what is wrong or senseless, never style, and "
             "leave wording alone that already reads well. The same program checks fixes, and characters known for certain cannot change. "
             "A gap that holds words instead of □ is such a fix whose corrections were all impossible. Its field possible lists, for each "
             "character in turn, the characters that can stand there; an empty string means that many can. Rethink the phrase from "
@@ -1488,10 +1491,13 @@ QString MojibakeAi::liveNote() const {
                                    : tr("The answer is arriving: %1 characters so far.").arg(written);
     return thought.isEmpty() ? QString() : tr("The model is thinking; this is not the answer yet: …%1").arg(thought);
 }
+QString MojibakeAi::lostCountNote(const LossyRecovery& local) {
+    return local.unknown && local.replacement == Utf8Replacement::MaximalSubpart ? tr("The number of □ is an estimate.") : QString();
+}
 std::shared_ptr<const LossyRecovery> MojibakeAi::recovery() const {
     if (!m_refining || !m_local || !hasResult()) return nullptr;
     auto r = std::make_shared<LossyRecovery>();
-    r->source = m_local->source; r->replacement = m_local->replacement;
+    r->source = m_local->source; r->replacement = m_local->replacement; r->doubtful = m_local->doubtful;
     r->text = m_text; r->evidence = m_evidence;
     std::vector<const Chunk*> ordered;
     for (const auto& chunk : m_chunks) ordered.push_back(&chunk);
