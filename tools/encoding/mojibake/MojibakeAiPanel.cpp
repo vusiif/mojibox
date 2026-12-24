@@ -86,6 +86,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     m_reasoning = new ElaComboBox(box);
     m_reasoning->setObjectName(name("AiReasoning"));
     auto* choices = new ui::WrapLayout;
+    choices->setContentsMargins(-6, 0, 0, 0);  // the combo boxes keep that much room for a shadow
     for (auto* combo : {m_mode, m_attempts, m_reasoning}) { combo->hide(); choices->addWidget(combo); }
     m_hint = label("AiHint", ui::kNoteSize, box);
     m_guessHint = label("AiGuessHint", ui::kNoteSize, box);
@@ -124,7 +125,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     }
 }
 
-QWidget* MojibakeAiPanel::options() const { return m_options; }
+ui::MoreOptions* MojibakeAiPanel::options() const { return m_options; }
 
 WorkspaceCandidate MojibakeAiPanel::card() const {
     WorkspaceCandidate ai;

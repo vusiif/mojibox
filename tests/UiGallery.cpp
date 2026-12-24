@@ -466,7 +466,7 @@ int main(int argc, char* argv[])
                         const auto* switcher = page->findChild<QWidget*>("toolModes");
                         const auto modes = switcher ? switcher->findChildren<QPushButton*>() : QList<QPushButton*>();
                         for (qsizetype part = 0; part < qMax(qsizetype(1), modes.size()); ++part) {
-                            if (!modes.isEmpty()) { modes[part]->setChecked(true); settle(120); }
+                            if (!modes.isEmpty()) { modes[part]->setChecked(true); settle(300);  /* the old mode fades out */ }
                             const auto file = QString("%1-%2-%3x%4-%5-%6%7.png").arg(filled ? "filled" : "empty", tid).arg(size.width()).arg(size.height())
                                 .arg(mode == ElaThemeType::Light ? "light" : "dark", id, part > 0 ? QString("-%1").arg(part + 1) : QString());
                             window->grab().save(out.filePath(file));

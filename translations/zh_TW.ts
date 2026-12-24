@@ -762,8 +762,8 @@
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/ClipboardSourcePage.cpp" line="86" />
-            <source>No usable text representation. Check the format and limit notes below.</source>
-            <translation>沒有可用的文字來源，請檢查下方格式與限額說明。</translation>
+            <source>No usable text representation. See the formats and details.</source>
+            <translation>沒有可用的文字來源，原因見「格式與詳情」。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/ClipboardSourcePage.cpp" line="88" />
@@ -3132,7 +3132,7 @@
             <translation>儲存副本…</translation>
         </message>
         <message>
-            <source>Encoding and line breaks</source>
+            <source>Encoding</source>
             <translation>編碼與換行</translation>
         </message>
     </context>

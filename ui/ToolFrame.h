@@ -14,6 +14,7 @@ class QHBoxLayout;
 class QMenu;
 class QPushButton;
 class QToolButton;
+class QVariantAnimation;
 class QVBoxLayout;
 namespace ui {
 enum class FlatKind { Quiet, Outline };
@@ -48,8 +49,13 @@ private:
     QHBoxLayout* m_layout;
 };
 
+// Makes a change to what an area shows and fades the old picture out over the new one.
+void crossFade(QWidget* area, const std::function<void()>& change);
+
 // Seldom used settings, folded away. setModified() tells the user that a folded
-// setting differs from its default.
+// setting differs from its default. They slide out below their button, which must
+// stay where it was clicked: put them above whatever takes the free height of the
+// page, never below it, or that part shrinks and the button moves up.
 class MoreOptions final : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(ui::MoreOptions)
 public:
@@ -59,14 +65,28 @@ public:
     void setExpanded(bool expanded);
     // Says what is folded away; "More options" without one.
     void setTitle(const QString& title);
+    // Moves the button into a row of the page, before the item at index. The rest belongs right
+    // below that row and takes no room while closed. The button is there while this is visible.
+    void placeButton(QHBoxLayout* row, int index);
+    void setVisible(bool visible) override;
 
 protected:
     void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    class Clip;
     void refresh();
+    void slide(bool open);
+    void setPart(double part);
+    void syncPlaced();
     QPushButton* m_toggle;
+    Clip* m_clip;
     QWidget* m_box;
+    QWidget* m_row = nullptr;  // that holds the button, if placeButton() moved it
+    QVariantAnimation* m_slide;
+    double m_part = 0;  // of the box that is out
+    bool m_offered = true;
     QString m_title;
     bool m_modified = false;
 };

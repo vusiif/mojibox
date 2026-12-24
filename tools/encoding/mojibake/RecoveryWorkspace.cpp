@@ -252,9 +252,11 @@ void RecoveryWorkspace::setDetails(QWidget* details) {
 }
 void RecoveryWorkspace::showDetails(const bool on) {
     if (!m_details) return;
-    // Hide first: both at once would need more height than either.
-    ui::setVisibleInPage(on ? m_reading : m_details, false);
-    ui::setVisibleInPage(on ? m_details : m_reading, true);
+    ui::crossFade(m_details->parentWidget(), [this, on] {
+        // Hide first: both at once would need more height than either.
+        ui::setVisibleInPage(on ? m_reading : m_details, false);
+        ui::setVisibleInPage(on ? m_details : m_reading, true);
+    });
 }
 void RecoveryWorkspace::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);

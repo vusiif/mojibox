@@ -12,12 +12,15 @@
 #include <QDateTimeEdit>
 #include <QEvent>
 #include <QFormLayout>
+#include <QGraphicsOpacityEffect>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
+#include <QPropertyAnimation>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QToolTip>
 
@@ -43,6 +46,10 @@ private:
 // Below this width of the middle part, two panes do not fit side by side.
 constexpr int kSplitWidth = 620;
 constexpr int kIconSize = 14;
+// In milliseconds: long enough to see where something comes from, too short to wait for.
+constexpr int kSlideTime = 160, kFadeTime = 130;
+// Of opened options, in pixels.
+constexpr int kSeenAtLeast = 120;
 
 void paintIcon(QAbstractButton* button)
 {
@@ -137,22 +144,137 @@ int ui::Segmented::current() const { return m_group->checkedId(); }
 
 QVBoxLayout* ui::makeRows(QWidget* part) { return new PartLayout(part); }
 
-ui::MoreOptions::MoreOptions(QWidget* parent) : QWidget(parent)
+void ui::crossFade(QWidget* area, const std::function<void()>& change)
+{
+    if (!area->isVisible() || !animationsOn()) { change(); return; }
+    // From the window, because the area itself does not paint its background.
+    auto* window = area->window();
+    const auto before = window->grab(QRect(area->mapTo(window, QPoint()), area->size()));
+    // One that is still fading is in the new picture already.
+    qDeleteAll(area->findChildren<QLabel*>("fadingPicture", Qt::FindDirectChildrenOnly));
+    change();
+    auto* picture = new QLabel(area);
+    picture->setObjectName("fadingPicture");
+    picture->setAttribute(Qt::WA_TransparentForMouseEvents);
+    picture->setPixmap(before);
+    picture->setGeometry(QRect(QPoint(), before.deviceIndependentSize().toSize()));
+    auto* opacity = new QGraphicsOpacityEffect(picture);
+    picture->setGraphicsEffect(opacity);
+    picture->show();
+    picture->raise();
+    auto* fade = new QPropertyAnimation(opacity, "opacity", picture);
+    fade->setDuration(kFadeTime);
+    fade->setStartValue(1.0);
+    fade->setEndValue(0.0);
+    QObject::connect(fade, &QPropertyAnimation::finished, picture, &QObject::deleteLater);
+    fade->start();
+}
+
+// Shows the upper part of the box, which keeps its full height so that nothing in it is squeezed.
+class ui::MoreOptions::Clip final : public QWidget {
+public:
+    explicit Clip(QWidget* parent) : QWidget(parent), box(new QWidget(this)) {}
+    [[nodiscard]] QSize minimumSizeHint() const override { return {box->layout() ? box->layout()->totalMinimumSize().width() : 0, 0}; }
+    [[nodiscard]] QSize sizeHint() const override { return minimumSizeHint(); }
+    [[nodiscard]] int fullHeight() const
+    {
+        const auto* layout = box->layout();
+        if (!layout) return 0;
+        // Text boxes have a minimum height only.
+        const int least = layout->totalMinimumSize().height();
+        return layout->hasHeightForWidth() ? layout->totalHeightForWidth(width()) : qMax(least, layout->totalSizeHint().height());
+    }
+    void fit()
+    {
+        const int full = fullHeight();
+        box->setGeometry(0, 0, width(), full);
+        setFixedHeight(qRound(full * part));
+    }
+    QWidget* box;
+    double part = 0;
+
+protected:
+    void resizeEvent(QResizeEvent*) override { fit(); }
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::LayoutRequest) { updateGeometry(); fit(); }
+        return QWidget::event(event);
+    }
+};
+
+ui::MoreOptions::MoreOptions(QWidget* parent) : QWidget(parent), m_clip(new Clip(this)), m_box(m_clip->box), m_slide(new QVariantAnimation(this))
 {
     auto* layout = new PartLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
     m_toggle = flatButton(this, "moreOptions", ElaIconType::ChevronRight);
     m_toggle->setCheckable(true);
-    m_box = new QWidget(this);
-    m_box->hide();
+    m_clip->hide();
     layout->addWidget(m_toggle, 0, Qt::AlignLeft);
-    layout->addWidget(m_box);
+    layout->addWidget(m_clip);
+    m_slide->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_slide, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) { setPart(value.toDouble()); });
     connect(m_toggle, &QPushButton::toggled, this, [this](const bool open) {
-        setVisibleInPage(m_box, open);
         setFlatIcon(m_toggle, open ? ElaIconType::ChevronDown : ElaIconType::ChevronRight);
+        slide(open);
     });
     refresh();
+}
+
+void ui::MoreOptions::slide(const bool open)
+{
+    m_slide->stop();
+    const double target = open ? 1 : 0;
+    if (!m_toggle->isVisible() || !animationsOn()) { setPart(target); return; }
+    m_slide->setDuration(kSlideTime);
+    m_slide->setStartValue(m_part);
+    m_slide->setEndValue(target);
+    m_slide->start();
+}
+
+void ui::MoreOptions::setPart(const double part)
+{
+    const bool growing = part > m_part;
+    m_part = m_clip->part = part;
+    m_clip->setVisible(part > 0);
+    if (m_row) syncPlaced();
+    m_clip->fit();
+    settlePage(this);
+    if (!growing) return;
+    // Near the lower end of a page that scrolls, the click must not seem to do nothing.
+    QScrollArea* area = nullptr;
+    for (auto* w = parentWidget(); w && !area; w = w->parentWidget()) area = qobject_cast<QScrollArea*>(w);
+    if (!area || !m_clip->isVisible()) return;
+    const int needed = m_clip->mapTo(area->viewport(), QPoint(0, qMin(m_clip->height(), kSeenAtLeast))).y() - area->viewport()->height();
+    if (needed > 0) area->verticalScrollBar()->setValue(area->verticalScrollBar()->value() + needed);
+}
+
+void ui::MoreOptions::placeButton(QHBoxLayout* row, const int index)
+{
+    layout()->removeWidget(m_toggle);
+    row->insertWidget(index, m_toggle);
+    m_row = row->parentWidget();
+    m_toggle->setParent(m_row);
+    m_toggle->setVisible(m_offered);
+    m_row->installEventFilter(this);
+    syncPlaced();
+}
+
+void ui::MoreOptions::setVisible(const bool visible)
+{
+    m_offered = visible;
+    if (!m_row) { QWidget::setVisible(visible); return; }
+    m_toggle->setVisible(visible);
+    syncPlaced();
+}
+
+void ui::MoreOptions::syncPlaced() { QWidget::setVisible(m_offered && m_part > 0 && !m_row->isHidden()); }
+
+bool ui::MoreOptions::eventFilter(QObject* watched, QEvent* event)
+{
+    // Options without the button that closes them would be stuck on the page.
+    if (watched == m_row && (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)) syncPlaced();
+    return QWidget::eventFilter(watched, event);
 }
 
 void ui::MoreOptions::setModified(const bool modified)
@@ -320,8 +442,10 @@ QVBoxLayout* ui::ToolFrame::addMode(const char* name)
         m_modes->setObjectName("toolModes");
         setMode(m_modes);
         m_modes->onChanged = [this](const int mode) {
-            for (int i = 0; i < m_modeParts.size(); ++i) if (i != mode) m_modeParts[i]->hide();
-            if (mode < m_modeParts.size()) setVisibleInPage(m_modeParts[mode], true);
+            crossFade(m_content, [this, mode] {
+                for (int i = 0; i < m_modeParts.size(); ++i) if (i != mode) m_modeParts[i]->hide();
+                if (mode < m_modeParts.size()) setVisibleInPage(m_modeParts[mode], true);
+            });
             if (onModeChanged) onModeChanged(mode);
         };
     }

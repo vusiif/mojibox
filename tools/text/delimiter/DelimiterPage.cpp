@@ -51,7 +51,8 @@ DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
     m_chinese = option("delimiterChinese", true);
     m_angles = option("delimiterAngles", false);
     m_escaped = option("delimiterEscaped", true);
-    m_textPane.body->addWidget(m_more);
+    m_more->placeButton(m_textPane.header, m_textPane.header->indexOf(m_examples));
+    m_textPane.body->insertWidget(1, m_more);
     m_frame->body()->addWidget(m_textPane.widget, 1);
 
     m_resultPane = ui::makePane(m_frame->content());

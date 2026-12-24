@@ -174,7 +174,7 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     m_phase = image_common::addSlider(viewGrid, m_viewBox, "prismPhase", 0, 1, 0, pixels);
     m_zoom = image_common::addSlider(viewGrid, m_viewBox, "prismZoom", 10, 200, 100, percent);
     viewLayout->addLayout(viewGrid);
-    m_lens = new ui::MoreOptions(m_viewBox);
+    m_lens = new ui::MoreOptions(m_effect.widget);
     auto* lensLayout = new QVBoxLayout(m_lens->box());
     lensLayout->setContentsMargins(0, 0, 0, 0);
     lensLayout->setSpacing(6);
@@ -192,7 +192,9 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     }
     lensRow->addStretch();
     lensLayout->addLayout(lensRow);
-    viewLayout->addWidget(m_lens);
+    m_lens->placeButton(m_effect.header, m_effect.header->indexOf(m_openBtn));
+    m_effect.body->insertWidget(1, m_lens);
+    m_lens->hide();
     m_viewBox->hide();
     m_effect.body->addWidget(m_viewBox);
     m_frame->addSplit(sources, m_effect.widget, 2, 3)->setObjectName("prismWorkspace");
@@ -298,6 +300,7 @@ void PrismTankPage::updateActions() {
     m_swapBtn->setVisible(!m_imageA.isNull() || !m_imageB.isNull());
     m_copyBtn->setVisible(made);
     m_viewBox->setVisible(shown);
+    m_lens->setVisible(shown);
     m_generateBtn->setVisible(!made);
     m_generateBtn->setEnabled(!m_imageA.isNull() && !m_imageB.isNull());
     m_saveBtn->setVisible(made);

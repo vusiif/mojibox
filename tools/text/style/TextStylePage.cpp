@@ -250,7 +250,8 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     m_customArea->hide();
     styleRows->addWidget(m_customArea);
     moreRows->addWidget(m_styleOptions);
-    m_frame->body()->addWidget(m_more);
+    m_more->placeButton(choice, choice->count());
+    m_frame->body()->insertWidget(1, m_more);
 
     // Where AI sends the text stays in view next to its button.
     m_aiRun = ui::flatButton(content, "textStyleAiRun", ElaIconType::Sparkles, ui::FlatKind::Outline);

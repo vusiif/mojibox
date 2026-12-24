@@ -168,7 +168,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_frame = new ui::ToolFrame(this, m_pages);
     m_modes = new ui::Segmented(this); m_modes->setObjectName("toolModes");
     for (const auto* name : {"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"}) m_modes->add(name);
-    m_modes->onChanged = [this](const int mode) { m_pages->setCurrentIndex(mode); };
+    m_modes->onChanged = [this](const int mode) { ui::crossFade(m_pages, [this, mode] { m_pages->setCurrentIndex(mode); }); };
     m_frame->setMode(m_modes);
 
     m_pages->addWidget(makeTextPage());
@@ -243,7 +243,8 @@ QWidget* MojibakePage::makeTextPage() {
 
     m_textFrame->status()->setObjectName("mojibakeStatus");
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), m_textFrame, page, m_ai, m_settings, this);
-    body->addWidget(m_aiPanel->options());
+    m_aiPanel->options()->placeButton(source, 2);
+    body->insertWidget(body->indexOf(m_sourceLine) + 1, m_aiPanel->options());
     m_progress = new ui::FunProgressBar(page); m_progress->setObjectName("mojibakeProgress");
     m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->hide();
     m_textFrame->addProgress(m_progress);

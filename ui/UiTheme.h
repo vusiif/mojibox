@@ -64,4 +64,8 @@ void setButtonText(ElaPushButton* button, const QString& text);
 // new height before anything is painted; otherwise the box is first squeezed
 // into the old height and everything above it jumps for a moment.
 void setVisibleInPage(QWidget* box, bool visible);
+// The second half of that, for a part that changed its height on its own.
+void settlePage(const QWidget* part);
+// Whether Windows is set to show animations.
+bool animationsOn();
 }

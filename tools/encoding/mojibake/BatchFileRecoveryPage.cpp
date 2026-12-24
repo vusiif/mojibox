@@ -55,6 +55,7 @@ BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent),
     m_view.extra->addWidget(m_preview, 1);
     m_view.entry.body->setStretchFactor(m_view.extra, 1);
 
+    m_view.optionsFirst = true;  // the encoding and the filter apply to the first scan
     auto* box = m_view.options->box();
     const auto caption = [box] { return ui::label({}, ui::kBodySize, ui::Tone::Secondary, box); };
     m_sourceLabel = caption();

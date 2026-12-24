@@ -1,5 +1,6 @@
 #include "TestUi.h"
 
+#include <algorithm>
 #include <QTest>
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
@@ -546,7 +547,16 @@ void TestUi::openedDetailsAreNotSqueezed()
         for (auto* mode : modes) {
             if (mode && !mode->isVisible()) continue;
             if (mode) mode->click();
-            for (auto* fold : folds) if (fold->isVisible() && !fold->isChecked()) fold->click();
+            QTest::qWait(150);
+            for (auto* fold : folds) {
+                if (!fold->isVisible() || fold->isChecked()) continue;
+                // What was clicked stays under the pointer.
+                const auto before = fold->mapTo(page, QPoint());
+                fold->click();
+                QTest::qWait(250);
+                const bool scrolls = std::ranges::any_of(page->findChildren<QScrollArea*>(), [fold](const auto* area) { return area->isAncestorOf(fold) && area->verticalScrollBar()->value() > 0; });
+                if (!scrolls) QVERIFY2(fold->mapTo(page, QPoint()) == before, qPrintable(QStringLiteral("%1 moved from %2 to %3").arg(fold->text()).arg(before.y()).arg(fold->mapTo(page, QPoint()).y())));
+            }
             [[maybe_unused]] const bool settled = QTest::qWaitFor([page] { return testui::squeezedParts(page).isEmpty(); }, 2000);
             const auto squeezed = testui::squeezedParts(page);
             QVERIFY2(squeezed.isEmpty(), qPrintable(QStringLiteral("%1 px, mode %2:\n%3").arg(size.width()).arg(mode ? mode->text() : QString(), squeezed.join('\n'))));

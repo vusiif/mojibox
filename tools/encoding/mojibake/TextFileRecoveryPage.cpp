@@ -84,11 +84,13 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_bom = new ElaCheckBox(box); m_bom->setObjectName("fileRecoveryOutputBom");
     auto* choices = new ui::WrapLayout(20, 8); box->setLayout(choices);
     choices->addGroup({m_sourceLabel, m_source}); choices->addGroup({m_outputLabel, m_output}); choices->addGroup({m_newlineLabel, m_newlines}); choices->addWidget(m_bom);
-    body->addWidget(m_options);
+    m_options->placeButton(fileLine, 1);
+    body->insertWidget(body->indexOf(m_fileLine) + 1, m_options);
 
     m_frame->status()->setObjectName("fileRecoveryStatus"); m_frame->status()->setTextFormat(Qt::PlainText);
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("fileRecovery"), m_frame, this, m_ai, settings, this);
-    body->addWidget(m_aiPanel->options());
+    m_aiPanel->options()->placeButton(fileLine, 2);
+    body->insertWidget(body->indexOf(m_options) + 1, m_aiPanel->options());
     m_progress = new ui::FunProgressBar(this); m_progress->setObjectName("fileRecoveryProgress");
     m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->hide();
     m_frame->addProgress(m_progress);
@@ -391,7 +393,7 @@ void TextFileRecoveryPage::retranslate() {
     m_description->setText(tr("Drop a text file here. It is analyzed locally and never modified; the repaired text is saved as a copy."));
     ui::setButtonText(m_open, tr("Choose file")); m_other->setText(tr("Choose another file")); m_analyze->setText(tr("Analyze again")); m_cancel->setText(tr("Cancel"));
     ui::setButtonText(m_save, tr("Save repaired copy…")); m_saveSmall->setText(tr("Save copy…"));
-    m_options->setTitle(tr("Encoding and line breaks"));
+    m_options->setTitle(tr("Encoding"));
     m_detailsToggle->setText(tr("Details"));
     m_sourceLabel->setText(tr("Source encoding")); m_source->setItemText(0, tr("Automatic comparison"));
     m_outputLabel->setText(tr("Output encoding")); m_newlineLabel->setText(tr("Output newlines"));

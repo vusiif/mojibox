@@ -16,6 +16,8 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QElapsedTimer>
+#include <QSet>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -33,6 +35,7 @@
 #include "TestHttpServer.h"
 #include "MainWindow.h"
 #include "SettingsPage.h"
+#include "ToolFrame.h"
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
 #include "TextFileRecoveryPage.h"
@@ -58,8 +61,10 @@ namespace {
 void openAiOptions(const QWidget& page, const QString& prefix)
 {
     auto* options = page.findChild<QWidget*>(prefix + "AiOptions");
-    QVERIFY(options && options->isVisible());
-    options->findChild<QPushButton*>("moreOptions")->setChecked(true);
+    QVERIFY(options);
+    static_cast<ui::MoreOptions*>(options)->setExpanded(true);
+    QTRY_VERIFY(options->isVisible());  // it is there only while open
+    QTest::qWait(250);
 }
 // The main buttons on show: there must never be more than one.
 QStringList mainButtons(const QWidget& page)
@@ -453,11 +458,52 @@ void TestUi::detailsOpenInOneStep()
     QTest::qWait(50);
     for (int i = 0; i < 2; ++i) {
         toggle->click();
-        const auto geometry = [&] { QList<QRect> all; for (const auto* w : page.findChildren<QWidget*>()) if (w->isVisible()) all << w->geometry(); return all; };
+        const auto geometry = [&] { QList<QRect> all; for (const auto* w : page.findChildren<QWidget*>()) if (w->isVisible() && w->objectName() != "fadingPicture") all << w->geometry(); return all; };
         const auto now = geometry();
         QTest::qWait(100);
         QCOMPARE(geometry(), now);
         QVERIFY2(testui::squeezedParts(&page).isEmpty(), qPrintable(testui::squeezedParts(&page).join('\n')));
+    }
+}
+void TestUi::optionsSlideOutBelowTheirButton()
+{
+    // The options used to stand below the text, which gave way: the button that was clicked jumped up.
+    QTemporaryDir dir; AppSettings settings(dir.filePath("slide.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    QVERIFY(settings.setAiConfiguration({.baseUrl = "http://127.0.0.1:9/v1", .model = "test-model"}));
+    const auto mode = eTheme->getThemeMode();
+    const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
+    eTheme->setThemeMode(ElaThemeType::Dark);
+    QFile truth(QStringLiteral(TEST_DATA_DIR "/lossy_gbk_essay.txt")); QVERIFY(truth.open(QIODevice::ReadOnly));
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk(QString::fromUtf8(truth.readAll()));
+    QFile file(dir.filePath("damaged.md")); QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(mojibake::LossyGbkRecovery::lossyUtf8(bytes).toUtf8()); file.close();
+    TextFileRecoveryPage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1080, 700); page.show();
+    page.openFile(file.fileName());
+    auto* view = page.findChild<QWidget*>("fileRecoveryPreview");
+    QTRY_VERIFY_WITH_TIMEOUT(view->isVisible(), 20000);
+    QTest::qWait(100);
+    QVERIFY(testui::saveUiShot(&page, "options-closed.png"));
+    const auto buttons = page.findChildren<QPushButton*>("moreOptions");
+    QCOMPARE(buttons.size(), 2);
+    for (const bool open : {true, false}) for (auto* button : buttons) {
+        QVERIFY(button->isVisible());
+        const auto at = button->mapTo(&page, QPoint());
+        const int before = view->height();
+        QSet<int> heights;
+        button->click();
+        const int first = view->height();
+        for (QElapsedTimer timer; !timer.isValid() || timer.elapsed() < 400;) {
+            if (!timer.isValid()) timer.start();
+            QTest::qWait(10);
+            QCOMPARE(button->mapTo(&page, QPoint()), at);
+            QVERIFY2(testui::squeezedParts(&page).isEmpty(), qPrintable(testui::squeezedParts(&page).join('\n')));
+            heights << view->height();
+            if (open && heights.size() == 4) QVERIFY(testui::saveUiShot(&page, "options-opening.png"));
+        }
+        QVERIFY(open ? view->height() < before : view->height() > before);
+        if (ui::animationsOn()) QVERIFY(first != view->height());  // the click only starts it
+        if (open) QVERIFY(testui::saveUiShot(&page, "options-open.png"));
     }
 }
 void TestUi::buttonsWrapInNarrowWindows()

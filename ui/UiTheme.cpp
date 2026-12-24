@@ -28,6 +28,10 @@
 #include <QHeaderView>
 #include <QVBoxLayout>
 #include <QWidget>
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 namespace {
 class ThemeBroadcaster : public QObject {
@@ -846,18 +850,37 @@ void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)
     }
 }
 
-void ui::setVisibleInPage(QWidget* box, const bool visible)
+namespace {
+template <typename Change> void changePage(const QWidget* part, const Change& change)
 {
-    if (!box || box->isHidden() == !visible) return;
     QWidget* page = nullptr;
-    for (auto* w = box->parentWidget(); w && !page; w = w->parentWidget())
+    for (auto* w = part->parentWidget(); w && !page; w = w->parentWidget())
         if (auto* area = qobject_cast<QScrollArea*>(w)) page = area->widget();
     const bool updates = page && page->updatesEnabled();
     if (updates) page->setUpdatesEnabled(false);
-    box->setVisible(visible);
+    change();
     if (!page) return;
     // Each level asks its parent for a new layout with a posted event, and the
     // page's new height moves its children once more: a few rounds settle it.
     for (int round = 0; round < 4; ++round) QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     if (updates) page->setUpdatesEnabled(true);
+}
+}
+
+void ui::setVisibleInPage(QWidget* box, const bool visible)
+{
+    if (!box || box->isHidden() == !visible) return;
+    changePage(box, [box, visible] { box->setVisible(visible); });
+}
+
+void ui::settlePage(const QWidget* part) { changePage(part, [] {}); }
+
+bool ui::animationsOn()
+{
+#ifdef Q_OS_WIN
+    BOOL on = TRUE;
+    return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) || on;
+#else
+    return true;
+#endif
 }

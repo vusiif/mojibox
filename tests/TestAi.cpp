@@ -518,11 +518,13 @@ void TestAi::boundedThinkingFallback() {
             server.response = server.requests == 1 || QByteArray(failure) == "second cap" ? capped(QStringLiteral(""))
                 : TestHttpServer::wrap(payloadJson);
         };
-        AiService provider(nullptr, 250);
+        // Only the deadline is meant to pass: on a busy PC a request may take longer than that to arrive.
+        AiService provider(nullptr, QByteArray(failure) == "deadline" ? 250 : 4000);
         QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
         const Configuration configuration{.baseUrl = server.url(), .model = "mimo-v2.6-flash", .thinking = true};
         provider.request(configuration, genericRequest("Prompt", context(), true, true, acceptsNonEmpty));
         QTRY_COMPARE_WITH_TIMEOUT(failed.count() + complete.count(), 1, 5000);
+        QVERIFY(!requests.isEmpty());
         QCOMPARE(requests.first().value("max_completion_tokens").toInt(), AiService::MiMoRepairMaxOutput);
         QCOMPARE(requests.first().value("thinking").toObject().value("type").toString(), "enabled");
         if (QByteArray(failure) == "authorization") {

@@ -56,7 +56,7 @@ ClipboardSourcePage::ClipboardSourcePage(QWidget* parent) : QWidget(parent) {
     m_report = new DiagnosticReportWidget(m_notes->box()); m_report->setObjectName("clipboardDiagnosticReport");
     // Text boxes have no preferred height. Without a stretch factor they get equal shares, however small.
     notes->addWidget(m_details, 3); notes->addWidget(m_formats, 2); notes->addWidget(m_report);
-    m_frame->body()->addWidget(m_notes);
+    m_frame->body()->insertWidget(0, m_notes);
     m_frame->status()->setObjectName("clipboardStatus"); m_frame->status()->setTextFormat(Qt::PlainText);
     m_clear = ui::flatButton(this, "clipboardClear", ElaIconType::None, ui::FlatKind::Outline);
     m_frame->addFooterButton(m_clear);
@@ -109,7 +109,7 @@ void ClipboardSourcePage::refresh() {
     QString status;
     if (busy) status = tr("Extracting clipboard text locally…");
     else if (!m_readOnce) status = tr("Read the clipboard explicitly. It is not monitored automatically.");
-    else if (m_selected < 0) status = tr("No usable text representation. Check the format and limit notes below.");
+    else if (m_selected < 0) status = tr("No usable text representation. See the formats and details.");
     else if (m_snapshot.plainUsable() && m_snapshot.htmlUsable() && capture.plain != m_snapshot.htmlText)
         status = tr("The two representations differ. Compare them; formatting differences can also explain this.");
     else status = tr("Select a representation, then use it in the text analysis page.");

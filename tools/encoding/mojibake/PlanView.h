@@ -42,6 +42,7 @@ struct PlanView {
     QVBoxLayout* extra;  // between the candidates and the details
     ElaPlainTextEdit* details;
     ui::MoreOptions* options;
+    bool optionsFirst = false;  // they matter before a source is chosen
     ui::FunProgressBar* progress;
     QPushButton* cancel;
     ElaPushButton *open, *save;

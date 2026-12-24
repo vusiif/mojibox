@@ -1,4 +1,5 @@
 #pragma once
+#include "ToolFrame.h"
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -34,7 +35,7 @@ public:
     MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* frame, QWidget* dialogParent,
                     MojibakeAi* ai, AppSettings* settings, QObject* parent = nullptr);
 
-    [[nodiscard]] QWidget* options() const;
+    [[nodiscard]] ui::MoreOptions* options() const;
     void update(const State& state);
     void retranslate();
     // Whether an AI step is the main button now; otherwise the page shows its own.

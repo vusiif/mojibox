@@ -74,6 +74,7 @@ private slots:
     void aiDraftPreview();
     void aiDeepGuess();
     void detailsOpenInOneStep();
+    void optionsSlideOutBelowTheirButton();
     void buttonsWrapInNarrowWindows();
     void mojibakeDialogsAreThemed();
     void foundSourceWorkflow();

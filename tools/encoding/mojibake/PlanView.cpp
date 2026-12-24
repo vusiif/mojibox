@@ -114,7 +114,8 @@ PlanView::PlanView(QWidget* page, const QString& prefix) : frame(new ui::ToolFra
     frame->addSplit(columns, {{list.widget, 3}, {entry.widget, 2}});
     body->addWidget(work, 1);
     options = new ui::MoreOptions(content);
-    body->addWidget(options);
+    options->placeButton(source, 1);
+    body->insertWidget(body->indexOf(sourceLine) + 1, options);
 
     frame->status()->setObjectName(name("Status"));
     frame->status()->setTextFormat(Qt::PlainText);
@@ -139,7 +140,8 @@ void PlanView::show(const bool chosen, const bool working, const bool planned) {
     // What goes away first: both parts at once would need more height than there is.
     ui::setVisibleInPage(planned ? static_cast<QWidget*>(zone) : work, false);
     ui::setVisibleInPage(planned ? work : static_cast<QWidget*>(zone), true);
-    sourceLine->setVisible(chosen);
+    sourceLine->setVisible(chosen || optionsFirst);
+    rescan->setVisible(chosen);
     rescan->setEnabled(chosen && !working);
     open->setEnabled(!working);
     other->setEnabled(!working);
