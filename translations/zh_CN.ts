@@ -283,11 +283,6 @@
             <translation>字符画</translation>
         </message>
         <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="163" />
-            <source>Local image-to-text conversion using Sarasa Fixed SC. Copied text may look different in another font; PNG keeps the exact preview layout.</source>
-            <translation>使用 Sarasa Fixed SC 在本地生成字符画。复制文本换用其他字体后可能变形；PNG 保留预览排版。</translation>
-        </message>
-        <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="73" />
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="164" />
             <source>Open image</source>
@@ -307,11 +302,6 @@
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="164" />
             <source>Clear</source>
             <translation>清空</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="164" />
-            <source>Copy text</source>
-            <translation>复制文本</translation>
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="86" />
@@ -344,11 +334,6 @@
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="165" />
             <source>Contrast</source>
             <translation>对比度</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="165" />
-            <source>Preview zoom</source>
-            <translation>预览缩放</translation>
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="165" />
@@ -391,17 +376,6 @@
             <translation>已复制文本。</translation>
         </message>
         <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="85" />
-            <source>Could not obtain clipboard ownership. Retry copying.</source>
-            <translation>未取得剪贴板所有权，请重试复制。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="135" />
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="141" />
-            <source>Saved a new file.</source>
-            <translation>已保存新文件。</translation>
-        </message>
-        <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="140" />
             <source>Could not encode PNG.</source>
             <translation>无法编码 PNG。</translation>
@@ -410,31 +384,6 @@
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="95" />
             <source>Could not render the character art.</source>
             <translation>无法渲染字符画。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="151" />
-            <source>Select a PNG or JPEG image. Nothing is uploaded.</source>
-            <translation>选择 PNG 或 JPEG 图片，不会上传任何内容。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="151" />
-            <source>%1 · %2 × %3 pixels · Sarasa cell %4 × %5</source>
-            <translation>%1 · %2 × %3 像素 · Sarasa 字符格 %4 × %5</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="156" />
-            <source>Working… You can cancel or clear.</source>
-            <translation>正在处理… 可以取消或清空。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="158" />
-            <source>Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Sarasa layout.</source>
-            <translation>已生成 %1 列 × %2 行。TXT 使用 UTF-8；PNG 保留 Sarasa 排版。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="159" />
-            <source>Choose an image and click Generate.</source>
-            <translation>选择图片并点击生成。</translation>
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="167" />
@@ -484,17 +433,7 @@
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
             <source>Mode</source>
-            <translation>模式</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
-            <source>Classic character art</source>
-            <translation>经典字符画</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
-            <source>Silhouette text (Simplified Chinese)</source>
-            <translation>剪影排文（简体中文）</translation>
+            <translation>方式</translation>
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
@@ -530,11 +469,6 @@
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
             <source>Generated %1 × %2 offline word mosaic (%3 foreground cells, %4 words, %5% multi-char, density MAE %6, r=%7).</source>
             <translation>已生成 %1 × %2 离线词韵拼诗（%3 个前景格，%4 词，多字词占比 %5%，密度 MAE %6，相关系数 r=%7）。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
-            <source>Offline word mosaic (Simplified Chinese)</source>
-            <translation>离线词韵拼诗（简体中文）</translation>
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
@@ -608,11 +542,6 @@
         </message>
         <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
-            <source>AI readable art (Simplified Chinese)</source>
-            <translation>AI 可读文本画（简体中文）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/characterart/CharacterArtPage.cpp" />
             <source>Theme / keywords</source>
             <translation>主题 / 关键词</translation>
         </message>
@@ -653,6 +582,78 @@
         <message>
             <source>春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。</source>
             <translation>春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪贴板正被其他程序占用，请再试一次。</translation>
+        </message>
+        <message>
+            <source>Saved successfully to: %1</source>
+            <translation>已保存到 %1</translation>
+        </message>
+        <message>
+            <source>Working...</source>
+            <translation>正在处理…</translation>
+        </message>
+        <message>
+            <source>Choose a picture first</source>
+            <translation>请先选一张图片</translation>
+        </message>
+        <message>
+            <source>%1 columns × %2 rows</source>
+            <translation>%1 列 × %2 行</translation>
+        </message>
+        <message>
+            <source>%1x%2 px</source>
+            <translation>%1×%2 像素</translation>
+        </message>
+        <message>
+            <source>Choose a picture or drop one here</source>
+            <translation>选择图片，或把图片拖到这里</translation>
+        </message>
+        <message>
+            <source>Draws a picture with characters. Only the AI mode sends anything over the network. Copied text may look different in another font; the PNG keeps the look of the preview. A PNG or JPEG can also be dropped on this page.</source>
+            <translation>用字符画出图片。只有 AI 方式会联网发送内容。复制的文本换字体后可能走样，PNG 与预览一致。PNG 或 JPEG 图片也可以直接拖到本页。</translation>
+        </message>
+        <message>
+            <source>Picture</source>
+            <translation>图片</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>结果</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Save TXT...</source>
+            <translation>保存 TXT…</translation>
+        </message>
+        <message>
+            <source>Save PNG...</source>
+            <translation>保存 PNG…</translation>
+        </message>
+        <message>
+            <source>Characters</source>
+            <translation>普通字符画</translation>
+        </message>
+        <message>
+            <source>Fill the shape with a text</source>
+            <translation>用一段文字填满轮廓</translation>
+        </message>
+        <message>
+            <source>Words by brightness</source>
+            <translation>按明暗选词</translation>
+        </message>
+        <message>
+            <source>Text written by AI</source>
+            <translation>AI 撰文</translation>
+        </message>
+        <message>
+            <source>Zoom</source>
+            <translation>缩放</translation>
         </message>
     </context>
     <context>
@@ -4900,11 +4901,8 @@ Starts at byte %2</source>
     <context>
         <name>cutout::CutoutCanvas</name>
         <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="79" />
-            <source>Drag &amp; drop an image here, or click Open Image
-Click on the background to sample color / set magic wand seed</source>
-            <translation>拖拽图片至此处，或点击打开图片
-点击背景区域吸取颜色 / 设置魔棒种子点</translation>
+            <source>Choose or drop a picture, then click its background here</source>
+            <translation>选择或拖入图片，再在这里点一下它的背景</translation>
         </message>
     </context>
     <context>
@@ -4913,31 +4911,6 @@ Click on the background to sample color / set magic wand seed</source>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="210" />
             <source>Smart Cutout &amp; Chroma Key</source>
             <translation>抠图</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="211" />
-            <source>Local offline background cutout, green/blue screen chroma keying, connected magic wand, edge feathering, and ID photo background replacement.</source>
-            <translation>离线纯本地背景去除、绿幕/蓝幕色度键抠图、连通魔棒选区、边缘羽化及证件照蓝白红底快速替换。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="213" />
-            <source>📂 Open Image...</source>
-            <translation>📂 打开图片...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="214" />
-            <source>💾 Save PNG...</source>
-            <translation>💾 保存 PNG...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="215" />
-            <source>📋 Copy to Clipboard</source>
-            <translation>📋 复制到剪贴板</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="216" />
-            <source>Presets:</source>
-            <translation>常用预设：</translation>
         </message>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="218" />
@@ -4960,59 +4933,19 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>绿幕抠像</translation>
         </message>
         <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="223" />
-            <source>Cutout Mode:</source>
-            <translation>抠图模式：</translation>
-        </message>
-        <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="616" />
             <source>Processing cutout...</source>
             <translation>正在处理抠图...</translation>
         </message>
         <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="234" />
-            <source>Key Color to Remove:</source>
-            <translation>消除的关键色：</translation>
-        </message>
-        <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="235" />
             <source>Pick Color...</source>
-            <translation>选取颜色...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="237" />
-            <source>Metric:</source>
-            <translation>色差度量：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="242" />
-            <source>CIELAB (Perceptual ΔE)</source>
-            <translation>CIELAB (感知 ΔE)</translation>
+            <translation>选取颜色…</translation>
         </message>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="243" />
             <source>Weighted RGB</source>
-            <translation>加权 RGB (Weighted RGB)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="244" />
-            <source>Euclidean RGB</source>
-            <translation>欧几里得 RGB (Euclidean RGB)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="249" />
-            <source>Tolerance:</source>
-            <translation>容差阈值：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="250" />
-            <source>Feathering (Edge Smooth):</source>
-            <translation>边缘羽化平滑：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="252" />
-            <source>Replace BG with:</source>
-            <translation>背景替换为：</translation>
+            <translation>加权 RGB</translation>
         </message>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="258" />
@@ -5033,11 +4966,6 @@ Click on the background to sample color / set magic wand seed</source>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="261" />
             <source>Custom Color...</source>
             <translation>自定义颜色...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="267" />
-            <source>Interactive Cutout Preview (Click on canvas to sample key color &amp; set seed):</source>
-            <translation>抠图效果交互预览（点击画布可拾取关键色并设定魔棒起点）：</translation>
         </message>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="461" />
@@ -5072,7 +5000,7 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="495" />
             <source>Saved successfully to: %1</source>
-            <translation>已成功保存至：%1</translation>
+            <translation>已保存到 %1</translation>
         </message>
         <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="500" />
@@ -5090,32 +5018,105 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>选择背景替换颜色</translation>
         </message>
         <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="228" />
-            <source>Magic Wand (Connected Flood Fill)</source>
-            <translation>连通魔棒（保护主体内部同色）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="229" />
-            <source>Global Chroma Key</source>
-            <translation>全局色度清除（绿幕/纯色）</translation>
-        </message>
-        <message>
             <location filename="../tools/image/cutout/CutoutPage.cpp" line="257" />
             <source>Transparent</source>
-            <translation>透明背景 (PNG)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/cutout/CutoutPage.cpp" line="266" />
-            <source>Invert Mask</source>
-            <translation>反向遮罩 (反选)</translation>
-        </message>
-        <message>
-            <source>%1 px</source>
-            <translation>%1 px</translation>
+            <translation>透明</translation>
         </message>
         <message>
             <source>Removed %1 pixels (%2%) from %3x%4 image</source>
             <translation>已从 %3x%4 图片中移除 %1 个像素（%2%）</translation>
+        </message>
+        <message>
+            <source>Removes a background of one colour, such as a white wall or a green screen, and can put another colour in its place. Everything happens on this computer. A picture can also be dropped on this page.</source>
+            <translation>去掉纯色背景，例如白墙或绿幕，也可以换成别的底色。只在本机处理图片。图片也可以直接拖到本页。</translation>
+        </message>
+        <message>
+            <source>Picture</source>
+            <translation>图片</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>结果</translation>
+        </message>
+        <message>
+            <source>Presets</source>
+            <translation>预设</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>去除</translation>
+        </message>
+        <message>
+            <source>Connected area</source>
+            <translation>相连的背景</translation>
+        </message>
+        <message>
+            <source>This colour everywhere</source>
+            <translation>整张图里的这个颜色</translation>
+        </message>
+        <message>
+            <source>Background colour</source>
+            <translation>背景颜色</translation>
+        </message>
+        <message>
+            <source>Tolerance</source>
+            <translation>容差</translation>
+        </message>
+        <message>
+            <source>Replace with</source>
+            <translation>背景换成</translation>
+        </message>
+        <message>
+            <source>Soft edge</source>
+            <translation>边缘羽化</translation>
+        </message>
+        <message>
+            <source>Compare colours by</source>
+            <translation>颜色比较方式</translation>
+        </message>
+        <message>
+            <source>Appearance (CIELAB)</source>
+            <translation>按观感（CIELAB）</translation>
+        </message>
+        <message>
+            <source>Plain RGB</source>
+            <translation>普通 RGB</translation>
+        </message>
+        <message>
+            <source>Remove everything else instead</source>
+            <translation>反过来，只留下选中的部分</translation>
+        </message>
+        <message>
+            <source>Try an example</source>
+            <translation>用示例试试</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Click the background in the picture to choose its colour.</source>
+            <translation>点击图片中的背景，就能选取它的颜色。</translation>
+        </message>
+        <message>
+            <source>Save Image...</source>
+            <translation>保存图片…</translation>
+        </message>
+        <message>
+            <source>%1x%2 px</source>
+            <translation>%1×%2 像素</translation>
+        </message>
+        <message>
+            <source>Choose a picture or drop one here</source>
+            <translation>选择图片，或把图片拖到这里</translation>
+        </message>
+        <message>
+            <source>Image copied to clipboard!</source>
+            <translation>图片已复制到剪贴板</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪贴板正被其他程序占用，请再试一次。</translation>
         </message>
     </context>
     <context>
@@ -5553,41 +5554,9 @@ Notice the opening double quote in this sentence is not closed.</source>
     <context>
         <name>exif_tool::ExifPage</name>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
-            <source>#</source>
-            <translation>#</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="535" />
-            <location filename="../tools/image/exif/ExifPage.cpp" line="663" />
-            <source>%1 images loaded in queue.</source>
-            <translation>已加载 %1 张图片到处理队列。</translation>
-        </message>
-        <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="612" />
             <source>Add Images...</source>
             <translation>添加图片...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="415" />
-            <source>Altitude: %1 m</source>
-            <translation>海拔高度：%1 米</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="415" />
-            <source>Altitude: N/A</source>
-            <translation>海拔高度：无</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="596" />
-            <source>Batch Cleanup</source>
-            <translation>批量清理</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="586" />
-            <location filename="../tools/image/exif/ExifPage.cpp" line="659" />
-            <source>Batch complete! Successfully stripped %1 / %2 images.</source>
-            <translation>批量处理完成！成功脱敏 %1 / %2 张图片。</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="599" />
@@ -5600,81 +5569,9 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>选择批量输出保存目录</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="615" />
-            <source>Choose Output Dir...</source>
-            <translation>选择输出目录...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="526" />
-            <location filename="../tools/image/exif/ExifPage.cpp" line="641" />
-            <source>Clean</source>
-            <translation>纯净无隐私</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="613" />
-            <source>Clear List</source>
-            <translation>清空列表</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="414" />
-            <source>Coordinates: %1</source>
-            <translation>地理坐标：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="470" />
-            <source>Copied!</source>
-            <translation>已复制!</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="472" />
-            <location filename="../tools/image/exif/ExifPage.cpp" line="604" />
-            <source>Copy Coordinates</source>
-            <translation>复制坐标</translation>
-        </message>
-        <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="614" />
             <source>Default: Same folder with _clean suffix</source>
-            <translation>默认：同目录保存（附加 _clean 后缀）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
-            <source>Device Model</source>
-            <translation>拍摄设备型号</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="431" />
-            <source>Device: %1</source>
-            <translation>设备品牌与型号：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="629" />
-            <source>Device: -</source>
-            <translation>设备：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="431" />
-            <source>Device: Unknown</source>
-            <translation>设备：未知</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="444" />
-            <source>Digitized Time: %1</source>
-            <translation>数字化时间：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="634" />
-            <source>Digitized Time: -</source>
-            <translation>数字化时间：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="444" />
-            <source>Digitized Time: N/A</source>
-            <translation>数字化时间：无</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="625" />
-            <source>Drag &amp; Drop Image Here</source>
-            <translation>拖拽或选择图片到此处查看</translation>
+            <translation>默认存到原文件夹，文件名加 _clean</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="592" />
@@ -5685,7 +5582,7 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/image/exif/ExifPage.cpp" line="580" />
             <location filename="../tools/image/exif/ExifPage.cpp" line="652" />
             <source>Failed</source>
-            <translation>脱敏失败</translation>
+            <translation>失败</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
@@ -5695,37 +5592,12 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="608" />
             <source>Filter metadata tags...</source>
-            <translation>输入关键字搜索元数据标签...</translation>
+            <translation>筛选标签</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
             <source>Format</source>
             <translation>格式</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="607" />
-            <source>Full Raw Metadata Tags:</source>
-            <translation>全量原始元数据标签：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="627" />
-            <source>GPS Geolocation</source>
-            <translation>GPS 地理定位</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
-            <source>GPS Privacy</source>
-            <translation>GPS 隐私风险</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="416" />
-            <source>GPS Time: %1</source>
-            <translation>GPS 授时：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="416" />
-            <source>GPS Time: N/A</source>
-            <translation>GPS 授时：无</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="367" />
@@ -5734,101 +5606,16 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>图片文件 (*.jpg *.jpeg *.png *.webp *.tif *.tiff);;所有文件 (*.*)</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="595" />
-            <source>Single Image</source>
-            <translation>单张图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="593" />
-            <source>Inspect camera data, dates, and location. Remove metadata before sharing.</source>
-            <translation>查看拍摄参数、日期和位置。分享前可清理元数据。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="432" />
-            <source>Lens: %1</source>
-            <translation>镜头型号：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="630" />
-            <source>Lens: -</source>
-            <translation>镜头：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="432" />
-            <source>Lens: Unknown</source>
-            <translation>镜头：未知</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="445" />
-            <source>Modified Time: %1</source>
-            <translation>文件修改时间：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="635" />
-            <source>Modified Time: -</source>
-            <translation>修改时间：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="445" />
-            <source>Modified Time: N/A</source>
-            <translation>修改时间：无</translation>
-        </message>
-        <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="392" />
             <location filename="../tools/image/exif/ExifPage.cpp" line="622" />
             <source>No Preview Available</source>
             <translation>无可用预览图</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="626" />
-            <source>No image loaded</source>
-            <translation>未载入任何图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="422" />
-            <source>No location coordinates found in this image.</source>
-            <translation>该图片未检测到任何 GPS 定位信息。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="628" />
-            <source>No location coordinates found.</source>
-            <translation>未检测到地理坐标。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="443" />
-            <source>Original Captured: %1</source>
-            <translation>原始拍摄时间：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="633" />
-            <source>Original Captured: -</source>
-            <translation>原始拍摄时间：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="443" />
-            <source>Original Captured: N/A</source>
-            <translation>原始拍摄时间：无</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="439" />
-            <source>Parameters: %1</source>
-            <translation>拍摄参数：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="631" />
-            <source>Parameters: -</source>
-            <translation>参数：-</translation>
-        </message>
-        <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="528" />
             <location filename="../tools/image/exif/ExifPage.cpp" line="646" />
             <source>Ready</source>
-            <translation>准备就绪</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="492" />
-            <source>Save Clean Image (Privacy Stripped)</source>
-            <translation>保存脱敏后的纯净图片</translation>
+            <translation>待处理</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="368" />
@@ -5836,60 +5623,14 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>选择要分析的图片</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="510" />
-            <source>Select Images for Batch Stripping</source>
-            <translation>选择批量脱敏的图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="598" />
-            <source>Select or drag &amp; drop an image to inspect (JPEG, PNG, WebP, TIFF)...</source>
-            <translation>选择或拖拽图片到此处分析 (支持 JPEG, PNG, WebP, TIFF)...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="439" />
-            <source>Shooting Parameters: N/A</source>
-            <translation>拍摄参数：无</translation>
-        </message>
-        <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
             <source>Size</source>
-            <translation>体积</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="440" />
-            <source>Software: %1</source>
-            <translation>固件/软件版本：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="632" />
-            <source>Software: -</source>
-            <translation>软件：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="440" />
-            <source>Software: N/A</source>
-            <translation>软件版本：无</translation>
+            <translation>大小</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="617" />
             <source>Status</source>
             <translation>状态</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="502" />
-            <source>Strip failed: %1</source>
-            <translation>脱敏失败：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="572" />
-            <location filename="../tools/image/exif/ExifPage.cpp" line="649" />
-            <source>Stripped (%1)</source>
-            <translation>已脱敏 (精简 %1)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="499" />
-            <source>Successfully stripped metadata! Saved to: %1 (Saved %2)</source>
-            <translation>成功无损脱敏！已保存至：%1 (体积减少 %2)</translation>
         </message>
         <message>
             <location filename="../tools/image/exif/ExifPage.cpp" line="609" />
@@ -5902,45 +5643,160 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>标签值</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="605" />
-            <source>View on Map</source>
-            <translation>在地图中查看</translation>
+            <source>This file cannot be read as a picture.</source>
+            <translation>无法把这个文件当作图片读取。</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="526" />
-            <location filename="../tools/image/exif/ExifPage.cpp" line="641" />
-            <source>⚠️ GPS Found</source>
-            <translation>⚠️ 存在 GPS 坐标</translation>
+            <source>Not in this picture</source>
+            <translation>图片中没有位置信息</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="412" />
-            <source>⚠️ GPS Geolocation Detected (Privacy Risk)</source>
-            <translation>⚠️ 检测到精确 GPS 地理定位（存在隐私泄露风险）</translation>
+            <source>%1 m</source>
+            <translation>%1 米</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="603" />
-            <source>⚡ Losslessly Strip Privacy Metadata &amp; Save As...</source>
-            <translation>⚡ 一键无损剔除隐私元数据并另存为...</translation>
+            <source>Save a copy without metadata</source>
+            <translation>另存不带元数据的副本</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="601" />
-            <source>📷 Device &amp; Shooting Specifications</source>
-            <translation>📷 拍摄设备与相机参数</translation>
+            <source>Saved to %1, %2 smaller</source>
+            <translation>已保存到 %1，减少 %2</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="602" />
-            <source>🕒 Capture &amp; Modification Timestamps</source>
-            <translation>🕒 拍摄与修改时间戳</translation>
+            <source>Metadata could not be removed: %1</source>
+            <translation>清除元数据失败：%1</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="616" />
-            <source>🚀 Strip All Privacy Metadata Now</source>
-            <translation>🚀 立即全部无损脱敏导出</translation>
+            <source>Select pictures to clean</source>
+            <translation>选择要清理的图片</translation>
         </message>
         <message>
-            <location filename="../tools/image/exif/ExifPage.cpp" line="420" />
-            <source>🛡️ No GPS Geolocation (Clean)</source>
-            <translation>🛡️ 未检测到 GPS 定位（安全纯净）</translation>
+            <source>Yes</source>
+            <translation>有</translation>
+        </message>
+        <message>
+            <source>No</source>
+            <translation>无</translation>
+        </message>
+        <message>
+            <source>Cleaned, %1 smaller</source>
+            <translation>已清理，减少 %1</translation>
+        </message>
+        <message>
+            <source>%1 pictures</source>
+            <translation>%1 张图片</translation>
+        </message>
+        <message>
+            <source>%1 of %2 pictures cleaned</source>
+            <translation>已清理 %1 / %2 张图片</translation>
+        </message>
+        <message>
+            <source>Shows the camera data, dates and place stored in a picture, and saves copies without them. The picture itself is not compressed again and the original stays as it is.</source>
+            <translation>查看图片里记录的拍摄参数、时间和位置，并另存不带这些信息的副本。画面不会重新压缩，原图保持不变。</translation>
+        </message>
+        <message>
+            <source>One picture</source>
+            <translation>单张</translation>
+        </message>
+        <message>
+            <source>Many pictures</source>
+            <translation>批量</translation>
+        </message>
+        <message>
+            <source>Choose a picture or drop one here</source>
+            <translation>选择图片，或把图片拖到这里</translation>
+        </message>
+        <message>
+            <source>Drop a JPEG, PNG, WebP or TIFF picture here</source>
+            <translation>把 JPEG、PNG、WebP 或 TIFF 图片拖到这里</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>文件</translation>
+        </message>
+        <message>
+            <source>Place</source>
+            <translation>位置</translation>
+        </message>
+        <message>
+            <source>Altitude</source>
+            <translation>海拔</translation>
+        </message>
+        <message>
+            <source>Satellite time</source>
+            <translation>卫星时间</translation>
+        </message>
+        <message>
+            <source>Device</source>
+            <translation>设备</translation>
+        </message>
+        <message>
+            <source>Lens</source>
+            <translation>镜头</translation>
+        </message>
+        <message>
+            <source>Exposure</source>
+            <translation>拍摄参数</translation>
+        </message>
+        <message>
+            <source>Software</source>
+            <translation>软件</translation>
+        </message>
+        <message>
+            <source>Taken</source>
+            <translation>拍摄时间</translation>
+        </message>
+        <message>
+            <source>Digitized</source>
+            <translation>数字化时间</translation>
+        </message>
+        <message>
+            <source>Modified</source>
+            <translation>修改时间</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Open in Google Maps</source>
+            <translation>在 Google 地图中打开</translation>
+        </message>
+        <message>
+            <source>Opens the browser and sends these coordinates to Google.</source>
+            <translation>会打开浏览器，并把坐标发送给 Google。</translation>
+        </message>
+        <message>
+            <source>All metadata</source>
+            <translation>全部元数据</translation>
+        </message>
+        <message>
+            <source>Save Clean Copy...</source>
+            <translation>另存干净副本…</translation>
+        </message>
+        <message>
+            <source>Pictures</source>
+            <translation>图片</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>清空</translation>
+        </message>
+        <message>
+            <source>Drop pictures here</source>
+            <translation>把图片拖到这里</translation>
+        </message>
+        <message>
+            <source>Save to</source>
+            <translation>保存到</translation>
+        </message>
+        <message>
+            <source>Has a place</source>
+            <translation>位置信息</translation>
+        </message>
+        <message>
+            <source>Save Clean Copies</source>
+            <translation>生成干净副本</translation>
         </message>
     </context>
     <context>
@@ -6511,46 +6367,6 @@ Notice the opening double quote in this sentence is not closed.</source>
     <context>
         <name>obfuscation::ObfuscationPage</name>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="351" />
-            <source>Input Image</source>
-            <translation>输入图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="363" />
-            <source>Drop or select an image to scramble or restore</source>
-            <translation>拖拽或选择待混淆/还原的图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="365" />
-            <source>Choose Image...</source>
-            <translation>选择图片...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="366" />
-            <source>Paste Clipboard</source>
-            <translation>粘贴剪贴板图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="370" />
-            <source>🍅 Obfuscate (Scramble)</source>
-            <translation>🍅 混淆打乱 (加密)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="371" />
-            <source>🔓 Restore (De-obfuscate)</source>
-            <translation>🔓 解密还原</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="372" />
-            <source>Save Lossless PNG...</source>
-            <translation>保存无损 PNG...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="373" />
-            <source>Copy to Clipboard</source>
-            <translation>复制到剪贴板</translation>
-        </message>
-        <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="418" />
             <source>Select Image</source>
             <translation>选择图片</translation>
@@ -6576,11 +6392,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>加载图像失败：%1</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="453" />
-            <source>%1x%2 px (%3 pixels)</source>
-            <translation>%1x%2 像素 (%3 像素)</translation>
-        </message>
-        <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="564" />
             <source>Restoration failed: %1</source>
             <translation>还原失败：%1</translation>
@@ -6603,32 +6414,12 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="583" />
             <source>Saved successfully to: %1</source>
-            <translation>已成功保存至：%1</translation>
+            <translation>已保存到 %1</translation>
         </message>
         <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="586" />
             <source>Failed to save image.</source>
             <translation>保存图片失败。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="594" />
-            <source>Result image copied to clipboard!</source>
-            <translation>处理后的图片已复制到剪贴板！</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="398" />
-            <source>1D Logistic chaos map row permutation. Compatible with Android PicEncrypt row encryption.</source>
-            <translation>一维 Logistic 混沌映射行置换，兼容安卓 PicEncrypt 默认行加密混淆。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="410" />
-            <source>2D cross permutation per pixel using MD5 shuffle, producing fine-grained snowflake noise.</source>
-            <translation>基于 MD5 洗牌对二维全像素点进行细粒度交叉置换，呈现细密雪花屏噪点。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="353" />
-            <source>Algorithm:</source>
-            <translation>混淆算法：</translation>
         </message>
         <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="211" />
@@ -6639,75 +6430,14 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>默认</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="404" />
-            <source>Dual cascade Logistic chaos map (Row then Column). High diffusion and avalanche effect.</source>
-            <translation>双级级联 Logistic 混沌映射（先逐行后逐列），具备极高的扩散度与雪崩置乱效应。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="392" />
-            <source>Hilbert/Gilbert space-filling curve pixel permutation. 100% compatible with community Cherry Tomato standard.</source>
-            <translation>基于 Hilbert/Gilbert 空间填充曲线的像素置换，100% 兼容社区主流“小番茄”标准。</translation>
-        </message>
-        <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="348" />
             <source>Image Obfuscation</source>
             <translation>图片混淆</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="198" />
-            <source>Key:</source>
-            <translation>密钥：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="412" />
-            <source>Linear Congruential Generator (LCG) zero-copy in-place Fisher-Yates shuffle. Blazing fast for multi-megapixel images.</source>
-            <translation>线性同余生成器 (LCG) 原位零拷贝 Fisher-Yates 洗牌，针对数千万超高分辨率大图极速处理。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="394" />
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="400" />
-            <source>Logistic Key (0~1):</source>
-            <translation>Logistic 混沌初值 (0~1)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="349" />
-            <source>Scramble an image or restore it with the matching method and key.</source>
-            <translation>混淆图片，或使用对应方法和密钥还原。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="388" />
-            <source>Multiplier:</source>
-            <translation>乘数：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="406" />
-            <source>Partitions image into 32x32 blocks and permutes block positions using MD5-derived Fisher-Yates shuffle.</source>
-            <translation>将图像划分为 32x32 宏块，基于 MD5 派生的 Fisher-Yates 洗牌算法打乱块位置。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="354" />
-            <source>Password / Key:</source>
-            <translation>密码 / 密钥：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="408" />
-            <source>Permutes horizontal pixels per row based on MD5 shuffle sequence, producing distinct stripe distortion.</source>
-            <translation>基于 MD5 洗牌伪随机序列对每行水平像素进行乱序置换，呈现独特的水平条纹失真。</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="352" />
-            <source>Processed Result Preview</source>
-            <translation>处理结果实时预览</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="289" />
-            <source>Ready.</source>
-            <translation>就绪。</translation>
-        </message>
-        <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="522" />
             <source>Restoring image...</source>
-            <translation>正在解密还原图片...</translation>
+            <translation>正在还原…</translation>
         </message>
         <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="565" />
@@ -6717,58 +6447,147 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="522" />
             <source>Scrambling image...</source>
-            <translation>正在混淆打乱图片...</translation>
+            <translation>正在混淆…</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="361" />
-            <source>⚡ LCG Zero-Copy In-Place Shuffle</source>
-            <translation>⚡ LCG 极速零拷贝原位洗牌</translation>
+            <source>Scrambles a picture so that it can be restored later with the same method and key. Save the result without loss: a picture that was compressed again cannot be restored cleanly. A picture can also be dropped on this page.</source>
+            <translation>打乱图片，之后用同样的方式和密钥就能还原。结果要无损保存：被重新压缩过的图片无法完整还原。图片也可以直接拖到本页。</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="358" />
-            <source>❄️ Per-Pixel Scramble (2D Noise)</source>
-            <translation>❄️ 全像素打乱 (2D雪花噪点)</translation>
+            <source>Picture</source>
+            <translation>图片</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="357" />
-            <source>〰️ Row Pixel Scramble (Stripes)</source>
-            <translation>〰️ 行像素打乱 (水平条纹乱序)</translation>
+            <source>Result</source>
+            <translation>结果</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="359" />
-            <source>🌀 PicEncrypt Row Chaos (Logistic)</source>
-            <translation>🌀 PicEncrypt 行混沌置乱 (Logistic)</translation>
+            <source>Paste</source>
+            <translation>粘贴</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="360" />
-            <source>🌪️ PicEncrypt Row+Col Dual Chaos</source>
-            <translation>🌪️ PicEncrypt 行列双重混沌置乱</translation>
+            <source>Method</source>
+            <translation>方式</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="355" />
-            <source>🍅 Cherry Tomato (Gilbert Curve)</source>
-            <translation>🍅 小番茄 (Gilbert 空间填充曲线)</translation>
+            <source>Tomato (Gilbert curve)</source>
+            <translation>小番茄（Gilbert 曲线）</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="228" />
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="369" />
-            <source>🎲 Random</source>
-            <translation>🎲 随机生成</translation>
+            <source>Blocks</source>
+            <translation>分块</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="356" />
-            <source>🧱 Block Scramble (32x32 Grid)</source>
-            <translation>🧱 分块打乱 (32x32 宫格置换)</translation>
+            <source>Pixels within each row</source>
+            <translation>行内像素</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="547" />
-            <source>Scrambled in %1 ms | Size: %2x%3 px | Rating: %4% | Entropy: %5 bits | Corr: %6</source>
-            <translation>混淆完成！耗时 %1 ms | 尺寸：%2x%3 px | 评分：%4% | 信息熵：%5 bits | 相关性：%6</translation>
+            <source>Every pixel</source>
+            <translation>全部像素</translation>
         </message>
         <message>
-            <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="555" />
-            <source>Restored in %1 ms | Size: %2x%3 px | Restored Entropy: %4 bits | Corr: %5</source>
-            <translation>还原完成！耗时 %1 ms | 尺寸：%2x%3 px | 还原信息熵：%4 bits | 相关性：%5</translation>
+            <source>PicEncrypt rows</source>
+            <translation>PicEncrypt 行</translation>
+        </message>
+        <message>
+            <source>PicEncrypt rows and columns</source>
+            <translation>PicEncrypt 行和列</translation>
+        </message>
+        <message>
+            <source>Fast shuffle (LCG)</source>
+            <translation>快速打乱（LCG）</translation>
+        </message>
+        <message>
+            <source>Random</source>
+            <translation>随机</translation>
+        </message>
+        <message>
+            <source>Restore</source>
+            <translation>还原</translation>
+        </message>
+        <message>
+            <source>Save PNG...</source>
+            <translation>保存 PNG…</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>密码</translation>
+        </message>
+        <message>
+            <source>Multiplier</source>
+            <translation>乘数</translation>
+        </message>
+        <message>
+            <source>Moves the pixels along a space-filling curve. Works with other tomato scramblers.</source>
+            <translation>沿空间填充曲线移动像素，与其他“小番茄”工具互通。</translation>
+        </message>
+        <message>
+            <source>Cuts the picture into 32 × 32 blocks and mixes them.</source>
+            <translation>把图片切成 32 × 32 块再打乱。</translation>
+        </message>
+        <message>
+            <source>Mixes the pixels within each row, which leaves stripes.</source>
+            <translation>只打乱每一行内的像素，结果是横条纹。</translation>
+        </message>
+        <message>
+            <source>Mixes all pixels, which leaves fine noise.</source>
+            <translation>打乱全部像素，结果是细密的雪花。</translation>
+        </message>
+        <message>
+            <source>Key between 0 and 1</source>
+            <translation>0 到 1 之间的密钥</translation>
+        </message>
+        <message>
+            <source>Works with the row mode of PicEncrypt on Android.</source>
+            <translation>与安卓 PicEncrypt 的行加密互通。</translation>
+        </message>
+        <message>
+            <source>Mixes rows first and columns afterwards.</source>
+            <translation>先打乱行，再打乱列。</translation>
+        </message>
+        <message>
+            <source>Mixes all pixels quickly, for very large pictures.</source>
+            <translation>快速打乱全部像素，适合特别大的图片。</translation>
+        </message>
+        <message>
+            <source>%1x%2 px</source>
+            <translation>%1×%2 像素</translation>
+        </message>
+        <message>
+            <source>Choose a picture or drop one here</source>
+            <translation>选择图片，或把图片拖到这里</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Scramble</source>
+            <translation>混淆</translation>
+        </message>
+        <message>
+            <source>Cancelled.</source>
+            <translation>已取消。</translation>
+        </message>
+        <message>
+            <source>Restored in %1 ms · entropy %2 bits · correlation %3</source>
+            <translation>已还原，用时 %1 毫秒 · 信息熵 %2 · 相关性 %3</translation>
+        </message>
+        <message>
+            <source>Scrambled in %1 ms · rating %2% · entropy %3 bits · correlation %4</source>
+            <translation>已混淆，用时 %1 毫秒 · 评分 %2% · 信息熵 %3 · 相关性 %4</translation>
+        </message>
+        <message>
+            <source>Image copied to clipboard!</source>
+            <translation>图片已复制到剪贴板</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪贴板正被其他程序占用，请再试一次。</translation>
         </message>
     </context>
     <context>
@@ -7382,159 +7201,19 @@ Notice the opening double quote in this sentence is not closed.</source>
     <context>
         <name>prism::PrismTankPage</name>
         <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="514" />
-            <source>Image A (Primary / Low-Freq)</source>
-            <translation>图像 A (主体 / 低频主图)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="520" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="525" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="640" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="649" />
-            <source>No image loaded</source>
-            <translation>未载入图片</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="516" />
-            <source>Choose Image A...</source>
-            <translation>选择图像 A...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="553" />
-            <source>&lt;-&gt; Swap</source>
-            <translation>⇄ 对调互换</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="515" />
-            <source>Image B (Secondary / High-Freq)</source>
-            <translation>图像 B (辅图 / 高频掩藏图)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="517" />
-            <source>Choose Image B...</source>
-            <translation>选择图像 B...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="539" />
-            <source>Checkerboard Interleaving (1x1 Moiré)</source>
-            <translation>棋盘格交错 (1x1 摩尔纹光栅)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="540" />
-            <source>Vertical Optical Slit Grating</source>
-            <translation>垂直狭缝光栅 (纵向像素交错)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="541" />
-            <source>Horizontal Optical Slit Grating</source>
-            <translation>水平狭缝光栅 (横向像素交错)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="542" />
-            <source>High-Low Frequency Hybrid (Vision Trick)</source>
-            <translation>高低频混频合成 (远近视觉错觉)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="529" />
-            <source>Synthesis Mode:</source>
-            <translation>光棱合成模式：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="544" />
-            <source>1 Pixel (Finest Grid)</source>
-            <translation>1 像素 (最细腻光栅)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="545" />
-            <source>2 Pixels</source>
-            <translation>2 像素</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="546" />
-            <source>3 Pixels</source>
-            <translation>3 像素</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="547" />
-            <source>4 Pixels</source>
-            <translation>4 像素</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="530" />
-            <source>Grating Pitch:</source>
-            <translation>光栅周期线宽：</translation>
-        </message>
-        <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="549" />
             <source>Keep Aspect Ratio (Fit)</source>
-            <translation>保持比例缩放 (居中适应)</translation>
+            <translation>保持比例，完整显示</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="550" />
             <source>Crop Center (Fill)</source>
-            <translation>居中裁剪裁切 (填满画布)</translation>
+            <translation>保持比例，裁去边缘</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="551" />
             <source>Stretch to Fill</source>
-            <translation>拉伸铺满 (可能形变)</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="531" />
-            <source>Alignment:</source>
-            <translation>图像对齐策略：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="532" />
-            <source>Blur Cutoff:</source>
-            <translation>高斯模糊半径：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="533" />
-            <source>High-Freq Weight:</source>
-            <translation>高频特征权重：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="284" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="554" />
-            <source>Synthesize Prism Tank</source>
-            <translation>合成光棱坦克</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="311" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="442" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="559" />
-            <source>Enable Virtual Grating</source>
-            <translation>启用数字透镜光栅</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="313" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="555" />
-            <source>Reveal Image A</source>
-            <translation>透显图像 A</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="314" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="556" />
-            <source>Reveal Image B</source>
-            <translation>透显图像 B</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="534" />
-            <source>Grating Phase Offset:</source>
-            <translation>光栅相位偏移：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="535" />
-            <source>Preview Zoom Scale:</source>
-            <translation>预览缩放倍率：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="350" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="466" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="560" />
-            <source>Enable Contrast/Gamma Lens</source>
-            <translation>启用反差增强滤镜</translation>
+            <translation>拉伸铺满</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="352" />
@@ -7544,67 +7223,15 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>反色</translation>
         </message>
         <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="354" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="477" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="562" />
-            <source>Binarize</source>
-            <translation>二值化黑白</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="536" />
-            <source>Contrast Boost:</source>
-            <translation>对比度强化：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="537" />
-            <source>Gamma (Dark Tone Boost):</source>
-            <translation>Gamma 暗调校正：</translation>
-        </message>
-        <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="397" />
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="557" />
             <source>Save Image...</source>
-            <translation>保存图像...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="400" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="558" />
-            <source>Copy to Clipboard</source>
-            <translation>复制到剪贴板</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="442" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="559" />
-            <source>Disable Grating</source>
-            <translation>停用光栅透镜</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="466" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="560" />
-            <source>Disable Contrast Lens</source>
-            <translation>停用反差滤镜</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="472" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="561" />
-            <source>Normal</source>
-            <translation>标准模式</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="477" />
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="562" />
-            <source>Continuous</source>
-            <translation>连续光栅</translation>
+            <translation>保存图片…</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="511" />
             <source>Prism Tank</source>
             <translation>光棱坦克</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="512" />
-            <source>Combine two images and use the reveal preview to see each one.</source>
-            <translation>合成两张图片，再用揭示预览分别查看两张图。</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="588" />
@@ -7630,7 +7257,7 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="637" />
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="646" />
             <source>%1x%2 px</source>
-            <translation>%1x%2 像素</translation>
+            <translation>%1×%2 像素</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="614" />
@@ -7641,16 +7268,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="628" />
             <source>Failed to load Image B: %1</source>
             <translation>加载图像 B 失败：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="673" />
-            <source>Synthesizing Prism Tank...</source>
-            <translation>正在合成光棱坦克图像...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="682" />
-            <source>Synthesized successfully: %1x%2 px</source>
-            <translation>光棱坦克合成成功：%1x%2 像素</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="685" />
@@ -7675,7 +7292,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="704" />
             <source>Saved successfully to: %1</source>
-            <translation>已成功保存至：%1</translation>
+            <translation>已保存到 %1</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="707" />
@@ -7685,17 +7302,148 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="715" />
             <source>Image copied to clipboard!</source>
-            <translation>图像已复制到剪贴板！</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/prism/PrismTankPage.cpp" line="746" />
-            <source>Loaded image for inspection &amp; decoding: %1x%2 px</source>
-            <translation>已载入待检测与解码图像：%1x%2 像素</translation>
+            <translation>图片已复制到剪贴板</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="749" />
             <source>Failed to load image: %1</source>
             <translation>加载图像失败：%1</translation>
+        </message>
+        <message>
+            <source>Open a finished picture</source>
+            <translation>打开已有的光棱坦克图片</translation>
+        </message>
+        <message>
+            <source>Weaves two pictures into one. Slits over the result, or strong contrast, bring out each of them; the near and far mode shows B close up and A when the picture is small. The pictures stay on this computer.</source>
+            <translation>把两张图片交错成一张。隔着光栅或拉高对比度，可以分别看出两张图；「远近」方式近看是 B，缩小后看是 A。只在本机处理图片。</translation>
+        </message>
+        <message>
+            <source>Swap</source>
+            <translation>对调两张图片</translation>
+        </message>
+        <message>
+            <source>Method</source>
+            <translation>方式</translation>
+        </message>
+        <message>
+            <source>Checkerboard</source>
+            <translation>棋盘格</translation>
+        </message>
+        <message>
+            <source>Vertical stripes</source>
+            <translation>竖条</translation>
+        </message>
+        <message>
+            <source>Horizontal stripes</source>
+            <translation>横条</translation>
+        </message>
+        <message>
+            <source>Near and far</source>
+            <translation>远近</translation>
+        </message>
+        <message>
+            <source>Blur of A</source>
+            <translation>A 的模糊程度</translation>
+        </message>
+        <message>
+            <source>Weight of B</source>
+            <translation>B 的比重</translation>
+        </message>
+        <message>
+            <source>Width of the squares or stripes</source>
+            <translation>格子或条纹的宽度</translation>
+        </message>
+        <message>
+            <source>%1 pixels</source>
+            <translation>%1 像素</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>缩放方式</translation>
+        </message>
+        <message>
+            <source>Effect</source>
+            <translation>效果</translation>
+        </message>
+        <message>
+            <source>Whole</source>
+            <translation>原图</translation>
+        </message>
+        <message>
+            <source>Only A</source>
+            <translation>只看 A</translation>
+        </message>
+        <message>
+            <source>Only B</source>
+            <translation>只看 B</translation>
+        </message>
+        <message>
+            <source>Check a picture...</source>
+            <translation>查看已有图片…</translation>
+        </message>
+        <message>
+            <source>Open a finished picture and look for the two inside it. The method and width on the left must match.</source>
+            <translation>打开别人做好的图片，找出里面的两张图。左侧的方式和宽度要与原图一致。</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Shift the slits</source>
+            <translation>移动光栅</translation>
+        </message>
+        <message>
+            <source>Zoom</source>
+            <translation>缩放</translation>
+        </message>
+        <message>
+            <source>Contrast</source>
+            <translation>对比度</translation>
+        </message>
+        <message>
+            <source>Lighten dark parts</source>
+            <translation>提亮暗部</translation>
+        </message>
+        <message>
+            <source>Only black and white</source>
+            <translation>只留黑白</translation>
+        </message>
+        <message>
+            <source>Generate</source>
+            <translation>生成</translation>
+        </message>
+        <message>
+            <source>Choose...</source>
+            <translation>选择图片…</translation>
+        </message>
+        <message>
+            <source>Choose a picture or drop one here</source>
+            <translation>选择图片，或把图片拖到这里</translation>
+        </message>
+        <message>
+            <source>Picture A</source>
+            <translation>图片 A</translation>
+        </message>
+        <message>
+            <source>Picture B</source>
+            <translation>图片 B</translation>
+        </message>
+        <message>
+            <source>%1x%2 px, opened to check</source>
+            <translation>%1×%2，正在查看已有图片</translation>
+        </message>
+        <message>
+            <source>%1x%2 px, follows your changes</source>
+            <translation>%1×%2，修改参数会自动更新</translation>
+        </message>
+        <message>
+            <source>Choose two pictures first</source>
+            <translation>请先选两张图片</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪贴板正被其他程序占用，请再试一次。</translation>
         </message>
     </context>
     <context>

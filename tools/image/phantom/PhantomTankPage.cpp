@@ -5,24 +5,13 @@
 #include "UiTheme.h"
 
 #include <ElaPushButton.h>
-#include <ElaComboBox.h>
-#include <ElaSlider.h>
 
-#include <QApplication>
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QVBoxLayout>
-#include <QGridLayout>
-#include <QLabel>
 #include <QPainter>
-#include <QPushButton>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QMimeData>
-#include <QSignalBlocker>
 #include <QTimer>
 
 namespace phantom {
@@ -122,53 +111,25 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     sourcesLayout->setSpacing(8);
     auto* slotRow = new QHBoxLayout;
     slotRow->setSpacing(4);
-    m_surface = makeSlot(sources, "phantomSurface");
-    m_hidden = makeSlot(sources, "phantomHidden");
+    m_surface = image_common::makePictureSlot(sources, "phantomSurface");
+    m_hidden = image_common::makePictureSlot(sources, "phantomHidden");
     m_swapBtn = ui::flatButton(sources, "phantomSwap", ElaIconType::RightLeft);
     slotRow->addWidget(m_surface.button, 1);
     slotRow->addWidget(m_swapBtn);
     slotRow->addWidget(m_hidden.button, 1);
     sourcesLayout->addLayout(slotRow);
 
-    const auto choice = [](QWidget* box, QVBoxLayout* layout, QLabel*& label, ElaComboBox*& combo, const QList<int>& values) {
-        label = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, box);
-        combo = new ElaComboBox(box);
-        for (const int value : values) combo->addItem(QString(), value);
-        // Long names must not widen the narrow column.
-        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        combo->setMinimumContentsLength(10);
-        layout->addWidget(label);
-        layout->addWidget(combo);
-    };
-    choice(sources, sourcesLayout, m_modeLabel, m_modeCombo, {0, 1, 2, 3});
+    m_mode = image_common::addChoice(sourcesLayout, sources, "phantomMode", {0, 1, 2, 3});
 
     m_more = new ui::MoreOptions(sources);
     auto* box = m_more->box();
     auto* moreLayout = new QVBoxLayout(box);
     moreLayout->setContentsMargins(0, 0, 0, 0);
     moreLayout->setSpacing(6);
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(8);
-    grid->setVerticalSpacing(6);
-    grid->setColumnStretch(1, 1);
-    const auto setting = [&](Setting& target, const char* name, const int low, const int high, const int initial) {
-        const int row = grid->rowCount();
-        target.initial = initial;
-        target.label = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, box);
-        target.slider = new ElaSlider(Qt::Horizontal, box);
-        target.slider->setObjectName(name);
-        target.slider->setRange(low, high);
-        target.slider->setValue(initial);
-        auto* value = ui::label(QString::number(initial), ui::kNoteSize, ui::Tone::Secondary, box);
-        value->setFixedWidth(30);
-        value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        grid->addWidget(target.label, row, 0);
-        grid->addWidget(target.slider, row, 1);
-        grid->addWidget(value, row, 2);
-        connect(target.slider, &ElaSlider::valueChanged, this, [this, value](const int v) {
-            value->setText(QString::number(v));
-            settingChanged();
-        });
+    auto* grid = image_common::makeSliderGrid();
+    const auto setting = [&](image_common::SliderRow& target, const char* name, const int low, const int high, const int initial) {
+        target = image_common::addSlider(grid, box, name, low, high, initial);
+        connect(target.slider, &ElaSlider::valueChanged, this, [this] { settingChanged(); });
     };
     setting(m_whiteMin, "phantomWhiteMin", 30, 220, 128);
     setting(m_blackMax, "phantomBlackMax", 30, 220, 128);
@@ -179,8 +140,8 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     moreLayout->addLayout(grid);
     m_autoTuneBtn = ui::flatButton(box, "phantomAutoTune", ElaIconType::WandMagicSparkles, ui::FlatKind::Outline);
     moreLayout->addWidget(m_autoTuneBtn, 0, Qt::AlignLeft);
-    choice(box, moreLayout, m_alignLabel, m_alignCombo, {0, 1, 2});
-    choice(box, moreLayout, m_sizeLabel, m_sizeCombo, {static_cast<int>(SizeMode::SurfaceImageSize),
+    m_align = image_common::addChoice(moreLayout, box, "phantomFit", {0, 1, 2});
+    m_size = image_common::addChoice(moreLayout, box, "phantomSize", {static_cast<int>(SizeMode::SurfaceImageSize),
         static_cast<int>(SizeMode::HiddenImageSize), static_cast<int>(SizeMode::FitBoundingBox)});
     sourcesLayout->addWidget(m_more);
     sourcesLayout->addStretch();
@@ -240,7 +201,7 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     connect(m_generateBtn, &ElaPushButton::clicked, this, &PhantomTankPage::generatePhantom);
     connect(m_saveBtn, &ElaPushButton::clicked, this, &PhantomTankPage::savePhantomImage);
     connect(m_copyBtn, &QPushButton::clicked, this, &PhantomTankPage::copyToClipboard);
-    for (auto* combo : {m_modeCombo, m_alignCombo, m_sizeCombo})
+    for (auto* combo : {m_mode.combo, m_align.combo, m_size.combo})
         connect(combo, &ElaComboBox::currentIndexChanged, this, &PhantomTankPage::settingChanged);
 
     m_background->onChanged = [this](const int background) { showBackground(background); };
@@ -253,42 +214,10 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     updateActions();
 }
 
-PhantomTankPage::Slot PhantomTankPage::makeSlot(QWidget* parent, const char* name) {
-    Slot slot;
-    slot.button = new QPushButton(parent);
-    slot.button->setObjectName(name);
-    slot.button->setProperty("tbKind", "slot");
-    slot.button->setCursor(Qt::PointingHandCursor);
-    slot.button->setFocusPolicy(Qt::TabFocus);
-    slot.button->setFixedHeight(112);
-    slot.button->setMinimumWidth(96);
-    auto* layout = new QVBoxLayout(slot.button);
-    layout->setContentsMargins(6, 6, 6, 6);
-    layout->setSpacing(4);
-    slot.preview = new QLabel(slot.button);
-    slot.preview->setAlignment(Qt::AlignCenter);
-    slot.preview->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    slot.caption = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, slot.button);
-    slot.caption->setWordWrap(false);
-    slot.caption->setAlignment(Qt::AlignCenter);
-    for (auto* label : {slot.preview, slot.caption}) label->setAttribute(Qt::WA_TransparentForMouseEvents);
-    layout->addWidget(slot.preview, 1);
-    layout->addWidget(slot.caption);
-    return slot;
-}
-
 void PhantomTankPage::refreshSlots() {
-    const auto refresh = [this](const Slot& slot, const QImage& image, const QString& caption) {
-        slot.caption->setText(caption);
-        slot.button->setAccessibleName(caption);
-        if (image.isNull()) {
-            slot.preview->setPixmap({});
-            slot.preview->setText(tr("Choose..."));
-            slot.button->setToolTip(tr("Choose a picture or drop one here"));
-            return;
-        }
-        slot.preview->setPixmap(QPixmap::fromImage(image.scaled(84, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-        slot.button->setToolTip(tr("%1x%2 px").arg(image.width()).arg(image.height()));
+    const auto refresh = [this](const image_common::PictureSlot& slot, const QImage& image, const QString& caption) {
+        slot.show(image, caption, tr("Choose..."), image.isNull() ? tr("Choose a picture or drop one here")
+                                                                  : tr("%1x%2 px").arg(image.width()).arg(image.height()));
     };
     refresh(m_surface, m_surfaceImg, tr("Seen on white"));
     refresh(m_hidden, m_hiddenImg, tr("Seen on black"));
@@ -328,9 +257,9 @@ void PhantomTankPage::showBackground(const int background) {
 }
 
 void PhantomTankPage::settingChanged() {
-    bool modified = m_alignCombo->currentIndex() > 0 || m_sizeCombo->currentIndex() > 0;
+    bool modified = m_align.combo->currentIndex() > 0 || m_size.combo->currentIndex() > 0;
     for (const auto* setting : {&m_whiteMin, &m_blackMax, &m_surfaceBri, &m_surfaceCon, &m_hiddenBri, &m_hiddenCon})
-        modified = modified || (setting->slider && setting->slider->value() != setting->initial);
+        modified = modified || setting->modified();
     m_more->setModified(modified);
     if (!m_phantomImg.isNull()) m_updateTimer->start();
 }
@@ -346,11 +275,11 @@ void PhantomTankPage::retranslate() {
     m_swapBtn->setToolTip(tr("Swap"));
     m_swapBtn->setAccessibleName(tr("Swap"));
 
-    m_modeLabel->setText(tr("Colour"));
-    m_modeCombo->setItemText(0, tr("Black and white (cleanest)"));
-    m_modeCombo->setItemText(1, tr("Colour on white"));
-    m_modeCombo->setItemText(2, tr("Colour on black"));
-    m_modeCombo->setItemText(3, tr("Colour on both"));
+    m_mode.label->setText(tr("Colour"));
+    m_mode.combo->setItemText(0, tr("Black and white (cleanest)"));
+    m_mode.combo->setItemText(1, tr("Colour on white"));
+    m_mode.combo->setItemText(2, tr("Colour on black"));
+    m_mode.combo->setItemText(3, tr("Colour on both"));
 
     m_whiteMin.label->setText(tr("White: darkest"));
     m_blackMax.label->setText(tr("Black: brightest"));
@@ -360,14 +289,14 @@ void PhantomTankPage::retranslate() {
     m_hiddenCon.label->setText(tr("Black: contrast"));
     m_autoTuneBtn->setText(tr("Adjust automatically"));
 
-    m_alignLabel->setText(tr("Fit"));
-    m_alignCombo->setItemText(0, tr("Keep Aspect Ratio (Fit)"));
-    m_alignCombo->setItemText(1, tr("Crop Center (Fill)"));
-    m_alignCombo->setItemText(2, tr("Stretch to Fill"));
-    m_sizeLabel->setText(tr("Output size"));
-    m_sizeCombo->setItemText(0, tr("Same as the white picture"));
-    m_sizeCombo->setItemText(1, tr("Same as the black picture"));
-    m_sizeCombo->setItemText(2, tr("Large enough for both"));
+    m_align.label->setText(tr("Fit"));
+    m_align.combo->setItemText(0, tr("Keep Aspect Ratio (Fit)"));
+    m_align.combo->setItemText(1, tr("Crop Center (Fill)"));
+    m_align.combo->setItemText(2, tr("Stretch to Fill"));
+    m_size.label->setText(tr("Output size"));
+    m_size.combo->setItemText(0, tr("Same as the white picture"));
+    m_size.combo->setItemText(1, tr("Same as the black picture"));
+    m_size.combo->setItemText(2, tr("Large enough for both"));
 
     m_effect.title->setText(tr("Effect"));
     m_background->setText(White, tr("White"));
@@ -439,9 +368,9 @@ void PhantomTankPage::generatePhantom() {
     if (m_surfaceImg.isNull() || m_hiddenImg.isNull()) return;
 
     PhantomOptions opts;
-    opts.mode = static_cast<Mode>(m_modeCombo->currentData().toInt());
-    opts.alignMode = static_cast<AlignMode>(m_alignCombo->currentData().toInt());
-    opts.sizeMode = static_cast<SizeMode>(m_sizeCombo->currentData().toInt());
+    opts.mode = static_cast<Mode>(m_mode.combo->currentData().toInt());
+    opts.alignMode = static_cast<AlignMode>(m_align.combo->currentData().toInt());
+    opts.sizeMode = static_cast<SizeMode>(m_size.combo->currentData().toInt());
     opts.whiteMin = m_whiteMin.slider->value();
     opts.blackMax = m_blackMax.slider->value();
     opts.surfaceBrightness = m_surfaceBri.slider->value();
@@ -484,9 +413,7 @@ void PhantomTankPage::savePhantomImage() {
 void PhantomTankPage::copyToClipboard() {
     if (m_updateTimer->isActive()) generatePhantom();
     if (m_phantomImg.isNull()) return;
-    QApplication::clipboard()->setImage(m_phantomImg);
-    // Windows refuses the picture while another program holds the clipboard.
-    if (QGuiApplication::clipboard()->ownsClipboard()) m_frame->setStatus(tr("Image copied to clipboard!"), ui::Tone::Success);
+    if (image_common::copyImage(m_phantomImg)) m_frame->setStatus(tr("Image copied to clipboard!"), ui::Tone::Success);
     else m_frame->setStatus(tr("Another program is using the clipboard. Try again."), ui::Tone::Danger);
 }
 
@@ -510,20 +437,16 @@ void PhantomTankPage::dragEnterEvent(QDragEnterEvent* event) {
 }
 
 void PhantomTankPage::dropEvent(QDropEvent* event) {
-    const auto urls = event->mimeData()->urls();
-    if (urls.isEmpty()) return;
+    const auto paths = image_common::localFiles(event->mimeData());
+    if (paths.isEmpty()) return;
 
     const bool wasMade = !m_phantomImg.isNull();
-    // A single picture goes to the slot it is dropped on, otherwise to the empty one.
-    const auto over = [this, event](const Slot& slot) {
-        return QRect(slot.button->mapTo(this, QPoint()), slot.button->size()).contains(event->position().toPoint());
-    };
-    if (urls.size() == 1) {
-        const bool hidden = over(m_hidden) || (!over(m_surface) && !m_surfaceImg.isNull());
-        if (const QString path = urls.first().toLocalFile(); !path.isEmpty()) loadImage(path, hidden);
+    if (paths.size() == 1) {
+        // A single picture goes to the slot it is dropped on, otherwise to the empty one.
+        const auto position = event->position().toPoint();
+        loadImage(paths.first(), m_hidden.contains(this, position) || (!m_surface.contains(this, position) && !m_surfaceImg.isNull()));
     } else {
-        for (int i = 0; i < 2; ++i)
-            if (const QString path = urls.at(i).toLocalFile(); !path.isEmpty()) loadImage(path, i == 1);
+        for (int i = 0; i < 2; ++i) loadImage(paths.at(i), i == 1);
     }
     if (!wasMade && !m_surfaceImg.isNull() && !m_hiddenImg.isNull()) generatePhantom();
 }

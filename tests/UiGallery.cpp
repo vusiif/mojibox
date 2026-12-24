@@ -15,6 +15,7 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
+#include <QBuffer>
 #include <QComboBox>
 #include "tool/ToolPage.h"
 #include <QDir>
@@ -242,7 +243,49 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
         dropOn(paths);
         if (auto* find = page->findChild<QLineEdit*>("renameFind")) find->setText("IMG_");
         if (auto* replace = page->findChild<QLineEdit*>("renameReplace")) replace->setText(QStringLiteral("旅行-"));
-    } else if (id == "image.phantom_tank") {
+    } else if (id == "image.exif") {
+        // A small JPEG with a made-up camera, date and place.
+        static const auto metadata = QByteArray::fromHex(
+            "ffe101a245786966000049492a000800000006000f0102000600000056000000100102000d0000005c000000310102000f0000006a00000032010200"
+            "140000007a00000069870400010000008e0000002588040001000000200100000000000043616e6f6e0043616e6f6e20454f532052360000546f6f6c"
+            "626f782073616d706c650000323032363a31323a32342031303a32303a33300006009a82050001000000dc0000009d82050001000000e40000002788"
+            "030001000000c80000000390020014000000ec0000000a920500010000000001000034a4020017000000080100000000000001000000fa0000001c00"
+            "00000a000000323032363a31323a32302031363a30353a3030003200000001000000524632342d3130356d6d204634204c2049532055534d00000500"
+            "01000200020000004e00000002000500030000006201000003000200020000004500000004000500030000007a010000060005000100000092010000"
+            "00000000270000000100000036000000010000000f00000001000000740000000100000018000000010000001a000000010000002c00000001000000");
+        QImage image(400, 280, QImage::Format_RGB32);
+        image.fill(QColor(75, 120, 165));
+        QByteArray jpeg;
+        QBuffer buffer(&jpeg);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "JPG");
+        jpeg.insert(2, metadata);
+        QStringList paths;
+        for (const auto* name : {"IMG_0412.jpg", "IMG_0413.jpg"}) {
+            paths << files.filePath(name);
+            if (QFile file(paths.last()); file.open(QIODevice::WriteOnly)) file.write(jpeg);
+        }
+        dropOn(paths);
+        if (auto* single = page->findChild<QPushButton*>("exifSingleMode")) single->click();
+        dropOn({paths.first()});
+    } else if (id == "image.obfuscation" || id == "image.cutout" || id == "image.character_art") {
+        QImage image(480, 320, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(67, 142, 219));
+        painter.drawEllipse(QPoint(200, 160), 110, 110);
+        painter.setBrush(QColor(217, 120, 40));
+        painter.drawRect(260, 150, 150, 120);
+        painter.end();
+        const auto path = files.filePath("shapes.png");
+        image.save(path);
+        dropOn({path});
+        settle(400);
+        for (const auto* name : {"obfuscationRun", "artGenerate"})
+            if (auto* run = page->findChild<QPushButton*>(name)) run->click();
+        settle(600);
+    } else if (id == "image.phantom_tank" || id == "image.prism_tank") {
         QStringList paths;
         for (const bool dark : {false, true}) {
             QImage image(400, 280, QImage::Format_RGB32);

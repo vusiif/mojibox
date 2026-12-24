@@ -5,21 +5,21 @@
 #include "DensityLexicon.h"
 #include "OfflineWordArt.h"
 #include "ReadableLayout.h"
+#include "../common/PictureControls.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <functional>
 #include <memory>
 #include <optional>
 class AppSettings;
-class QLabel;
 class QFormLayout;
-class QBoxLayout;
 class ElaPushButton;
 class ElaSpinBox;
 class ElaDoubleSpinBox;
-class ElaComboBox;
+class ElaScrollArea;
 class ElaLineEdit;
 class ElaPlainTextEdit;
-class QCheckBox;
+class ElaCheckBox;
 class ArtCanvas;
 namespace ui { class FunProgressBar; }
 class CharacterArtPage : public ToolPage {
@@ -34,8 +34,8 @@ public:
     bool savePng(const QString& path);
     void setClipboardWriter(std::function<bool(const QString&)> writer) { m_copyWriter = std::move(writer); }
 protected:
-    void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 private:
     struct Work {
         characterart::LoadedImage loaded;
@@ -53,7 +53,12 @@ private:
     void invalidate();
     void generate();
     void refresh();
-    void retranslate();
+    void refreshSource();
+    void showDrawing();
+    void say(const QString& message, ui::Tone tone = ui::Tone::Secondary);
+    bool report(const QString& path, const QByteArray& bytes);
+    [[nodiscard]] QString resultSummary() const;
+    void retranslate() override;
     void updateModeState();
     void updateCustom();
 
@@ -62,23 +67,28 @@ private:
     characterart::FontAsset m_font;
     characterart::FontAsset m_resultFont;
     std::shared_ptr<const characterart::DensityLexicon> m_lexicon;
+    ui::ToolFrame* m_frame = nullptr;
+    ui::Pane m_input;
+    ui::Pane m_output;
+    image_common::PictureSlot m_slot;
     QFormLayout* m_form = nullptr;
-    QBoxLayout* m_optionsLayout = nullptr;
+    ui::MoreOptions* m_more = nullptr;
+    QFormLayout* m_moreForm = nullptr;
     QString m_lastDefaultCustom;
     QString m_lastDefaultSilhouette;
     ElaComboBox* m_mode = nullptr;
     QLabel* m_modeLabel = nullptr;
     ElaLineEdit* m_custom = nullptr;
-    QCheckBox* m_includeSpace = nullptr;
+    ElaCheckBox* m_includeSpace = nullptr;
     QLabel* m_customLabel = nullptr;
     QString m_customError;
     QStringList m_customUnsupported;
 
-    QCheckBox* m_autoThreshold = nullptr;
+    ElaCheckBox* m_autoThreshold = nullptr;
     ElaDoubleSpinBox* m_blankThreshold = nullptr;
     QLabel* m_thresholdLabel = nullptr;
-    QCheckBox* m_denoise = nullptr;
-    QCheckBox* m_repeatText = nullptr;
+    ElaCheckBox* m_denoise = nullptr;
+    ElaCheckBox* m_repeatText = nullptr;
     QLabel* m_silhouetteLabel = nullptr;
     ElaPlainTextEdit* m_silhouetteText = nullptr;
     QString m_silhouetteError;
@@ -87,13 +97,12 @@ private:
 
     QLabel* m_fluencyLabel = nullptr;
     ElaDoubleSpinBox* m_fluency = nullptr;
-    QCheckBox* m_allowPunct = nullptr;
+    ElaCheckBox* m_allowPunct = nullptr;
     std::optional<characterart::OfflineWordResult> m_poeticStats;
 
     QLabel* m_aiThemeLabel = nullptr;
-    QWidget* m_aiThemeRow = nullptr;
     ElaLineEdit* m_aiTheme = nullptr;
-    ElaPushButton* m_aiVision = nullptr;
+    QPushButton* m_aiVision = nullptr;
     QLabel* m_aiStyleLabel = nullptr;
     ElaComboBox* m_aiStyle = nullptr;
     QLabel* m_aiHint = nullptr;
@@ -111,14 +120,18 @@ private:
     std::shared_ptr<std::atomic_bool> m_cancel;
     quint64 m_revision = 0, m_submitted = 0;
     QString m_path, m_message;
+    ui::Tone m_messageTone = ui::Tone::Danger;
     std::function<bool(const QString&)> m_copyWriter;
-    QLabel *m_title, *m_hint, *m_info, *m_sourcePreview, *m_status;
     QLabel *m_columnsLabel, *m_paletteLabel, *m_brightnessLabel, *m_contrastLabel, *m_zoomLabel;
-    ElaPushButton *m_open, *m_generate, *m_stop, *m_clear, *m_copy, *m_txt, *m_png;
+    ElaPushButton *m_generate, *m_stop;
+    QPushButton *m_clear, *m_copy, *m_txt, *m_png;
+    ElaScrollArea* m_preview = nullptr;
+    QWidget* m_zoomRow = nullptr;
+    bool m_zoomChosen = false;
     ElaSpinBox *m_columns, *m_zoom;
     ElaDoubleSpinBox *m_brightness, *m_contrast;
     ElaComboBox* m_palette;
-    QCheckBox* m_invert;
+    ElaCheckBox* m_invert;
     ArtCanvas* m_canvas;
     ui::FunProgressBar* m_progress = nullptr;
 };

@@ -167,7 +167,7 @@ void TestUi::characterArtWorkflow()
     LazyToolPage lazy(descriptor); lazy.setAttribute(Qt::WA_DontShowOnScreen); lazy.resize(1050,900);
     QCOMPARE(loads,0); lazy.show(); QTRY_COMPARE(loads,1);
     auto* page=qobject_cast<CharacterArtPage*>(lazy.page()); QVERIFY(page);
-    auto* generate=page->findChild<ElaPushButton*>("artGenerate"); auto* copy=page->findChild<ElaPushButton*>("artCopy");
+    auto* generate=page->findChild<ElaPushButton*>("artGenerate"); auto* copy=page->findChild<QPushButton*>("artCopy");
     auto* columns=page->findChild<ElaSpinBox*>("artColumns"); auto* zoom=page->findChild<ElaSpinBox*>("artZoom");
     QVERIFY(generate && copy && columns && zoom); QVERIFY(!generate->isEnabled()); QVERIFY(!copy->isEnabled());
     QImage source(400,300,QImage::Format_RGB32); source.fill(Qt::white);
@@ -185,8 +185,8 @@ void TestUi::characterArtWorkflow()
     QVERIFY(settings.setLocale("zh_TW")); QCoreApplication::processEvents(); QCOMPARE(generate->text(),QStringLiteral("產生"));
     QVERIFY(settings.setLocale("en")); columns->setValue(100); QVERIFY(!page->result().success()); QVERIFY(!copy->isEnabled());
     generate->click(); page->findChild<ElaPushButton*>("artCancel")->click(); QTRY_VERIFY(generate->isEnabled()); QVERIFY(!page->result().success());
-    generate->click(); QTRY_VERIFY(copy->isEnabled()); page->findChild<ElaPushButton*>("artClear")->click(); QVERIFY(!generate->isEnabled()); QVERIFY(!copy->isEnabled());
-    page->openImage(dir.filePath("missing.png")); QTRY_VERIFY(page->findChild<ElaPushButton*>("artOpen")->isEnabled()); QVERIFY(!generate->isEnabled());
+    generate->click(); QTRY_VERIFY(copy->isEnabled()); page->findChild<QPushButton*>("artClear")->click(); QVERIFY(!generate->isEnabled()); QVERIFY(!copy->isEnabled());
+    page->openImage(dir.filePath("missing.png")); QTRY_VERIFY(page->findChild<QPushButton*>("artOpen")->isEnabled()); QVERIFY(!generate->isEnabled());
     page->openImage(inputPath); QTRY_VERIFY(generate->isEnabled()); generate->click(); QTRY_VERIFY(copy->isEnabled());
     lazy.resize(560,850); QTest::qWait(100); QVERIFY(testui::saveUiShot(page, "character-art-small.png"));
     lazy.hide(); lazy.show(); QCOMPARE(loads,1); QVERIFY(page->result().success());
@@ -238,7 +238,7 @@ void TestUi::characterArtWorkflow()
     mode->setCurrentIndex(3);
     auto* aiTheme = page->findChild<ElaLineEdit*>("artAiTheme");
     auto* aiStyle = page->findChild<ElaComboBox*>("artAiStyle");
-    auto* aiVision = page->findChild<ElaPushButton*>("artAiVision");
+    auto* aiVision = page->findChild<QPushButton*>("artAiVision");
     auto* aiPolish = page->findChild<ElaPushButton*>("artAiPolish");
     QVERIFY(aiTheme && aiStyle && aiVision && aiPolish);
     QVERIFY(aiTheme->isVisible() && aiVision->isVisible());

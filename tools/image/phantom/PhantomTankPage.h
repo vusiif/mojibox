@@ -2,14 +2,11 @@
 
 #include "tool/ToolPage.h"
 #include "PhantomTypes.h"
+#include "PictureControls.h"
 #include "ToolFrame.h"
 #include <QImage>
 
 class ElaPushButton;
-class ElaComboBox;
-class ElaSlider;
-class QLabel;
-class QPushButton;
 class QTimer;
 
 namespace phantom {
@@ -40,21 +37,9 @@ private slots:
     void onFadeTimerTick();
 
 private:
-    // A picture to pick: thumbnail and caption, clickable as a whole.
-    struct Slot {
-        QPushButton* button = nullptr;
-        QLabel* preview = nullptr;
-        QLabel* caption = nullptr;
-    };
-    struct Setting {
-        QLabel* label = nullptr;
-        ElaSlider* slider = nullptr;
-        int initial = 0;
-    };
     enum Background { White, Black, Grid, Fade };
 
     void retranslate() override;
-    Slot makeSlot(QWidget* parent, const char* name);
     void refreshSlots();
     void updateActions();
     void showBackground(int background);
@@ -64,18 +49,13 @@ private:
 
     ui::ToolFrame* m_frame{nullptr};
     ui::Pane m_effect;
-    Slot m_surface;
-    Slot m_hidden;
+    image_common::PictureSlot m_surface;
+    image_common::PictureSlot m_hidden;
     QPushButton* m_swapBtn{nullptr};
 
-    QLabel* m_modeLabel{nullptr};
-    ElaComboBox* m_modeCombo{nullptr};
+    image_common::Choice m_mode, m_align, m_size;
     ui::MoreOptions* m_more{nullptr};
-    QLabel* m_alignLabel{nullptr};
-    ElaComboBox* m_alignCombo{nullptr};
-    QLabel* m_sizeLabel{nullptr};
-    ElaComboBox* m_sizeCombo{nullptr};
-    Setting m_whiteMin, m_blackMax, m_surfaceBri, m_surfaceCon, m_hiddenBri, m_hiddenCon;
+    image_common::SliderRow m_whiteMin, m_blackMax, m_surfaceBri, m_surfaceCon, m_hiddenBri, m_hiddenCon;
     QPushButton* m_autoTuneBtn{nullptr};
 
     PhantomPreviewCanvas* m_previewCanvas{nullptr};

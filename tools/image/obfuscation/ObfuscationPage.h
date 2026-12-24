@@ -2,6 +2,8 @@
 
 #include "tool/ToolPage.h"
 #include "ObfuscationTypes.h"
+#include "PictureControls.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <QImage>
 #include <atomic>
@@ -10,10 +12,6 @@
 class ElaPushButton;
 class ElaDoubleSpinBox;
 class ElaLineEdit;
-class ElaComboBox;
-class ElaScrollArea;
-class QBoxLayout;
-class QLabel;
 
 namespace obfuscation {
 
@@ -27,75 +25,59 @@ public:
     ~ObfuscationPage() override;
 
 protected:
-    void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
 private slots:
     void chooseImage();
     void pasteFromClipboard();
-    void onAlgorithmChanged(int index);
-    void runObfuscate();
-    void runRestore();
     void saveResultImage();
     void copyToClipboard();
     void resetKey();
     void generateRandomKey();
 
 private:
-    void retranslate();
-    void updateControlsState();
+    void retranslate() override;
+    void showAlgorithm();
+    void updateActions();
+    void refreshSource();
     void loadImage(const QString& path);
-    void setImage(const QImage& img, const QString& sourceInfo = QString());
-    void showResult(const QImage& image);
+    void setImage(const QImage& img, const QString& sourceInfo);
     void startProcessing(bool restore);
+    void cancelProcessing();
     void applyObfuscationResult(const ObfuscationResult& res, bool restore);
-    ScrambleOptions currentOptions() const;
+    [[nodiscard]] bool isBusy() const;
+    [[nodiscard]] ScrambleAlgorithm algorithm() const;
+    [[nodiscard]] bool usesNumericKey() const;
+    [[nodiscard]] ScrambleOptions currentOptions() const;
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
-    ElaScrollArea* m_scroll{nullptr};
-    QBoxLayout* m_workspaceLayout{nullptr};
+    ui::ToolFrame* m_frame{nullptr};
+    ui::Pane m_source;
+    ui::Pane m_result;
+    image_common::PictureSlot m_slot;
+    QPushButton* m_pasteBtn{nullptr};
 
-    // Source Card
-    QLabel* m_sourceTitle{nullptr};
-    QLabel* m_sourcePreview{nullptr};
-    QLabel* m_sourceInfoLabel{nullptr};
-    ElaPushButton* m_browseBtn{nullptr};
-    ElaPushButton* m_pasteBtn{nullptr};
-
-    // Algorithm & Key
-    QLabel* m_algoLabel{nullptr};
-    ElaComboBox* m_algoCombo{nullptr};
-    QLabel* m_algoDescLabel{nullptr};
-
+    image_common::Choice m_method;
+    QLabel* m_methodNote{nullptr};
     QLabel* m_keyLabel{nullptr};
-    QWidget* m_doubleKeyWidget{nullptr};
-    ElaDoubleSpinBox* m_doubleKeySpinBox{nullptr};
-    ElaPushButton* m_resetDoubleKeyBtn{nullptr};
+    ElaDoubleSpinBox* m_numericKey{nullptr};
+    ElaLineEdit* m_textKey{nullptr};
+    QPushButton* m_randomKeyBtn{nullptr};
+    QPushButton* m_resetKeyBtn{nullptr};
 
-    QWidget* m_stringKeyWidget{nullptr};
-    QLabel* m_stringKeyLabel{nullptr};
-    ElaLineEdit* m_stringKeyEdit{nullptr};
-    ElaPushButton* m_randomKeyBtn{nullptr};
-    ElaPushButton* m_resetStringKeyBtn{nullptr};
-
-    ElaPushButton* m_obfuscateBtn{nullptr};
-    ElaPushButton* m_restoreBtn{nullptr};
-
-    // Result Card
-    QLabel* m_resultTitle{nullptr};
     ObfuscationPreviewCanvas* m_previewCanvas{nullptr};
-    ElaPushButton* m_saveBtn{nullptr};
-    ElaPushButton* m_copyBtn{nullptr};
-    QLabel* m_statusLabel{nullptr};
+    QPushButton* m_saveBtn{nullptr};
+    QPushButton* m_copyBtn{nullptr};
+    ElaPushButton* m_restoreBtn{nullptr};
+    ElaPushButton* m_obfuscateBtn{nullptr};
 
     QImage m_sourceImg;
+    QString m_sourceInfo;
     QImage m_resultImg;
 
     QFutureWatcher<ObfuscationResult>* m_processWatcher{nullptr};
     std::shared_ptr<std::atomic_bool> m_cancelToken;
+    // A result counts only when nothing newer was started or loaded since.
     quint64 m_processRevision{0};
     quint64 m_pendingRevision{0};
     bool m_pendingIsRestore{false};

@@ -218,7 +218,7 @@ void TestUi::compactToolPages()
         QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(page, &drop);
         auto* run = page->findChild<ElaPushButton*>("obfuscationRun");
-        auto* save = page->findChild<ElaPushButton*>("obfuscationSave");
+        auto* save = page->findChild<QPushButton*>("obfuscationSave");
         QVERIFY(run && save && run->isEnabled());
         run->click();
         QVERIFY(save->isEnabled());

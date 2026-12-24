@@ -2,17 +2,15 @@
 
 #include "tool/ToolPage.h"
 #include "CutoutEngine.h"
+#include "PictureControls.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <atomic>
 #include <memory>
 
-class ElaComboBox;
+class ElaCheckBox;
 class ElaPushButton;
-class ElaSlider;
-class QBoxLayout;
-class QCheckBox;
 class QFrame;
-class QLabel;
 class QTimer;
 
 namespace cutout {
@@ -28,8 +26,6 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void openImage();
@@ -41,69 +37,53 @@ private slots:
     void pickBgColor();
 
 private:
-    void setupUI(QWidget* content);
-    void applyPreset(const QString& presetName);
+    enum class Preset { WhiteToTransparent, IdBlue, IdRed, GreenScreen };
+
+    void retranslate() override;
+    void applyPreset(Preset preset);
     void loadImageFromPath(const QString& path);
+    void loadSample();
+    void setImage(const QImage& image, const QString& name);
     void scheduleCutout();
     void updateSwatches();
-    void updateStatLabel();
-    void retranslate();
+    void refreshSource();
+    void updateActions();
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
-    QBoxLayout* m_workspaceLayout{nullptr};
+    ui::ToolFrame* m_frame{nullptr};
+    ui::Pane m_source;
+    ui::Pane m_result;
+    QPushButton* m_presets{nullptr};
+    image_common::PictureSlot m_slot;
 
-    ElaPushButton* m_openBtn{nullptr};
-    ElaPushButton* m_saveBtn{nullptr};
-    ElaPushButton* m_copyBtn{nullptr};
-    QLabel* m_presetsLabel{nullptr};
-    ElaPushButton* m_pWhiteBtn{nullptr};
-    ElaPushButton* m_pIdBlueBtn{nullptr};
-    ElaPushButton* m_pIdRedBtn{nullptr};
-    ElaPushButton* m_pGreenBtn{nullptr};
-
-    QLabel* m_modeLabel{nullptr};
+    image_common::Choice m_mode, m_metric;
     QLabel* m_keyColorLabel{nullptr};
-    ElaPushButton* m_pickKeyBtn{nullptr};
-    QLabel* m_metricLabel{nullptr};
-
-    QLabel* m_toleranceLabel{nullptr};
-    QLabel* m_featherLabel{nullptr};
-    QLabel* m_bgReplacementLabel{nullptr};
-
-    QLabel* m_cvsHeaderLabel{nullptr};
+    QFrame* m_keyColorBox{nullptr};
+    QPushButton* m_pickKeyBtn{nullptr};
+    image_common::SliderRow m_tolerance, m_feather;
+    QLabel* m_bgLabel{nullptr};
+    ElaComboBox* m_bgCombo{nullptr};
+    QFrame* m_bgColorBox{nullptr};
+    ui::MoreOptions* m_more{nullptr};
+    ElaCheckBox* m_invert{nullptr};
 
     CutoutCanvas* m_canvas{nullptr};
+    QLabel* m_canvasHint{nullptr};
+    QPushButton* m_sampleBtn{nullptr};
+    QPushButton* m_copyBtn{nullptr};
+    ElaPushButton* m_saveBtn{nullptr};
 
-    ElaComboBox* m_modeCombo{nullptr};
-    ElaComboBox* m_metricCombo{nullptr};
-    ElaSlider* m_toleranceSlider{nullptr};
-    QLabel* m_toleranceValLabel{nullptr};
-    ElaSlider* m_featherSlider{nullptr};
-    QLabel* m_featherValLabel{nullptr};
-
-    QFrame* m_keyColorBox{nullptr};
     QColor m_keyColor{Qt::white};
-
-    ElaComboBox* m_bgReplacementCombo{nullptr};
-    QFrame* m_bgColorBox{nullptr};
     QColor m_replacementColor{Qt::transparent};
-
-    QCheckBox* m_invertCheck{nullptr};
-    QLabel* m_statLabel{nullptr};
-
-    QImage m_sourceImage;
-    QImage m_resultImage;
-    QPoint m_seedPoint{0, 0};
-    CutoutResult m_lastResult;
-    int m_lastWidth{0};
-    int m_lastHeight{0};
-    bool m_hasResult{false};
     int m_lastBgIndex{0};
+    QImage m_sourceImage;
+    QString m_sourceName;
+    QPoint m_seedPoint{0, 0};
+    CutoutResult m_last;
 
     QTimer* m_debounceTimer{nullptr};
     QFutureWatcher<CutoutResult>* m_processWatcher{nullptr};
     std::shared_ptr<std::atomic_bool> m_cancelToken;
+    // A result counts only when no newer run was started since.
     quint64 m_processRevision{0};
     quint64 m_pendingRevision{0};
 };

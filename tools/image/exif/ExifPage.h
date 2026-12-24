@@ -1,16 +1,15 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "ExifTypes.h"
+#include "ToolFrame.h"
 
 #include <QList>
 
-class QTabWidget;
 class ElaLineEdit;
 class ElaPushButton;
+class QFormLayout;
 class QLabel;
 class QTableWidget;
-class QFrame;
-class QBoxLayout;
 
 namespace exif_tool {
 
@@ -23,99 +22,75 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void onBrowseSingleImage();
-    void onInspectPath(const QString& path);
-    void onCopyGps();
     void onOpenMap();
     void onStripSingleImage();
     void onFilterRawTags(const QString& keyword);
 
-    // Batch slots
     void onAddBatchFiles();
     void onClearBatch();
     void onBrowseBatchDir();
     void onRunBatchStrip();
 
 private:
-    void setupSingleTab();
-    void setupBatchTab();
-    void retranslateUi();
-    void displayMetadata(const ExifMetadata& meta);
-    void updateMetadataCards(const ExifMetadata& meta);
-    void addBatchFiles(const QStringList& paths);
-
-    QTabWidget* m_tabWidget = nullptr;
-
-    // Header
-    QLabel* m_title = nullptr;
-    QLabel* m_hint = nullptr;
-
-    // --- Tab 1: Single Inspection & Strip ---
-    QWidget* m_singleTab = nullptr;
-    ElaLineEdit* m_pathEdit = nullptr;
-    ElaPushButton* m_browseBtn = nullptr;
-
-    // Preview and Summary
-    QLabel* m_previewImage = nullptr;
-    QLabel* m_fileInfoLabel = nullptr;
-    QBoxLayout* m_overviewLayout = nullptr;
-    QBoxLayout* m_rawToolsLayout = nullptr;
-
-    // Cards
-    QFrame* m_gpsCard = nullptr;
-    QLabel* m_gpsTitleLabel = nullptr;
-    QLabel* m_gpsCoordsLabel = nullptr;
-    QLabel* m_gpsAltitudeLabel = nullptr;
-    QLabel* m_gpsTimeLabel = nullptr;
-    ElaPushButton* m_copyGpsBtn = nullptr;
-    ElaPushButton* m_openMapBtn = nullptr;
-
-    QFrame* m_cameraCard = nullptr;
-    QLabel* m_cameraTitleLabel = nullptr;
-    QLabel* m_deviceLabel = nullptr;
-    QLabel* m_lensLabel = nullptr;
-    QLabel* m_paramsLabel = nullptr;
-    QLabel* m_softwareLabel = nullptr;
-
-    QFrame* m_timeCard = nullptr;
-    QLabel* m_timeTitleLabel = nullptr;
-    QLabel* m_timeOriginalLabel = nullptr;
-    QLabel* m_timeDigitizedLabel = nullptr;
-    QLabel* m_timeFileLabel = nullptr;
-
-    // Action
-    ElaPushButton* m_stripSingleBtn = nullptr;
-    QLabel* m_singleStatusLabel = nullptr;
-
-    // Raw Metadata Table
-    QLabel* m_rawTableTitle = nullptr;
-    ElaLineEdit* m_rawFilterEdit = nullptr;
-    QTableWidget* m_rawTable = nullptr;
-
-    ExifMetadata m_currentMeta;
-
-    // --- Tab 2: Batch Strip ---
-    QWidget* m_batchTab = nullptr;
-    ElaPushButton* m_addBatchBtn = nullptr;
-    ElaPushButton* m_clearBatchBtn = nullptr;
-    ElaLineEdit* m_batchOutputDirEdit = nullptr;
-    ElaPushButton* m_browseBatchDirBtn = nullptr;
-    ElaPushButton* m_runBatchBtn = nullptr;
-    QLabel* m_batchStatusLabel = nullptr;
-    QTableWidget* m_batchTable = nullptr;
-
-    struct BatchRowState {
+    enum Mode { Single, Batch };
+    // One line of the summary. It is hidden while the picture does not have the value.
+    struct Fact {
+        QLabel* name = nullptr;
+        QLabel* value = nullptr;
+    };
+    enum FactId { File, Location, Altitude, GpsTime, Device, Lens, Exposure, Software, Taken, Digitized, Modified, FactCount };
+    struct BatchRow {
+        QString path;
         bool hasGps = false;
         enum class Status { Ready, Stripped, Failed } status = Status::Ready;
         qint64 savedBytes = 0;
     };
 
-    QStringList m_batchFilePaths;
-    QList<BatchRowState> m_batchRows;
+    void setupSingleMode(QVBoxLayout* layout);
+    void setupBatchMode(QVBoxLayout* layout);
+    void retranslate() override;
+    void inspect(const QString& path);
+    void refreshFacts();
+    void refreshBatch();
+    void refreshFooter();
+    void addBatchFiles(const QStringList& paths);
+
+    ui::ToolFrame* m_frame = nullptr;
+
+    // One picture
+    ElaLineEdit* m_pathEdit = nullptr;
+    QPushButton* m_browseBtn = nullptr;
+    QFrame* m_dropHint = nullptr;
+    QLabel* m_dropText = nullptr;
+    QWidget* m_details = nullptr;
+    QLabel* m_previewImage = nullptr;
+    QFormLayout* m_factForm = nullptr;
+    Fact m_facts[FactCount];
+    QWidget* m_gpsActions = nullptr;
+    QPushButton* m_copyGpsBtn = nullptr;
+    QPushButton* m_openMapBtn = nullptr;
+    ui::Pane m_raw;
+    ElaLineEdit* m_rawFilterEdit = nullptr;
+    QTableWidget* m_rawTable = nullptr;
+    ElaPushButton* m_stripSingleBtn = nullptr;
+    ExifMetadata m_currentMeta;
+
+    // Many pictures
+    ui::Pane m_batch;
+    QPushButton* m_addBatchBtn = nullptr;
+    QPushButton* m_clearBatchBtn = nullptr;
+    QFrame* m_batchDropHint = nullptr;
+    QLabel* m_batchDropText = nullptr;
+    QTableWidget* m_batchTable = nullptr;
+    QLabel* m_batchDirLabel = nullptr;
+    ElaLineEdit* m_batchOutputDirEdit = nullptr;
+    QPushButton* m_browseBatchDirBtn = nullptr;
+    ElaPushButton* m_runBatchBtn = nullptr;
+    QList<BatchRow> m_batchRows;
+    // How many pictures the last run cleaned, or -1 when the list changed since.
     int m_batchLastSuccessCount = -1;
 };
 
