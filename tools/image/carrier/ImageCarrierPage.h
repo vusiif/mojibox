@@ -1,11 +1,12 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "CarrierTypes.h"
+#include "ToolFrame.h"
 
 class ElaPushButton;
 class ElaLineEdit;
 class QLabel;
-class QTabWidget;
+class QPushButton;
 
 namespace carrier {
 
@@ -18,7 +19,6 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void changeEvent(QEvent* event) override;
 
 private slots:
     // Pack mode slots
@@ -35,45 +35,34 @@ private slots:
     void clearAll();
 
 private:
-    void retranslate();
+    void retranslate() override;
+    void refreshFooter();
+    void addToPack(const QString& path);
     void updatePackButtonState();
 
-    QLabel* m_title = nullptr;
-    QLabel* m_hint = nullptr;
+    enum Mode { Pack, Unpack };
+    ui::ToolFrame* m_frame = nullptr;
 
-    QTabWidget* m_tabWidget = nullptr;
-
-    // Pack Mode widgets
-    QWidget* m_packTab = nullptr;
-    QLabel* m_coverStepLabel = nullptr;
+    ui::Pane m_coverPane;
     ElaLineEdit* m_coverEdit = nullptr;
-    ElaPushButton* m_coverBrowseBtn = nullptr;
+    QPushButton* m_coverBrowseBtn = nullptr;
     QLabel* m_coverPreview = nullptr;
-
-    QLabel* m_payloadStepLabel = nullptr;
+    ui::Pane m_payloadPane;
     ElaLineEdit* m_payloadEdit = nullptr;
-    ElaPushButton* m_payloadBrowseBtn = nullptr;
+    QPushButton* m_payloadBrowseBtn = nullptr;
     QLabel* m_payloadInfoLabel = nullptr;
-
     ElaPushButton* m_packBtn = nullptr;
-    QLabel* m_packStatusLabel = nullptr;
 
-    // Unpack Mode widgets
-    QWidget* m_unpackTab = nullptr;
-    QLabel* m_inspectStepLabel = nullptr;
+    ui::Pane m_inspectPane;
     ElaLineEdit* m_inspectEdit = nullptr;
-    ElaPushButton* m_inspectBrowseBtn = nullptr;
-    QLabel* m_inspectPreview = nullptr;
+    QPushButton* m_inspectBrowseBtn = nullptr;
     QWidget* m_inspectResult = nullptr;
-    QWidget* m_unpackActions = nullptr;
-
+    QLabel* m_inspectPreview = nullptr;
     QLabel* m_analysisSummaryLabel = nullptr;
     QLabel* m_imageInfoLabel = nullptr;
     QLabel* m_payloadInfoUnpackLabel = nullptr;
-
     ElaPushButton* m_extractPayloadBtn = nullptr;
     ElaPushButton* m_extractCleanImageBtn = nullptr;
-    QLabel* m_unpackStatusLabel = nullptr;
 
     CarrierAnalysisResult m_currentAnalysis;
 };

@@ -4425,34 +4425,14 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <translation>附件</translation>
         </message>
         <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="253" />
-            <source>Pack Carrier Image</source>
-            <translation>製作圖種</translation>
-        </message>
-        <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="262" />
             <source>Choose or drop a carrier</source>
             <translation>選擇或拖入圖種</translation>
         </message>
         <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="258" />
-            <source>Select or Drop Image to Inspect:</source>
-            <translation>選取或拖放待檢測圖片：</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="254" />
-            <source>Inspect &amp; Unpack</source>
-            <translation>檢測與解離</translation>
-        </message>
-        <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="250" />
             <source>Image Carrier</source>
             <translation>圖種</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="251" />
-            <source>Attach a file to an image or extract an existing attachment.</source>
-            <translation>在圖片中附加檔案，或擷取既有附件。</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="264" />
@@ -4465,16 +4445,6 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="266" />
             <source>Create Carrier Image...</source>
             <translation>生成圖種...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="269" />
-            <source>Extract Hidden Archive...</source>
-            <translation>解離隱藏附件...</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="270" />
-            <source>Extract Clean Image...</source>
-            <translation>擷取純淨圖片...</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="237" />
@@ -4495,7 +4465,7 @@ Uses the voice API saved in Settings and may incur charges.</source>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="320" />
             <source>Select File to Hide</source>
-            <translation>選取要隱藏的檔案</translation>
+            <translation>選擇附件</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="320" />
@@ -4517,7 +4487,7 @@ Uses the voice API saved in Settings and may incur charges.</source>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="355" />
             <source>Successfully created carrier image! Saved to: %1 (%2)</source>
-            <translation>成功製作圖種！已儲存至：%1 (%2)</translation>
+            <translation>圖種已儲存到 %1（%2）</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="358" />
@@ -4535,55 +4505,76 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <translation>分析失敗：%1</translation>
         </message>
         <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="387" />
-            <source>Carrier Format: %1 | Image Stream Size: %2 | Total File Size: %3</source>
-            <translation>圖片格式：%1 | 原始圖流大小：%2 | 檔案總大小：%3</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="394" />
-            <source>Hidden Data Detected!</source>
-            <translation>檢測到隱藏資料！</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="396" />
-            <source>Payload Type: %1 | Offset: %2 | Hidden Size: %3</source>
-            <translation>負載類型：%1 | 隱藏偏移量：%2 | 隱藏大小：%3</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="405" />
-            <source>Clean Image (No Hidden Data Detected)</source>
-            <translation>純淨圖片（未檢測到任何追加的隱藏資料）</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="406" />
-            <source>File contains only valid image stream data.</source>
-            <translation>檔案僅包含正常影像流資料。</translation>
-        </message>
-        <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="418" />
             <source>Save Extracted Payload</source>
-            <translation>儲存解離出的隱藏資料</translation>
+            <translation>儲存附件</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="428" />
             <source>Hidden payload successfully extracted to: %1</source>
-            <translation>隱藏資料已成功解離並儲存至：%1</translation>
+            <translation>附件已儲存到 %1</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="430" />
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="454" />
             <source>Extraction failed: %1</source>
-            <translation>解離失敗：%1</translation>
+            <translation>提取失敗：%1</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="442" />
             <source>Save Clean Image</source>
-            <translation>儲存純淨圖片</translation>
+            <translation>儲存圖片</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="452" />
             <source>Clean image successfully saved to: %1</source>
-            <translation>純淨圖片已成功儲存至：%1</translation>
+            <translation>圖片已儲存到 %1</translation>
+        </message>
+        <message>
+            <source>Appends a file to a picture: the result still opens as a picture, and programs such as 7-Zip open the file inside. Check a picture to see whether it carries something. Files can also be dropped on this page.</source>
+            <translation>把檔案附在圖片後面：結果仍能當圖片開啟，附帶的壓縮檔可用 7-Zip 等軟體開啟。也可以檢查一張圖片是否帶有附件。檔案可以直接拖到本頁。</translation>
+        </message>
+        <message>
+            <source>Create</source>
+            <translation>製作</translation>
+        </message>
+        <message>
+            <source>Extract</source>
+            <translation>提取</translation>
+        </message>
+        <message>
+            <source>Picture to check</source>
+            <translation>要檢查的圖片</translation>
+        </message>
+        <message>
+            <source>Extract Attachment...</source>
+            <translation>提取附件...</translation>
+        </message>
+        <message>
+            <source>Save Image Only...</source>
+            <translation>只存圖片...</translation>
+        </message>
+        <message>
+            <source>Picture: %1, %2
+Whole file: %3</source>
+            <translation>圖片：%1，%2
+整個檔案：%3</translation>
+        </message>
+        <message>
+            <source>This picture carries an attachment</source>
+            <translation>這張圖片帶有附件</translation>
+        </message>
+        <message>
+            <source>Type: %1
+Size: %3
+Starts at byte %2</source>
+            <translation>類型：%1
+大小：%3
+從第 %2 位元組開始</translation>
+        </message>
+        <message>
+            <source>An ordinary picture without an attachment</source>
+            <translation>普通圖片，沒有附件</translation>
         </message>
     </context>
     <context>
@@ -6812,17 +6803,12 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="177" />
             <source>Select or drop a PDF file here...</source>
-            <translation>選取或拖放 PDF 檔案至此處...</translation>
+            <translation>選擇或拖入 PDF 檔案</translation>
         </message>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="293" />
             <source>PDF Image Extractor</source>
             <translation>PDF 圖片擷取</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="294" />
-            <source>Extract original embedded images from PDF documents without loss of resolution, or batch export selected images.</source>
-            <translation>無損擷取 PDF 內部嵌入的原始解析度圖片素材，支援多選或批次匯出。</translation>
         </message>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="295" />
@@ -6845,29 +6831,9 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>清空</translation>
         </message>
         <message>
-            <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="300" />
-            <source>Min dimension:</source>
-            <translation>最小邊長過濾：</translation>
-        </message>
-        <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="301" />
             <source>Select All</source>
             <translation>全選</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="302" />
-            <source>Deselect All</source>
-            <translation>取消全選</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="303" />
-            <source>Invert</source>
-            <translation>反色</translation>
-        </message>
-        <message>
-            <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="452" />
-            <source>Export Selected Images...</source>
-            <translation>匯出選取圖片...</translation>
         </message>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="345" />
@@ -6953,6 +6919,34 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="625" />
             <source>Export succeeded! %1 images successfully saved to %2</source>
             <translation>匯出成功！已將 %1 張圖片儲存至：%2</translation>
+        </message>
+        <message>
+            <source>Finds the pictures embedded in a PDF and saves them in their original resolution. Right-click a picture to copy it. A PDF can also be dropped on this page.</source>
+            <translation>找出 PDF 裡嵌入的圖片，按原始解析度儲存。右鍵點圖片可以複製。PDF 也可以直接拖到本頁。</translation>
+        </message>
+        <message>
+            <source>PDF file</source>
+            <translation>PDF 檔案</translation>
+        </message>
+        <message>
+            <source>Skip pictures smaller than</source>
+            <translation>忽略邊長小於</translation>
+        </message>
+        <message>
+            <source>Pictures</source>
+            <translation>圖片</translation>
+        </message>
+        <message>
+            <source>The pictures of the PDF appear here</source>
+            <translation>PDF 裡的圖片會顯示在這裡</translation>
+        </message>
+        <message>
+            <source>Select None</source>
+            <translation>全不選</translation>
+        </message>
+        <message>
+            <source>Invert selection</source>
+            <translation>反選</translation>
         </message>
     </context>
     <context>
@@ -8999,22 +8993,22 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="477" />
             <source>Select or drop a folder</source>
-            <translation>選擇資料夾路徑或直接將資料夾拖曳至此...</translation>
+            <translation>選擇或拖入資料夾</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="478" />
             <source>ASCII tree (Markdown)</source>
-            <translation>ASCII 樹狀圖 (Markdown 程式碼區塊)</translation>
+            <translation>文字樹</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="479" />
             <source>Markdown list</source>
-            <translation>Markdown 縮排清單 (- item)</translation>
+            <translation>Markdown 清單</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="480" />
             <source>JSON tree</source>
-            <translation>JSON 樹狀結構</translation>
+            <translation>JSON</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="481" />
@@ -9056,17 +9050,12 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="452" />
             <source>%1 folders · %2 files · %3</source>
-            <translation>目錄數: %1 | 檔案數: %2 | 累計大小: %3</translation>
+            <translation>%1 個資料夾 · %2 個檔案 · %3</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="437" />
             <source>Scanning folder…</source>
             <translation>正在掃描資料夾…</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/tree/TreePage.cpp" line="351" />
-            <source>Copied</source>
-            <translation>已複製!</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="353" />
@@ -9110,35 +9099,20 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>寫入匯出檔案失敗：%1</translation>
         </message>
         <message>
-            <location filename="../tools/dev/tree/TreePage.cpp" line="400" />
-            <source>Saved</source>
-            <translation>已儲存!</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="402" />
             <location filename="../tools/dev/tree/TreePage.cpp" line="497" />
             <source>Export…</source>
             <translation>匯出…</translation>
         </message>
         <message>
-            <location filename="../tools/dev/tree/TreePage.cpp" line="429" />
-            <source>0 folders · 0 files · 0 B</source>
-            <translation>目錄數: 0 | 檔案數: 0 | 累計大小: 0 B</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="446" />
             <source>%1 folders · %2 files · %3 (truncated at entry limit)</source>
-            <translation>目錄數: %1 | 檔案數: %2 | 累計大小: %3（已達條目上限並截斷）</translation>
+            <translation>%1 個資料夾 · %2 個檔案 · %3（已達項目上限，後面的未列出）</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="471" />
             <source>Directory Tree</source>
             <translation>檔案樹</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/tree/TreePage.cpp" line="472" />
-            <source>Preview a folder as text, Markdown, or JSON.</source>
-            <translation>以文字、Markdown 或 JSON 預覽目錄結構。</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="473" />
@@ -9204,6 +9178,26 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/dev/tree/TreePage.cpp" line="498" />
             <source>Clear</source>
             <translation>清空</translation>
+        </message>
+        <message>
+            <source>Scan cancelled.</source>
+            <translation>掃描已取消。</translation>
+        </message>
+        <message>
+            <source>Saved to %1</source>
+            <translation>已儲存到 %1</translation>
+        </message>
+        <message>
+            <source>Lists a folder as a text tree, Markdown list or JSON for a readme or a message. A folder can also be dropped on this page. Filters accept several patterns separated with semicolons.</source>
+            <translation>把資料夾列成文字樹、Markdown 清單或 JSON，方便寫進說明文件或訊息。資料夾也可以直接拖到本頁。過濾規則可寫多條，用分號分隔。</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>結果</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
         </message>
     </context>
     <context>
@@ -9313,11 +9307,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>保險箱</translation>
         </message>
         <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="302" />
-            <source>Encrypt a file to an .rpx container or decrypt an existing container.</source>
-            <translation>將檔案加密為 .rpx 容器，或解密既有容器。</translation>
-        </message>
-        <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="177" />
             <location filename="../tools/security/vault/VaultPage.cpp" line="304" />
             <source>Encrypt</source>
@@ -9346,38 +9335,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>瀏覽檔案...</translation>
         </message>
         <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="332" />
-            <source>Source: %1 | Size: %2</source>
-            <translation>原檔案：%1 | 大小：%2</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="146" />
-            <source>Encryption settings</source>
-            <translation>加密設定</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="156" />
-            <location filename="../tools/security/vault/VaultPage.cpp" line="236" />
-            <source>Container Password:</source>
-            <translation>保險箱密碼：</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="165" />
-            <source>Confirm Password:</source>
-            <translation>確認密碼：</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="153" />
-            <location filename="../tools/security/vault/VaultPage.cpp" line="308" />
-            <source>🎲 Random</source>
-            <translation>🎲 隨機密碼</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="159" />
-            <source>Strength: Not set</source>
-            <translation>強度：未設定</translation>
-        </message>
-        <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="362" />
             <source>Strength: Very Weak</source>
             <translation>強度：極弱</translation>
@@ -9403,11 +9360,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>強度：極強（最佳）</translation>
         </message>
         <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="173" />
-            <source>Save Destination (.rpx):</source>
-            <translation>加密儲存路徑 (.rpx)：</translation>
-        </message>
-        <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="170" />
             <location filename="../tools/security/vault/VaultPage.cpp" line="309" />
             <source>Save As...</source>
@@ -9417,11 +9369,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/security/vault/VaultPage.cpp" line="310" />
             <source>Encrypt file</source>
             <translation>加密檔案</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="254" />
-            <source>Ready.</source>
-            <translation>就緒。</translation>
         </message>
         <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="194" />
@@ -9440,31 +9387,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>瀏覽 .rpx...</translation>
         </message>
         <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="413" />
-            <source>Container: %1 | Size: %2</source>
-            <translation>容器：%1 | 密文大小：%2</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="214" />
-            <source>Container Metadata &amp; Security Specification</source>
-            <translation>容器元數據與安全屬性</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="217" />
-            <source>Select an .rpx file above to inspect its metadata and security properties.</source>
-            <translation>在上方選擇一個 .rpx 容器即可自動校驗並讀取其安全屬性與原檔案中繼資料。</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="231" />
-            <source>Extraction settings</source>
-            <translation>擷取設定</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="243" />
-            <source>Extract Folder:</source>
-            <translation>提取輸出目錄：</translation>
-        </message>
-        <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="240" />
             <location filename="../tools/security/vault/VaultPage.cpp" line="313" />
             <source>Browse Dir...</source>
@@ -9474,11 +9396,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/security/vault/VaultPage.cpp" line="314" />
             <source>Decrypt file</source>
             <translation>解密檔案</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="355" />
-            <source>Generated strong 16-character random password.</source>
-            <translation>已生成 16 位高強度隨機安全密碼。</translation>
         </message>
         <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="321" />
@@ -9522,32 +9439,9 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>選擇加密保險箱 (.rpx)</translation>
         </message>
         <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="419" />
-            <source>• Version: RPX V%1 %2
-• Original Filename: %3
-• Plaintext Size: %4
-• Encryption Algorithm: AES-256-GCM (128-bit Authentication Tag)
-• Key Derivation: PBKDF2-HMAC-SHA256 (%5 iterations)</source>
-            <translation>• 容器版本：RPX V%1 %2
-• 原始檔名：%3
-• 明文大小：%4
-• 加密演算法：AES-256-GCM（128 位元認證標籤）
-• 金鑰衍生：PBKDF2-HMAC-SHA256（%5 次疊代）</translation>
-        </message>
-        <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="433" />
             <source>Failed to inspect header: %1</source>
             <translation>容器頭部解析失敗：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="425" />
-            <source>(AAD Full Integrity Authenticated)</source>
-            <translation>(AAD 全標頭防篡改認證)</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/vault/VaultPage.cpp" line="425" />
-            <source>(Legacy V1)</source>
-            <translation>(舊版 V1 格式)</translation>
         </message>
         <message>
             <location filename="../tools/security/vault/VaultPage.cpp" line="441" />
@@ -9568,6 +9462,80 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/security/vault/VaultPage.cpp" line="471" />
             <source>Decryption failed: %1</source>
             <translation>解密驗證失敗：%1</translation>
+        </message>
+        <message>
+            <source>Hide password</source>
+            <translation>隱藏密碼</translation>
+        </message>
+        <message>
+            <source>Show password</source>
+            <translation>顯示密碼</translation>
+        </message>
+        <message>
+            <source>Encrypts a file with a password into an .rpx container (AES-256-GCM), or decrypts one. Existing files are never overwritten. A file can also be dropped on this page.</source>
+            <translation>用密碼把檔案加密成 .rpx 容器（AES-256-GCM），或解密已有容器。不會覆蓋已有檔案。檔案也可以直接拖到本頁。</translation>
+        </message>
+        <message>
+            <source>Password and destination</source>
+            <translation>密碼與儲存位置</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>密碼</translation>
+        </message>
+        <message>
+            <source>Random</source>
+            <translation>隨機</translation>
+        </message>
+        <message>
+            <source>Copy password</source>
+            <translation>複製密碼</translation>
+        </message>
+        <message>
+            <source>Repeat password</source>
+            <translation>確認密碼</translation>
+        </message>
+        <message>
+            <source>Save to</source>
+            <translation>儲存到</translation>
+        </message>
+        <message>
+            <source>Password and folder</source>
+            <translation>密碼與輸出位置</translation>
+        </message>
+        <message>
+            <source>Extract to</source>
+            <translation>輸出到</translation>
+        </message>
+        <message>
+            <source>%1  ·  %2</source>
+            <translation>%1  ·  %2</translation>
+        </message>
+        <message>
+            <source>Contains %1 (%2)
+Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
+            <translation>內含 %1（%2）
+格式 V%3%4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256，%5 次迭代</translation>
+        </message>
+        <message>
+            <source>(header protected)</source>
+            <translation>（檔案標頭受保護）</translation>
+        </message>
+        <message>
+            <source>(older format, header not protected)</source>
+            <translation>（舊格式，檔案標頭不受保護）</translation>
+        </message>
+        <message>
+            <source>Keep this password somewhere safe. Without it the file cannot be opened again.</source>
+            <translation>請先把這個密碼儲存到安全的地方。丟了密碼，檔案就再也打不開。</translation>
+        </message>
+        <message>
+            <source>The two passwords differ.</source>
+            <translation>兩次輸入的密碼不一致。</translation>
+        </message>
+        <message>
+            <source>Without the password the file cannot be opened again.</source>
+            <translation>丟了密碼，檔案就再也打不開。</translation>
         </message>
     </context>
     <context>

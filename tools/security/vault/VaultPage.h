@@ -1,12 +1,13 @@
 #pragma once
 
 #include "tool/ToolPage.h"
+#include "ToolFrame.h"
 #include "VaultTypes.h"
 
 class ElaPushButton;
 class ElaLineEdit;
-class QTabWidget;
 class QLabel;
+class QPushButton;
 
 namespace vault {
 
@@ -18,7 +19,6 @@ public:
     ~VaultPage() override = default;
 
 protected:
-    void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -34,40 +34,52 @@ private slots:
     void runDecrypt();
 
 private:
-    void retranslate();
+    void retranslate() override;
+    void showPasswords(bool shown);
+    void showSource();
+    void showContainer();
+    void setStatus(const QString& text, ui::Tone tone = ui::Tone::Secondary);
     void updateEncryptControls();
     void updateDecryptControls();
     void loadEncryptSource(const QString& path);
     void loadDecryptRpx(const QString& path);
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
+    enum Mode { Encrypt, Decrypt };
+    // A file with its name and size, or the hint how to choose one.
+    struct FileBox {
+        ui::Pane pane;
+        QPushButton* browse{nullptr};
+        QLabel* name{nullptr};
+        QLabel* details{nullptr};
+    };
+    FileBox makeFileBox(const char* browseName);
 
-    QTabWidget* m_tabWidget{nullptr};
+    ui::ToolFrame* m_frame{nullptr};
 
-    // Tab 1: Encrypt Pack
-    QLabel* m_srcFileLabel{nullptr};
-    QLabel* m_srcInfoLabel{nullptr};
-    ElaPushButton* m_srcBrowseBtn{nullptr};
+    FileBox m_source;
+    ui::Pane m_encryptPane;
+    QLabel* m_encPasswordLabel{nullptr};
     ElaLineEdit* m_encPasswordEdit{nullptr};
+    QPushButton* m_randomPwdBtn{nullptr};
+    QPushButton* m_showPwdBtn{nullptr};
+    QPushButton* m_copyPwdBtn{nullptr};
+    QLabel* m_encConfirmLabel{nullptr};
     ElaLineEdit* m_encConfirmEdit{nullptr};
-    ElaPushButton* m_randomPwdBtn{nullptr};
     QLabel* m_pwdStrengthLabel{nullptr};
+    QLabel* m_destLabel{nullptr};
     ElaLineEdit* m_destRpxEdit{nullptr};
-    ElaPushButton* m_destBrowseBtn{nullptr};
+    QPushButton* m_destBrowseBtn{nullptr};
     ElaPushButton* m_encryptBtn{nullptr};
 
-    // Tab 2: Decrypt Extract
-    QLabel* m_rpxFileLabel{nullptr};
-    QLabel* m_rpxInfoLabel{nullptr};
-    ElaPushButton* m_rpxBrowseBtn{nullptr};
-    QLabel* m_containerInfoCard{nullptr};
+    FileBox m_container;
+    ui::Pane m_decryptPane;
+    QLabel* m_decPasswordLabel{nullptr};
     ElaLineEdit* m_decPasswordEdit{nullptr};
+    QPushButton* m_showDecPwdBtn{nullptr};
+    QLabel* m_decOutputLabel{nullptr};
     ElaLineEdit* m_decOutputDirEdit{nullptr};
-    ElaPushButton* m_decOutputDirBrowseBtn{nullptr};
+    QPushButton* m_decOutputDirBrowseBtn{nullptr};
     ElaPushButton* m_decryptBtn{nullptr};
-
-    QLabel* m_statusLabel{nullptr};
 
     QString m_sourceFilePath;
     QString m_rpxFilePath;

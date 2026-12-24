@@ -250,6 +250,8 @@ ui::ToolFrame::ToolFrame(QWidget* page) : QObject(page), m_page(page)
     m_footerRow->setSpacing(8);
     m_status = label({}, kBodySize, Tone::Secondary, m_footer);
     m_status->setObjectName("statusLabel");
+    // A long path must not widen the page.
+    m_status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_footerRow->addWidget(m_status, 1);
     m_footerRows->addLayout(m_footerRow);
     outer->addWidget(m_footer);

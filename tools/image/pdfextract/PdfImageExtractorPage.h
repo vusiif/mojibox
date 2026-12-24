@@ -1,6 +1,7 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "PdfExtractorTypes.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <QImage>
 #include <memory>
@@ -11,8 +12,9 @@ class ElaLineEdit;
 class ElaSpinBox;
 namespace ui { class FunProgressBar; }
 class QLabel;
+class QFrame;
 class QGridLayout;
-class QScrollArea;
+class QPushButton;
 
 namespace pdfextract {
 
@@ -27,7 +29,6 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
@@ -50,7 +51,7 @@ private:
         bool cancelled = false;
     };
 
-    void retranslate();
+    void retranslate() override;
     void refreshControls();
     void rebuildGrid();
     void clearGrid();
@@ -58,38 +59,35 @@ private:
     void updateSelectedCount();
     void copyFullImageAsync(int pageNumber, int objectIndex);
 
-    // Header & input controls
-    QLabel* m_title = nullptr;
-    QLabel* m_hint = nullptr;
+    ui::ToolFrame* m_frame = nullptr;
+    QLabel* m_pathLabel = nullptr;
     ElaLineEdit* m_pathEdit = nullptr;
-    ElaPushButton* m_browseBtn = nullptr;
-    ElaPushButton* m_scanBtn = nullptr;
-    ElaPushButton* m_cancelBtn = nullptr;
-    ElaPushButton* m_clearBtn = nullptr;
-
-    // Filtering & selection options
+    QPushButton* m_browseBtn = nullptr;
     QLabel* m_minDimLabel = nullptr;
     ElaSpinBox* m_minDimSpin = nullptr;
-    ElaPushButton* m_selectAllBtn = nullptr;
-    ElaPushButton* m_selectNoneBtn = nullptr;
-    ElaPushButton* m_invertSelectBtn = nullptr;
 
-    // Status & progress
-    QLabel* m_statusLabel = nullptr;
-    ui::FunProgressBar* m_progressBar = nullptr;
-
-    // Card grid view
+    ui::Pane m_images;
+    QPushButton* m_selectAllBtn = nullptr;
+    QPushButton* m_selectNoneBtn = nullptr;
+    QPushButton* m_invertSelectBtn = nullptr;
+    QPushButton* m_clearBtn = nullptr;
+    QFrame* m_empty = nullptr;
+    QLabel* m_emptyLabel = nullptr;
     QWidget* m_gridContainer = nullptr;
     QWidget* m_galleryViewport = nullptr;
     QGridLayout* m_gridLayout = nullptr;
     QList<QWidget*> m_imageCards;
     int m_gridColumns = 0;
 
-    // Export action
+    // The footer offers one of them: export while the images match the input, otherwise scan.
+    ElaPushButton* m_scanBtn = nullptr;
     ElaPushButton* m_exportBtn = nullptr;
+    QPushButton* m_cancelBtn = nullptr;
+    ui::FunProgressBar* m_progressBar = nullptr;
 
     // State & Async
     QString m_currentPdfPath;
+    int m_scannedMinimum = 0;
     ScanResult m_scanResult;
     ExtractionResult m_exportResult;
     Cancellation m_cancelToken;

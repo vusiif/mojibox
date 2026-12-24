@@ -32,6 +32,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QMenu>
+#include <QPdfWriter>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
@@ -181,6 +182,41 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
     const QDir files(out.absoluteFilePath("example"));
     if (id == "encoding.base64") {
         if (auto* input = page->findChild<QPlainTextEdit*>("inputText")) input->setPlainText(QStringLiteral("你好，Toolbox！"));
+    } else if (id == "dev.tree") {
+        for (const auto* name : {"src/main.cpp", "src/ui/Page.cpp", "docs/readme.md", "notes.txt"}) {
+            files.mkpath("project/" + QFileInfo(name).path());
+            QFile file(files.filePath(QString("project/") + name));
+            if (!file.open(QIODevice::WriteOnly)) return;
+            file.write(QByteArray(1500, 'x'));
+        }
+        dropOn({files.filePath("project")});
+        settle(500);
+    } else if (id == "image.pdf_extractor" || id == "image.carrier" || id == "security.vault") {
+        QImage image(400, 280, QImage::Format_RGB32);
+        image.fill(QColor(75, 120, 165));
+        const auto picture = files.filePath("cover.png");
+        image.save(picture);
+        const auto note = files.filePath("attachment.zip");
+        if (QFile file(note); file.open(QIODevice::WriteOnly)) file.write("PK\x03\x04 example");
+        if (id == "image.pdf_extractor") {
+            const auto path = files.filePath("pictures.pdf");
+            {
+                QPdfWriter pdf(path);
+                pdf.setResolution(72);
+                QPainter painter(&pdf);
+                for (int i = 0; i < 6; ++i) {
+                    image.fill(QColor::fromHsv(i * 55, 120, 200));
+                    painter.drawImage(QRect(16 + 130 * (i % 3), 16 + 130 * (i / 3), 120, 84), image);
+                }
+            }
+            dropOn({path});
+            settle(1500);
+        } else if (id == "image.carrier") {
+            dropOn({picture, note});
+        } else {
+            dropOn({picture});
+            if (auto* random = page->findChild<QPushButton*>("vaultRandomPassword")) random->click();
+        }
     } else if (id == "text.delimiter_checker") {
         if (auto* examples = page->findChild<QPushButton*>("delimiterExamples")) examples->menu()->actions().at(1)->trigger();
     } else if (id == "text.style_converter") {

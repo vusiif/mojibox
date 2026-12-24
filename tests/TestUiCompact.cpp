@@ -223,15 +223,16 @@ void TestUi::compactToolPages()
         run->click();
         QVERIFY(save->isEnabled());
     } else if (id == "carrier" && locale == "en") {
-        auto* tabs = page->findChild<QTabWidget*>("carrierModes");
+        const auto modes = modeButtons(page);
         auto* inspect = page->findChild<ElaLineEdit*>("carrierInspect");
         auto* preview = page->findChild<QLabel*>("carrierInspectPreview");
         auto* summary = page->findChild<QLabel*>("carrierAnalysisSummary");
         auto* extract = page->findChild<ElaPushButton*>("carrierExtractPayload");
-        QVERIFY(tabs && inspect && preview && summary && extract);
-        tabs->setCurrentIndex(1);
+        QCOMPARE(modes.size(), 2);
+        QVERIFY(inspect && preview && summary && extract);
+        modes[1]->click();
         window.resize(1180, 720);
-        QTRY_VERIFY(tabs->height() < scroll->viewport()->height() / 2);
+        QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
         QVERIFY(!summary->isVisibleTo(page));
         QVERIFY(preview->isHidden());
         QVERIFY(!extract->isEnabled());
@@ -383,6 +384,19 @@ void TestUi::compactToolPages()
         return;
     }
 
+    if (id == "vault") {
+        // A generated password must be readable: nobody could open the file otherwise.
+        auto* password = page->findChild<QLineEdit*>("vaultPassword");
+        auto* random = page->findChild<QPushButton*>("vaultRandomPassword");
+        auto* show = page->findChild<QPushButton*>("vaultShowPassword");
+        QVERIFY(password && random && show);
+        QCOMPARE(password->echoMode(), QLineEdit::Password);
+        random->click();
+        QCOMPARE(password->echoMode(), QLineEdit::Normal);
+        QVERIFY(password->displayText().size() >= 16);
+        show->click();
+        QCOMPARE(password->echoMode(), QLineEdit::Password);
+    }
     if (const auto modes = modeButtons(page); !modes.isEmpty()) {
         QCOMPARE(modes.size(), spec.tabs);
         for (auto* mode : modes) {
@@ -393,6 +407,12 @@ void TestUi::compactToolPages()
             for (auto* button : modes) {
                 QVERIFY2(page->rect().contains(QRect(button->mapTo(page, QPoint()), button->size())), qPrintable(button->text()));
                 QVERIFY2(button->width() >= button->fontMetrics().horizontalAdvance(button->text()), qPrintable(button->text()));
+            }
+            if (id == "vault") {
+                auto* action = page->findChild<ElaPushButton*>(mode == modes[0] ? "vaultEncrypt" : "vaultDecrypt");
+                QVERIFY(action && action->isVisibleTo(page));
+                QVERIFY(!scroll->isAncestorOf(action));
+                QVERIFY(action->width() >= action->fontMetrics().horizontalAdvance(action->text()));
             }
         }
         return;
@@ -407,13 +427,6 @@ void TestUi::compactToolPages()
         tabs->setCurrentIndex(tab);
         QTRY_VERIFY_WITH_TIMEOUT(tabs->currentWidget()->isVisibleTo(page), 800);
         QTRY_COMPARE_WITH_TIMEOUT(scroll->horizontalScrollBar()->maximum(), 0, 800);
-        if (id == "vault") {
-            const auto object = tab == 0 ? "vaultEncrypt" : "vaultDecrypt";
-            auto* action = page->findChild<ElaPushButton*>(object);
-            QVERIFY(action && action->isVisibleTo(page));
-            QVERIFY(!scroll->isAncestorOf(action));
-            QVERIFY(action->width() >= action->fontMetrics().horizontalAdvance(action->text()));
-        }
     }
 }
 
