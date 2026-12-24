@@ -30,6 +30,7 @@ class Segmented final : public QFrame {
 public:
     explicit Segmented(QWidget* parent = nullptr);
     QPushButton* add(const char* name);
+    [[nodiscard]] QPushButton* button(int index) const;
     void setText(int index, const QString& text);
     void setCurrent(int index);
     [[nodiscard]] int current() const;

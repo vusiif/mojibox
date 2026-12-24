@@ -1,1064 +1,634 @@
 #include "RegexPage.h"
 #include "RegexEngine.h"
-#include "UiTheme.h"
+#include "WrapLayout.h"
 
+#include <ElaCheckBox.h>
+#include <ElaComboBox.h>
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
-#include <ElaCheckBox.h>
-#include <ElaComboBox.h>
 #include <ElaSpinBox.h>
-#include <ElaScrollArea.h>
-#include <ElaFlowLayout.h>
-
-#include <QApplication>
-#include <QClipboard>
-#include <QEvent>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
-#include <QListWidget>
+#include <QPushButton>
 #include <QSignalBlocker>
-#include <QTabWidget>
 #include <QTableWidget>
 #include <QTextCursor>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 #include <algorithm>
 
 namespace regex_tool {
 
+namespace {
+// More rows or highlights than this would make typing slow.
+constexpr qsizetype kShownMatches = 500;
+
+QTableWidget* makeTable(QWidget* parent, const char* name, const int columns, const std::initializer_list<int> stretched, const int height)
+{
+    auto* table = new QTableWidget(0, columns, parent);
+    table->setObjectName(name);
+    ui::styleTableWidget(table);
+    for (int column = 0; column < columns; ++column)
+        table->horizontalHeader()->setSectionResizeMode(column, std::ranges::find(stretched, column) != stretched.end()
+                                                                    ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setMinimumHeight(height);
+    return table;
+}
+
+ElaLineEdit* monoEdit(QWidget* parent, const char* name)
+{
+    auto* edit = new ElaLineEdit(parent);
+    edit->setObjectName(name);
+    edit->setFont(ui::monoFont(ui::kBodySize));
+    return edit;
+}
+
+// The two ends of a range push each other along.
+void linkRange(ElaSpinBox* least, ElaSpinBox* most)
+{
+    QObject::connect(least, &ElaSpinBox::valueChanged, most, [most](const int value) { if (most->value() < value) most->setValue(value); });
+    QObject::connect(most, &ElaSpinBox::valueChanged, least, [least](const int value) { if (least->value() > value) least->setValue(value); });
+}
+
+void setItems(ElaComboBox* combo, const QStringList& names)
+{
+    const QSignalBlocker blocker(combo);
+    for (int i = 0; i < names.size(); ++i) {
+        if (i < combo->count()) combo->setItemText(i, names[i]);
+        else combo->addItem(names[i]);
+    }
+}
+}
+
 RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
 {
     setObjectName("regexPage");
+    m_frame = new ui::ToolFrame(this);
+    m_main = new ElaPushButton(this);
+    m_main->setObjectName("regexMain");
+    ui::primaryButton(m_main);
+    setupTest();
+    setupBuild();
+    setupTemplates();
+    setupExplain();
+    m_frame->addFooterButton(m_main);
+    connect(m_main, &ElaPushButton::clicked, this, &RegexPage::runMain);
 
-    auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
-
-    auto* scroll = new ElaScrollArea(this);
-    ui::styleToolScrollArea(scroll);
-    outerLayout->addWidget(scroll);
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-
-    auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 20, 20, 20);
-    contentLayout->setSpacing(16);
-
-    // Title and Description
-    m_title = ui::label({}, 18, ui::Tone::Primary, content);
-    m_title->setWordWrap(true);
-    m_description = ui::label({}, 10, ui::Tone::Secondary, content);
-    m_description->setWordWrap(true);
-    contentLayout->addWidget(m_title);
-    contentLayout->addWidget(m_description);
-
-    // Tab widget
-    m_tabWidget = new QTabWidget(content);
-    m_tabWidget->setObjectName("regexModes");
-    ui::styleTabWidget(m_tabWidget);
-    contentLayout->addWidget(m_tabWidget, 1);
-
-    setupTesterTab();
-    setupBlockBuilderTab();
-    setupWizardTab();
-    setupExplainerTab();
-
-    retranslateUi();
-
-    m_testDebounceTimer.setSingleShot(true);
-    m_testDebounceTimer.setInterval(120);
-    connect(&m_testDebounceTimer, &QTimer::timeout, this, &RegexPage::startTestNow);
-    connect(&m_testWatcher, &QFutureWatcher<TestRunResult>::finished, this, [this]() {
-        const TestRunResult runResult = m_testWatcher.result();
-        if (runResult.revision != m_testRevision) {
-            return;
-        }
-        applyTestResult(runResult.result);
+    m_delay.setSingleShot(true);
+    m_delay.setInterval(120);
+    connect(&m_delay, &QTimer::timeout, this, &RegexPage::test);
+    connect(&m_worker, &QFutureWatcher<Run>::finished, this, [this] {
+        const auto run = m_worker.result();
+        if (run.revision != m_revision) return;
+        m_result = run.result;
+        showMatches();
     });
+    ui::onThemeChanged(this, [this] { highlightMatches(); });
 
-    // Default sample pattern and text
-    {
-        const QSignalBlocker b1(m_patternEdit);
-        const QSignalBlocker b2(m_testText);
-        const QSignalBlocker b3(m_replaceEdit);
-        m_patternEdit->setText("\\b(?<area>\\d{3,4})-(?<num>\\d{7,8})\\b");
-        m_testText->setPlainText("Office Beijing: 010-88888888\nService line: 021-12345678\nMobile (should not match): 13800138000");
-        m_replaceEdit->setText("[$1] $2");
-    }
-    startTestNow();
-    ui::onThemeChanged(this, [this] {
-        if (!m_hasResult || !m_lastResult.isValid) return;
-        const auto pal = ui::activePalette();
-        QColor matchBg = pal.primary;
-        matchBg.setAlpha(pal.surfaceBg.lightness() < 128 ? 80 : 52);
-        const int highlightCount = static_cast<int>(std::min<qsizetype>(m_lastMatches.size(), 500));
-        QList<QTextEdit::ExtraSelection> extraSelections;
-        extraSelections.reserve(highlightCount);
-        for (int i = 0; i < highlightCount; ++i) {
-            const auto& m = m_lastMatches[i];
-            QTextEdit::ExtraSelection sel;
-            sel.cursor = m_testText->textCursor();
-            sel.cursor.setPosition(m.start);
-            sel.cursor.setPosition(m.start + m.length, QTextCursor::KeepAnchor);
-            sel.format.setBackground(matchBg);
-            extraSelections.append(sel);
-        }
-        m_testText->setExtraSelections(extraSelections);
-    });
+    m_pattern->setText("\\b(?<area>\\d{3,4})-(?<num>\\d{7,8})\\b");
+    m_text->setPlainText("Office Beijing: 010-88888888\nService line: 021-12345678\nMobile (should not match): 13800138000");
+    m_replacement->setText("[$1] $2");
+    m_frame->onModeChanged = [this](const int mode) {
+        if (mode == Explain && m_explained->text().isEmpty()) m_explained->setText(m_pattern->text());
+        showStatus();
+        refreshMain();
+    };
+    retranslate();
+    test();
 }
 
 RegexPage::~RegexPage()
 {
-    m_testDebounceTimer.stop();
-    ++m_testRevision;
-    if (m_generation) {
-        m_generation->store(m_testRevision, std::memory_order_relaxed);
-    }
-    m_testWatcher.disconnect(this);
-    if (m_testWatcher.isRunning()) {
-        m_testWatcher.waitForFinished();
-    }
+    m_delay.stop();
+    m_generation->store(++m_revision, std::memory_order_relaxed);
+    m_worker.disconnect(this);
+    m_worker.waitForFinished();
 }
 
-void RegexPage::setupTesterTab()
+void RegexPage::setupTest()
 {
-    auto* tab = new QWidget(m_tabWidget);
-    auto* layout = new QVBoxLayout(tab);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(10);
-
-    m_patternLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
-    layout->addWidget(m_patternLabel);
-
+    auto* body = m_frame->addMode("regexTest");
+    auto* content = m_frame->content();
+    m_patternLabel = ui::label({}, ui::kBodySize, ui::Tone::Primary, content);
+    m_patternLabel->setWordWrap(false);
+    m_pattern = monoEdit(content, "regexPattern");
+    m_patternLabel->setBuddy(m_pattern);
     auto* patternRow = new QHBoxLayout;
     patternRow->setSpacing(8);
+    patternRow->addWidget(m_patternLabel);
+    patternRow->addWidget(m_pattern, 1);
+    body->addLayout(patternRow);
+    auto* flags = new ui::WrapLayout(16, 4);
+    const auto flag = [this, content, flags](const char* name) {
+        auto* box = new ElaCheckBox(content);
+        box->setObjectName(name);
+        flags->addWidget(box);
+        connect(box, &ElaCheckBox::toggled, &m_delay, qOverload<>(&QTimer::start));
+        return box;
+    };
+    m_ignoreCase = flag("regexIgnoreCase");
+    m_multiline = flag("regexMultiline");
+    m_dotAll = flag("regexDotAll");
+    body->addLayout(flags);
 
-    m_patternEdit = new ElaLineEdit(tab);
-    m_patternEdit->setFont(ui::monoFont(10));
-    patternRow->addWidget(m_patternEdit, 1);
+    m_textPane = ui::makePane(content);
+    m_text = new ElaPlainTextEdit(m_textPane.widget);
+    m_text->setObjectName("regexText");
+    m_text->setFont(ui::monoFont(ui::kBodySize));
+    m_text->setMinimumHeight(100);
+    m_textPane.body->addWidget(m_text, 1);
+    m_clear = ui::flatButton(m_textPane.widget, "regexClear");
+    m_textPane.header->addWidget(m_clear);
 
-    m_copyPatternBtn = new ElaPushButton(tab);
-    m_copyPatternBtn->setCursor(Qt::PointingHandCursor);
-    patternRow->addWidget(m_copyPatternBtn);
-    layout->addLayout(patternRow);
+    m_replacePane = ui::makePane(content);
+    m_replacement = monoEdit(m_replacePane.widget, "regexReplacement");
+    m_replaced = new ElaPlainTextEdit(m_replacePane.widget);
+    m_replaced->setObjectName("regexReplaced");
+    m_replaced->setReadOnly(true);
+    m_replaced->setFont(ui::monoFont(ui::kBodySize));
+    m_replaced->setMinimumHeight(60);
+    m_replacePane.body->addWidget(m_replacement);
+    m_replacePane.body->addWidget(m_replaced, 1);
+    m_copyReplaced = ui::flatButton(m_replacePane.widget, "regexCopyReplaced", ElaIconType::Copy);
+    m_replacePane.header->addWidget(m_copyReplaced);
+    m_frame->addSplit(body, {{m_textPane.widget, 1}, {m_replacePane.widget, 1}});
 
-    // Flags flow
-    auto* flagsRow = new ElaFlowLayout(0, 12, 8);
-    flagsRow->setIsAnimation(false);
-    m_chkCaseInsensitive = new ElaCheckBox(tab);
-    flagsRow->addWidget(m_chkCaseInsensitive);
+    m_matchPane = ui::makePane(content);
+    m_copyMatches = ui::flatButton(m_matchPane.widget, "regexCopyMatches", ElaIconType::Copy);
+    m_matchPane.header->addWidget(m_copyMatches);
+    m_matches = makeTable(m_matchPane.widget, "regexMatches", 4, {2, 3}, 130);
+    m_matchPane.body->addWidget(m_matches, 1);
+    body->addWidget(m_matchPane.widget, 1);
 
-    m_chkMultiline = new ElaCheckBox(tab);
-    flagsRow->addWidget(m_chkMultiline);
-
-    m_chkDotAll = new ElaCheckBox(tab);
-    flagsRow->addWidget(m_chkDotAll);
-
-    layout->addLayout(flagsRow);
-
-    m_statusLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
-    m_statusLabel->setWordWrap(true);
-    layout->addWidget(m_statusLabel);
-
-    // Test text area
-    m_testTextLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
-    layout->addWidget(m_testTextLabel);
-
-    m_testText = new ElaPlainTextEdit(tab);
-    m_testText->setFont(ui::monoFont(10));
-    m_testText->setMinimumHeight(100);
-    layout->addWidget(m_testText);
-
-    // Replacement row
-    m_replaceLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
-    layout->addWidget(m_replaceLabel);
-
-    m_replaceEdit = new ElaLineEdit(tab);
-    m_replaceEdit->setFont(ui::monoFont(10));
-    layout->addWidget(m_replaceEdit);
-
-    m_replacedText = new ElaPlainTextEdit(tab);
-    m_replacedText->setReadOnly(true);
-    m_replacedText->setFont(ui::monoFont(10));
-    m_replacedText->setMinimumHeight(60);
-    layout->addWidget(m_replacedText);
-
-    m_copyReplacedBtn = new ElaPushButton(tab);
-    m_copyReplacedBtn->setCursor(Qt::PointingHandCursor);
-    layout->addWidget(m_copyReplacedBtn, 0, Qt::AlignLeft);
-
-    // Matches header & buttons
-    auto* matchHeaderRow = new ElaFlowLayout(0, 8, 6);
-    matchHeaderRow->setIsAnimation(false);
-    m_matchesHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
-    matchHeaderRow->addWidget(m_matchesHeaderLabel);
-
-    m_copyMatchesBtn = new ElaPushButton(tab);
-    m_copyMatchesBtn->setCursor(Qt::PointingHandCursor);
-    matchHeaderRow->addWidget(m_copyMatchesBtn);
-
-    m_clearTestBtn = new ElaPushButton(tab);
-    m_clearTestBtn->setCursor(Qt::PointingHandCursor);
-    matchHeaderRow->addWidget(m_clearTestBtn);
-    layout->addLayout(matchHeaderRow);
-
-    m_matchesTable = new QTableWidget(0, 4, tab);
-    ui::styleTableWidget(m_matchesTable);
-    m_matchesTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_matchesTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_matchesTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
-    m_matchesTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    m_matchesTable->setMinimumHeight(160);
-    layout->addWidget(m_matchesTable);
-
-    connect(m_patternEdit, &ElaLineEdit::textChanged, this, &RegexPage::onRunTest);
-    connect(m_testText, &ElaPlainTextEdit::textChanged, this, &RegexPage::onRunTest);
-    connect(m_replaceEdit, &ElaLineEdit::textChanged, this, &RegexPage::onRunTest);
-    connect(m_chkCaseInsensitive, &ElaCheckBox::toggled, this, &RegexPage::onRunTest);
-    connect(m_chkMultiline, &ElaCheckBox::toggled, this, &RegexPage::onRunTest);
-    connect(m_chkDotAll, &ElaCheckBox::toggled, this, &RegexPage::onRunTest);
-
-    connect(m_copyPatternBtn, &ElaPushButton::clicked, this, &RegexPage::onCopyPattern);
-    connect(m_copyMatchesBtn, &ElaPushButton::clicked, this, &RegexPage::onCopyMatches);
-    connect(m_copyReplacedBtn, &ElaPushButton::clicked, this, &RegexPage::onCopyReplaced);
-    connect(m_clearTestBtn, &ElaPushButton::clicked, this, &RegexPage::onClearTest);
-
-    m_tabWidget->addTab(tab, QString());
+    connect(m_pattern, &ElaLineEdit::textChanged, &m_delay, qOverload<>(&QTimer::start));
+    connect(m_pattern, &ElaLineEdit::textChanged, this, &RegexPage::refreshMain);
+    connect(m_text, &ElaPlainTextEdit::textChanged, &m_delay, qOverload<>(&QTimer::start));
+    connect(m_replacement, &ElaLineEdit::textChanged, &m_delay, qOverload<>(&QTimer::start));
+    connect(m_clear, &QPushButton::clicked, this, [this] {
+        m_pattern->clear();
+        m_text->clear();
+        m_replacement->clear();
+        test();
+    });
+    connect(m_copyReplaced, &QPushButton::clicked, this, [this] { m_frame->copy(m_replaced->toPlainText()); });
+    connect(m_copyMatches, &QPushButton::clicked, this, [this] {
+        QStringList values;
+        for (const auto& match : m_result.matches) values << match.value;
+        m_frame->copy(values.join('\n'));
+    });
 }
 
-void RegexPage::setupBlockBuilderTab()
+void RegexPage::setupBuild()
 {
-    auto* tab = new QWidget(m_tabWidget);
-    auto* layout = new QVBoxLayout(tab);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(10);
-
-    // Add block controls
-    auto* form = new QFormLayout;
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setHorizontalSpacing(10);
-    form->setVerticalSpacing(8);
-
-    m_blockTypeLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
-    m_blockTypeCombo = new ElaComboBox(tab);
-    m_blockTypeLabel->setBuddy(m_blockTypeCombo);
-
-    m_blockCustomEdit = new ElaLineEdit(tab);
-    m_blockCustomEdit->hide();
-
-    connect(m_blockTypeCombo, &ElaComboBox::currentIndexChanged, this, [this](int index) {
-        m_blockCustomEdit->setVisible(index == 6);
+    auto* body = m_frame->addMode("regexBuild");
+    m_partPane = ui::makePane(m_frame->content());
+    auto* part = m_partPane.widget;
+    const auto combo = [part](const char* name) {
+        auto* box = new ElaComboBox(part);
+        box->setObjectName(name);
+        box->setMinimumContentsLength(10);
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        return box;
+    };
+    m_contentLabel = ui::label({}, ui::kBodySize, ui::Tone::Primary, part);
+    m_content = combo("regexContent");
+    m_custom = monoEdit(part, "regexCustom");
+    m_countLabel = ui::label({}, ui::kBodySize, ui::Tone::Primary, part);
+    m_count = combo("regexCount");
+    m_countRange = new QWidget(part);
+    auto* range = new QHBoxLayout(m_countRange);
+    range->setContentsMargins(0, 0, 0, 0);
+    m_least = new ElaSpinBox(m_countRange);
+    m_least->setRange(1, 100);
+    m_rangeDash = ui::label("–", ui::kBodySize, ui::Tone::Secondary, m_countRange);
+    m_most = new ElaSpinBox(m_countRange);
+    m_most->setRange(1, 100);
+    m_most->setValue(3);
+    linkRange(m_least, m_most);
+    range->addWidget(m_least);
+    range->addWidget(m_rangeDash);
+    range->addWidget(m_most);
+    range->addStretch();
+    m_custom->hide();
+    m_countRange->hide();
+    m_capture = new ElaCheckBox(part);
+    m_capture->setObjectName("regexCapture");
+    m_add = ui::flatButton(part, "regexAddBlock", ElaIconType::Plus, ui::FlatKind::Outline);
+    auto* form = ui::makeForm();
+    form->addRow(m_contentLabel, m_content);
+    form->addRow(m_countLabel, m_count);
+    m_partPane.body->addLayout(form);
+    form->insertRow(1, m_custom);
+    m_partPane.body->addWidget(m_countRange);
+    m_partPane.body->addWidget(m_capture);
+    m_partPane.body->addWidget(m_add, 0, Qt::AlignLeft);
+    m_partPane.body->addStretch();
+    connect(m_content, &ElaComboBox::currentIndexChanged, this, [this](const int index) {
+        m_custom->setVisible(index == static_cast<int>(BlockType::CustomText));
     });
-
-    form->addRow(m_blockTypeLabel, m_blockTypeCombo);
-    form->addRow(m_blockCustomEdit);
-
-    m_quantifierLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
-    m_quantifierCombo = new ElaComboBox(tab);
-    m_quantifierLabel->setBuddy(m_quantifierCombo);
-    form->addRow(m_quantifierLabel, m_quantifierCombo);
-    layout->addLayout(form);
-
-    m_minCountSpin = new ElaSpinBox(tab);
-    m_minCountSpin->setRange(1, 100);
-    m_minCountSpin->setValue(1);
-    m_minCountSpin->setEnabled(false);
-
-    m_maxCountSpin = new ElaSpinBox(tab);
-    m_maxCountSpin->setRange(1, 100);
-    m_maxCountSpin->setValue(3);
-    m_maxCountSpin->setEnabled(false);
-
-    auto* countRow = new QWidget(tab);
-    auto* countLayout = new QHBoxLayout(countRow);
-    countLayout->setContentsMargins(0, 0, 0, 0);
-    auto* rangeSeparator = new QLabel(QStringLiteral("–"), countRow);
-    countLayout->addWidget(m_minCountSpin);
-    countLayout->addWidget(rangeSeparator);
-    countLayout->addWidget(m_maxCountSpin);
-    countLayout->addStretch();
-    countRow->hide();
-    layout->addWidget(countRow);
-    connect(m_quantifierCombo, &ElaComboBox::currentIndexChanged, this, [this, countRow, rangeSeparator](int index) {
-        m_minCountSpin->setEnabled(index == 4 || index == 5);
-        m_maxCountSpin->setEnabled(index == 5);
-        m_maxCountSpin->setVisible(index == 5);
-        rangeSeparator->setVisible(index == 5);
-        countRow->setVisible(index == 4 || index == 5);
+    connect(m_count, &ElaComboBox::currentIndexChanged, this, [this](const int index) {
+        const bool several = index == static_cast<int>(QuantifierType::RangeCount);
+        m_countRange->setVisible(several || index == static_cast<int>(QuantifierType::ExactCount));
+        m_rangeDash->setVisible(several);
+        m_most->setVisible(several);
     });
-    connect(m_minCountSpin, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
-        if (m_maxCountSpin->value() < val) {
-            m_maxCountSpin->setValue(val);
-        }
-    });
-    connect(m_maxCountSpin, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
-        if (m_minCountSpin->value() > val) {
-            m_minCountSpin->setValue(val);
-        }
-    });
+    connect(m_add, &QPushButton::clicked, this, &RegexPage::addBlock);
+    connect(m_custom, &ElaLineEdit::returnPressed, this, &RegexPage::addBlock);
 
-    auto* addActions = new ElaFlowLayout(0, 8, 6);
-    addActions->setIsAnimation(false);
-    m_chkGroup = new ElaCheckBox(tab);
-    addActions->addWidget(m_chkGroup);
-
-    m_addBlockBtn = new ElaPushButton(tab);
-    m_addBlockBtn->setCursor(Qt::PointingHandCursor);
-    ui::primaryButton(m_addBlockBtn);
-    connect(m_addBlockBtn, &ElaPushButton::clicked, this, &RegexPage::onAddBlock);
-    addActions->addWidget(m_addBlockBtn);
-    layout->addLayout(addActions);
-
-    // Block list widget
-    m_blockListWidget = new QListWidget(tab);
-    m_blockListWidget->setMinimumHeight(140);
-    layout->addWidget(m_blockListWidget);
-
-    auto* blockActionsRow = new ElaFlowLayout(0, 8, 8);
-    blockActionsRow->setIsAnimation(false);
-    m_moveUpBlockBtn = new ElaPushButton(tab);
-    m_moveUpBlockBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_moveUpBlockBtn, &ElaPushButton::clicked, this, &RegexPage::onMoveBlockUp);
-    blockActionsRow->addWidget(m_moveUpBlockBtn);
-
-    m_moveDownBlockBtn = new ElaPushButton(tab);
-    m_moveDownBlockBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_moveDownBlockBtn, &ElaPushButton::clicked, this, &RegexPage::onMoveBlockDown);
-    blockActionsRow->addWidget(m_moveDownBlockBtn);
-
-    m_removeBlockBtn = new ElaPushButton(tab);
-    m_removeBlockBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_removeBlockBtn, &ElaPushButton::clicked, this, &RegexPage::onRemoveSelectedBlock);
-    blockActionsRow->addWidget(m_removeBlockBtn);
-
-    m_clearBlocksBtn = new ElaPushButton(tab);
-    m_clearBlocksBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_clearBlocksBtn, &ElaPushButton::clicked, this, &RegexPage::onClearBlocks);
-    blockActionsRow->addWidget(m_clearBlocksBtn);
-
-    m_chkStartOfLine = new ElaCheckBox(tab);
-    connect(m_chkStartOfLine, &ElaCheckBox::toggled, this, &RegexPage::updateBlockPreview);
-    blockActionsRow->addWidget(m_chkStartOfLine);
-
-    m_chkEndOfLine = new ElaCheckBox(tab);
-    connect(m_chkEndOfLine, &ElaCheckBox::toggled, this, &RegexPage::updateBlockPreview);
-    blockActionsRow->addWidget(m_chkEndOfLine);
-
-    layout->addLayout(blockActionsRow);
-
-    // Block result row
-    m_blockResultLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
-    layout->addWidget(m_blockResultLabel);
-
-    auto* resultActions = new ElaFlowLayout(0, 8, 6);
-    resultActions->setIsAnimation(false);
-    m_blockResultEdit = new ElaLineEdit(tab);
-    m_blockResultEdit->setReadOnly(true);
-    m_blockResultEdit->setFont(ui::monoFont(10));
-    layout->addWidget(m_blockResultEdit);
-
-    m_copyBlockPatternBtn = new ElaPushButton(tab);
-    m_copyBlockPatternBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_copyBlockPatternBtn, &ElaPushButton::clicked, this, [this]() {
-        if (!m_blockResultEdit->text().isEmpty()) {
-            QGuiApplication::clipboard()->setText(m_blockResultEdit->text());
-            m_copyBlockPatternBtn->setText(tr("Copied!"));
-            QTimer::singleShot(1200, m_copyBlockPatternBtn, [btn = m_copyBlockPatternBtn]() {
-                if (btn) btn->setText(tr("Copy Pattern"));
-            });
-        }
-    });
-    resultActions->addWidget(m_copyBlockPatternBtn);
-
-    m_sendBlockToTesterBtn = new ElaPushButton(tab);
-    m_sendBlockToTesterBtn->setCursor(Qt::PointingHandCursor);
-    ui::primaryButton(m_sendBlockToTesterBtn);
-    connect(m_sendBlockToTesterBtn, &ElaPushButton::clicked, this, &RegexPage::onSendBlockToTester);
-    resultActions->addWidget(m_sendBlockToTesterBtn);
-    layout->addLayout(resultActions);
-    layout->addStretch();
-
-    m_tabWidget->addTab(tab, QString());
-}
-
-void RegexPage::setupWizardTab()
-{
-    auto* tab = new QWidget(m_tabWidget);
-    auto* layout = new QVBoxLayout(tab);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(10);
-
-    // Scenario 1: Between Delimiters
-    m_delimiterWizardTitle = ui::label({}, 11, ui::Tone::Primary, tab);
-    m_delimiterWizardTitle->setWordWrap(true);
-    layout->addWidget(m_delimiterWizardTitle);
-
-    auto* delimInputs = new QHBoxLayout;
-    delimInputs->setSpacing(8);
-    m_delimLeftEdit = new ElaLineEdit(tab);
-    delimInputs->addWidget(m_delimLeftEdit, 1);
-
-    m_delimRightEdit = new ElaLineEdit(tab);
-    delimInputs->addWidget(m_delimRightEdit, 1);
-    layout->addLayout(delimInputs);
-
-    auto* delimOptions = new ElaFlowLayout(0, 8, 6);
-    delimOptions->setIsAnimation(false);
-    m_chkIncludeDelims = new ElaCheckBox(tab);
-    delimOptions->addWidget(m_chkIncludeDelims);
-
-    m_chkGreedyDelims = new ElaCheckBox(tab);
-    delimOptions->addWidget(m_chkGreedyDelims);
-    layout->addLayout(delimOptions);
-
-    m_btnGenDelims = new ElaPushButton(tab);
-    m_btnGenDelims->setCursor(Qt::PointingHandCursor);
-    connect(m_btnGenDelims, &ElaPushButton::clicked, this, &RegexPage::onGenerateBetweenDelimiters);
-    ui::primaryButton(m_btnGenDelims);
-
-    m_delimPreviewLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
-    m_delimPreviewLabel->setWordWrap(true);
-    m_delimPreviewLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(m_delimPreviewLabel);
-    layout->addWidget(m_btnGenDelims, 0, Qt::AlignLeft);
-
-    connect(m_delimLeftEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdateDelimPreview);
-    connect(m_delimRightEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdateDelimPreview);
-    connect(m_chkIncludeDelims, &ElaCheckBox::toggled, this, &RegexPage::onUpdateDelimPreview);
-    connect(m_chkGreedyDelims, &ElaCheckBox::toggled, this, &RegexPage::onUpdateDelimPreview);
-
-    layout->addSpacing(8);
-
-    // Scenario 2: Prefix + digits + suffix
-    m_prefixWizardTitle = ui::label({}, 11, ui::Tone::Primary, tab);
-    m_prefixWizardTitle->setWordWrap(true);
-    layout->addWidget(m_prefixWizardTitle);
-
-    auto* prefixInputs = new QHBoxLayout;
-    prefixInputs->setSpacing(8);
-    m_prefixEdit = new ElaLineEdit(tab);
-    prefixInputs->addWidget(m_prefixEdit, 1);
-    m_suffixEdit = new ElaLineEdit(tab);
-    prefixInputs->addWidget(m_suffixEdit, 1);
-    layout->addLayout(prefixInputs);
-
-    auto* digitRange = new QHBoxLayout;
-    m_prefixMinDigits = new ElaSpinBox(tab);
-    m_prefixMinDigits->setRange(1, 30);
-    m_prefixMinDigits->setValue(4);
-    digitRange->addWidget(m_prefixMinDigits);
-
-    digitRange->addWidget(new QLabel(QStringLiteral("–"), tab));
-
-    m_prefixMaxDigits = new ElaSpinBox(tab);
-    m_prefixMaxDigits->setRange(1, 30);
-    m_prefixMaxDigits->setValue(8);
-    digitRange->addWidget(m_prefixMaxDigits);
-    digitRange->addStretch();
-    layout->addLayout(digitRange);
-
-    m_btnGenPrefix = new ElaPushButton(tab);
-    m_btnGenPrefix->setCursor(Qt::PointingHandCursor);
-    connect(m_btnGenPrefix, &ElaPushButton::clicked, this, &RegexPage::onGeneratePrefixNumberSuffix);
-    ui::primaryButton(m_btnGenPrefix);
-
-    m_prefixPreviewLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
-    m_prefixPreviewLabel->setWordWrap(true);
-    m_prefixPreviewLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(m_prefixPreviewLabel);
-    layout->addWidget(m_btnGenPrefix, 0, Qt::AlignLeft);
-
-    connect(m_prefixEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdatePrefixPreview);
-    connect(m_prefixMinDigits, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
-        if (m_prefixMaxDigits->value() < val) {
-            m_prefixMaxDigits->setValue(val);
-        }
-        onUpdatePrefixPreview();
-    });
-    connect(m_prefixMaxDigits, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
-        if (m_prefixMinDigits->value() > val) {
-            m_prefixMinDigits->setValue(val);
-        }
-        onUpdatePrefixPreview();
-    });
-    connect(m_suffixEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdatePrefixPreview);
-
-    layout->addSpacing(8);
-
-    // Scenario 3: Built-in Templates
-    m_presetsTitle = ui::label({}, 11, ui::Tone::Primary, tab);
-    layout->addWidget(m_presetsTitle);
-
-    m_presetsTable = new QTableWidget(0, 5, tab);
-    ui::styleTableWidget(m_presetsTable);
-    m_presetsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_presetsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_presetsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    m_presetsTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    m_presetsTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
-    m_presetsTable->setMinimumHeight(200);
-
-    refreshPresetsTable();
-    layout->addWidget(m_presetsTable);
-
-    m_tabWidget->addTab(tab, QString());
-}
-
-void RegexPage::refreshPresetsTable()
-{
-    m_presetsTable->setRowCount(0);
-    QList<RegexTemplate> tmpls = RegexEngine::getBuiltinTemplates();
-    for (int r = 0; r < tmpls.size(); ++r) {
-        const auto& t = tmpls[r];
-        m_presetsTable->insertRow(r);
-        m_presetsTable->setItem(r, 0, new QTableWidgetItem(t.category));
-        m_presetsTable->setItem(r, 1, new QTableWidgetItem(t.name));
-        m_presetsTable->setItem(r, 2, new QTableWidgetItem(t.pattern));
-        m_presetsTable->setItem(r, 3, new QTableWidgetItem(t.description));
-
-        auto* loadBtn = new ElaPushButton(m_presetsTable);
-        loadBtn->setText(tr("Load into Tester"));
-        loadBtn->setCursor(Qt::PointingHandCursor);
-        connect(loadBtn, &ElaPushButton::clicked, this, [this, pat = t.pattern, ex = t.example]() {
-            m_patternEdit->setText(pat);
-            m_testText->setPlainText(ex);
-            m_tabWidget->setCurrentIndex(0);
-        });
-        m_presetsTable->setCellWidget(r, 4, loadBtn);
+    m_blockPane = ui::makePane(m_frame->content());
+    auto* blocks = m_blockPane.widget;
+    constexpr std::array icons{ElaIconType::ArrowUp, ElaIconType::ArrowDown, ElaIconType::Trash, ElaIconType::None};
+    constexpr std::array names{"regexBlockUp", "regexBlockDown", "regexBlockRemove", "regexBlocksClear"};
+    for (std::size_t i = 0; i < icons.size(); ++i) {
+        m_blockActions[i] = ui::flatButton(blocks, names[i], icons[i]);
+        m_blockPane.header->addWidget(m_blockActions[i]);
     }
+    connect(m_blockActions[0], &QPushButton::clicked, this, [this] { moveBlock(-1); });
+    connect(m_blockActions[1], &QPushButton::clicked, this, [this] { moveBlock(1); });
+    connect(m_blockActions[2], &QPushButton::clicked, this, [this] {
+        const int row = m_blockList->currentRow();
+        if (row < 0) return;
+        m_blocks.removeAt(row);
+        refreshBlocks(std::min(row, static_cast<int>(m_blocks.size()) - 1));
+    });
+    connect(m_blockActions[3], &QPushButton::clicked, this, [this] {
+        m_blocks.clear();
+        refreshBlocks();
+    });
+    m_blockList = makeTable(blocks, "regexBlocks", 3, {0, 2}, 130);
+    m_blockList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_blockPane.body->addWidget(m_blockList, 1);
+    auto* anchors = new ui::WrapLayout(16, 4);
+    m_lineStart = new ElaCheckBox(blocks);
+    m_lineEnd = new ElaCheckBox(blocks);
+    anchors->addWidget(m_lineStart);
+    anchors->addWidget(m_lineEnd);
+    m_blockPane.body->addLayout(anchors);
+    m_builtLabel = ui::label({}, ui::kBodySize, ui::Tone::Primary, blocks);
+    m_built = monoEdit(blocks, "regexBuilt");
+    m_built->setReadOnly(true);
+    m_builtLabel->setBuddy(m_built);
+    m_blockPane.body->addWidget(m_builtLabel);
+    m_blockPane.body->addWidget(m_built);
+    connect(m_lineStart, &ElaCheckBox::toggled, this, [this] { refreshBlocks(m_blockList->currentRow()); });
+    connect(m_lineEnd, &ElaCheckBox::toggled, this, [this] { refreshBlocks(m_blockList->currentRow()); });
+    connect(m_blockList, &QTableWidget::itemSelectionChanged, this, [this] {
+        const int row = m_blockList->selectedItems().isEmpty() ? -1 : m_blockList->currentRow();
+        m_blockActions[0]->setEnabled(row > 0);
+        m_blockActions[1]->setEnabled(row >= 0 && row < m_blocks.size() - 1);
+        m_blockActions[2]->setEnabled(row >= 0);
+    });
+    m_frame->addSplit(body, {{part, 1}, {blocks, 1}});
 }
 
-void RegexPage::setupExplainerTab()
+void RegexPage::setupTemplates()
 {
-    auto* tab = new QWidget(m_tabWidget);
-    auto* layout = new QVBoxLayout(tab);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(10);
+    auto* body = m_frame->addMode("regexTemplates");
+    const auto generator = [this](ui::Pane& pane, QPushButton*& use, QLabel*& pattern, const char* name) {
+        pane = ui::makePane(m_frame->content());
+        use = ui::flatButton(pane.widget, name, ElaIconType::ArrowRight);
+        pane.header->addWidget(use);
+        pattern = ui::valueLabel(pane.widget);
+        pattern->setFont(ui::monoFont(ui::kBodySize));
+        pattern->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    };
+    generator(m_betweenPane, m_useBetween, m_betweenPattern, "regexUseBetween");
+    auto* between = m_betweenPane.widget;
+    m_left = monoEdit(between, "regexLeft");
+    m_right = monoEdit(between, "regexRight");
+    auto* sides = new QHBoxLayout;
+    sides->setSpacing(8);
+    sides->addWidget(m_left);
+    sides->addWidget(m_right);
+    m_include = new ElaCheckBox(between);
+    m_greedy = new ElaCheckBox(between);
+    auto* options = new ui::WrapLayout(16, 4);
+    options->addWidget(m_include);
+    options->addWidget(m_greedy);
+    m_betweenPane.body->addLayout(sides);
+    m_betweenPane.body->addLayout(options);
+    m_betweenPane.body->addWidget(m_betweenPattern);
+    m_betweenPane.body->addStretch();
 
-    m_explainTitle = ui::label({}, 11, ui::Tone::Primary, tab);
-    layout->addWidget(m_explainTitle);
+    generator(m_numberPane, m_useNumber, m_numberPattern, "regexUseNumber");
+    auto* number = m_numberPane.widget;
+    m_prefix = monoEdit(number, "regexPrefix");
+    m_suffix = monoEdit(number, "regexSuffix");
+    auto* ends = new QHBoxLayout;
+    ends->setSpacing(8);
+    ends->addWidget(m_prefix);
+    ends->addWidget(m_suffix);
+    m_digitsLabel = ui::label({}, ui::kBodySize, ui::Tone::Primary, number);
+    m_digitsLabel->setWordWrap(false);
+    const auto digits = [number](const int value) {
+        auto* box = new ElaSpinBox(number);
+        box->setRange(1, 30);
+        box->setValue(value);
+        return box;
+    };
+    m_leastDigits = digits(4);
+    m_mostDigits = digits(8);
+    linkRange(m_leastDigits, m_mostDigits);
+    auto* range = new QHBoxLayout;
+    range->setSpacing(8);
+    range->addWidget(m_digitsLabel);
+    range->addWidget(m_leastDigits);
+    range->addWidget(ui::label("–", ui::kBodySize, ui::Tone::Secondary, number));
+    range->addWidget(m_mostDigits);
+    range->addStretch();
+    m_numberPane.body->addLayout(ends);
+    m_numberPane.body->addLayout(range);
+    m_numberPane.body->addWidget(m_numberPattern);
+    m_numberPane.body->addStretch();
+    m_frame->addSplit(body, {{between, 1}, {number, 1}}, 0);
 
-    auto* actions = new ElaFlowLayout(0, 8, 6);
-    actions->setIsAnimation(false);
-    m_explainPatternEdit = new ElaLineEdit(tab);
-    m_explainPatternEdit->setFont(ui::monoFont(10));
-    layout->addWidget(m_explainPatternEdit);
+    m_templatePane = ui::makePane(m_frame->content());
+    m_templates = makeTable(m_templatePane.widget, "regexTemplateList", 4, {2, 3}, 200);
+    m_templates->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_templatePane.body->addWidget(m_templates, 1);
+    body->addWidget(m_templatePane.widget, 1);
 
-    m_syncFromTesterBtn = new ElaPushButton(tab);
-    m_syncFromTesterBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_syncFromTesterBtn, &ElaPushButton::clicked, this, &RegexPage::onSyncFromTester);
-    actions->addWidget(m_syncFromTesterBtn);
-
-    m_explainBtn = new ElaPushButton(tab);
-    m_explainBtn->setObjectName("regexExplain");
-    m_explainBtn->setCursor(Qt::PointingHandCursor);
-    ui::primaryButton(m_explainBtn);
-    connect(m_explainBtn, &ElaPushButton::clicked, this, &RegexPage::onExplainPattern);
-    actions->addWidget(m_explainBtn);
-    layout->addLayout(actions);
-
-    m_explainTable = new QTableWidget(0, 2, tab);
-    ui::styleTableWidget(m_explainTable);
-    m_explainTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_explainTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    m_explainTable->setMinimumHeight(240);
-    layout->addWidget(m_explainTable);
-
-    m_tabWidget->addTab(tab, QString());
+    for (auto* edit : {m_left, m_right, m_prefix, m_suffix}) connect(edit, &ElaLineEdit::textChanged, this, &RegexPage::showGenerated);
+    for (auto* box : {m_include, m_greedy}) connect(box, &ElaCheckBox::toggled, this, &RegexPage::showGenerated);
+    for (auto* box : {m_leastDigits, m_mostDigits}) connect(box, &ElaSpinBox::valueChanged, this, &RegexPage::showGenerated);
+    connect(m_useBetween, &QPushButton::clicked, this, [this] { useInTester(m_betweenPattern->text()); });
+    connect(m_useNumber, &QPushButton::clicked, this, [this] { useInTester(m_numberPattern->text()); });
+    connect(m_templates, &QTableWidget::itemSelectionChanged, this, &RegexPage::refreshMain);
+    connect(m_templates, &QTableWidget::cellDoubleClicked, this, &RegexPage::runMain);
 }
 
-void RegexPage::changeEvent(QEvent* event)
+void RegexPage::setupExplain()
 {
-    if (event->type() == QEvent::LanguageChange) {
-        retranslateUi();
+    auto* body = m_frame->addMode("regexExplain");
+    m_explained = monoEdit(m_frame->content(), "regexExplained");
+    m_fromTester = ui::flatButton(m_frame->content(), "regexFromTester");
+    auto* row = new QHBoxLayout;
+    row->setSpacing(4);
+    row->addWidget(m_explained, 1);
+    row->addWidget(m_fromTester);
+    body->addLayout(row);
+    m_explanation = makeTable(m_frame->content(), "regexExplanation", 2, {1}, 200);
+    body->addWidget(m_explanation, 1);
+    connect(m_explained, &ElaLineEdit::textChanged, this, &RegexPage::explain);
+    connect(m_fromTester, &QPushButton::clicked, this, [this] { m_explained->setText(m_pattern->text()); });
+}
+
+void RegexPage::retranslate()
+{
+    m_frame->setTitle(tr("Regular Expression Assistant"), tr("Tests an expression and its replacement while you type. You can also build an expression from parts, start from a template, or have one explained in plain words."));
+    m_frame->setModeText(Test, tr("Test"));
+    m_frame->setModeText(Build, tr("Build"));
+    m_frame->setModeText(Templates, tr("Templates"));
+    m_frame->setModeText(Explain, tr("Explain"));
+
+    m_patternLabel->setText(tr("Expression"));
+    m_pattern->setPlaceholderText(tr("Enter regular expression (e.g. \\d+, [a-z]+)..."));
+    m_ignoreCase->setText(tr("Case Insensitive (i)"));
+    m_multiline->setText(tr("Multiline (m)"));
+    m_dotAll->setText(tr("Dot Matches All (s)"));
+    m_textPane.title->setText(tr("Test text"));
+    m_text->setPlaceholderText(tr("Paste or enter test text here..."));
+    m_clear->setText(tr("Clear"));
+    m_replacePane.title->setText(tr("Replace with"));
+    m_replacement->setPlaceholderText(tr("Replacement expression (e.g. $1, [redacted])..."));
+    m_copyReplaced->setText(tr("Copy"));
+    m_matchPane.title->setText(tr("Matches"));
+    m_copyMatches->setText(tr("Copy All Matches"));
+    m_matches->setHorizontalHeaderLabels({tr("#"), tr("Span"), tr("Matched Content"), tr("Capture Groups")});
+
+    m_partPane.title->setText(tr("New part"));
+    m_contentLabel->setText(tr("Content"));
+    setItems(m_content, {tr("Digits (0-9, \\d)"), tr("Letters (a-zA-Z)"), tr("Chinese Characters (CJK)"), tr("Any Character (.)"),
+                         tr("Whitespace (\\s)"), tr("Word Character (\\w)"), tr("Custom Text")});
+    m_custom->setPlaceholderText(tr("Enter specific characters or words..."));
+    m_countLabel->setText(tr("How often"));
+    setItems(m_count, {tr("Exactly 1 time"), tr("At least 1 time (+)"), tr("0 or more times (*)"), tr("Optional (0 or 1 time, ?)"),
+                       tr("Exact N times {n}"), tr("N to M times {n,m}")});
+    m_capture->setText(tr("Capture as group ()"));
+    m_add->setText(tr("Add part"));
+    m_blockPane.title->setText(tr("Parts"));
+    constexpr std::array actions{QT_TR_NOOP("Move Up"), QT_TR_NOOP("Move Down"), QT_TR_NOOP("Remove")};
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        m_blockActions[i]->setToolTip(tr(actions[i]));
+        m_blockActions[i]->setAccessibleName(tr(actions[i]));
     }
-    ToolPage::changeEvent(event);
+    m_blockActions[3]->setText(tr("Clear"));
+    m_blockList->setHorizontalHeaderLabels({tr("Content"), tr("How often"), tr("Pattern")});
+    m_lineStart->setText(tr("Line Start (^)"));
+    m_lineEnd->setText(tr("Line End ($)"));
+    m_builtLabel->setText(tr("Expression"));
+    refreshBlocks(m_blockList->currentRow());
+
+    m_betweenPane.title->setText(tr("Text between two marks"));
+    m_left->setPlaceholderText(tr("Left, e.g. ["));
+    m_right->setPlaceholderText(tr("Right, e.g. ]"));
+    m_include->setText(tr("Include the marks"));
+    m_greedy->setText(tr("Up to the last mark"));
+    m_numberPane.title->setText(tr("Number with prefix"));
+    m_prefix->setPlaceholderText(tr("Prefix, e.g. ORD-"));
+    m_suffix->setPlaceholderText(tr("Suffix (optional)"));
+    m_digitsLabel->setText(tr("Digits"));
+    for (auto* button : {m_useBetween, m_useNumber}) button->setText(tr("Use"));
+    m_templatePane.title->setText(tr("Ready-made expressions"));
+    m_templates->setHorizontalHeaderLabels({tr("Category"), tr("Name"), tr("Pattern"), tr("Description")});
+    fillTemplates();
+    showGenerated();
+
+    m_explained->setPlaceholderText(tr("Input or paste a regular expression to explain..."));
+    m_fromTester->setText(tr("Load from Tester"));
+    m_explanation->setHorizontalHeaderLabels({tr("Part"), tr("Meaning")});
+    explain();
+    showStatus();
+    refreshMain();
 }
 
-void RegexPage::onRunTest()
+void RegexPage::test()
 {
-    m_testDebounceTimer.start();
-}
-
-void RegexPage::startTestNow()
-{
-    m_testDebounceTimer.stop();
-    const QString pattern = m_patternEdit->text();
-    const QString text = m_testText->toPlainText();
-    const QString replacement = m_replaceEdit->text();
-
-    const bool ci = m_chkCaseInsensitive->isChecked();
-    const bool ml = m_chkMultiline->isChecked();
-    const bool dotAll = m_chkDotAll->isChecked();
-
-    const uint64_t rev = ++m_testRevision;
-    if (m_generation) {
-        m_generation->store(rev, std::memory_order_relaxed);
-    }
-    const auto generation = m_generation;
-    m_testWatcher.setFuture(QtConcurrent::run([pattern, text, replacement, ci, ml, dotAll, rev, generation]() {
-        TestRunResult runResult;
-        runResult.revision = rev;
-        if (generation && generation->load(std::memory_order_relaxed) != rev) {
-            return runResult;
-        }
-        runResult.result = RegexEngine::test(pattern, text, replacement, ci, ml, dotAll);
-        return runResult;
+    m_delay.stop();
+    const auto revision = ++m_revision;
+    m_generation->store(revision, std::memory_order_relaxed);
+    m_worker.setFuture(QtConcurrent::run([pattern = m_pattern->text(), text = m_text->toPlainText(), replacement = m_replacement->text(),
+                                          ignoreCase = m_ignoreCase->isChecked(), multiline = m_multiline->isChecked(),
+                                          dotAll = m_dotAll->isChecked(), revision, generation = m_generation] {
+        Run run{revision, {}};
+        if (generation->load(std::memory_order_relaxed) == revision && !pattern.isEmpty())
+            run.result = RegexEngine::test(pattern, text, replacement, ignoreCase, multiline, dotAll);
+        return run;
     }));
 }
 
-void RegexPage::applyTestResult(const RegexResult& res)
+void RegexPage::showMatches()
 {
-    constexpr int kMaxHighlightSelections = 500;
-    constexpr int kMaxMatchTableRows = 500;
-
-    m_lastResult = res;
-    m_hasResult = true;
-    m_lastMatches = res.matches;
-
-    if (!res.isValid) {
-        m_statusLabel->setText(tr("Syntax error (offset %1): %2").arg(res.errorOffset).arg(res.errorString));
-        m_matchesTable->setRowCount(0);
-        m_replacedText->clear();
-        m_testText->setExtraSelections({});
-        return;
+    m_replaced->setPlainText(m_result.isValid ? m_result.replacedText : QString());
+    const int rows = m_result.isValid ? static_cast<int>(std::min(m_result.matches.size(), kShownMatches)) : 0;
+    m_matches->setUpdatesEnabled(false);
+    m_matches->setRowCount(rows);
+    for (int row = 0; row < rows; ++row) {
+        const auto& match = m_result.matches[row];
+        const QStringList cells{QString::number(match.index), QString("[%1, %2]").arg(match.start).arg(match.start + match.length),
+                                match.value, match.groups.join(" | ")};
+        for (int column = 0; column < cells.size(); ++column) m_matches->setItem(row, column, new QTableWidgetItem(cells[column]));
     }
-
-    const int displayRows = static_cast<int>(std::min<qsizetype>(res.matches.size(), kMaxMatchTableRows));
-    if (res.matchCount > displayRows) {
-        m_statusLabel->setText(tr("Total matches: %1 (showing first %2)").arg(res.matchCount).arg(displayRows));
-    } else {
-        m_statusLabel->setText(tr("Total matches: %1").arg(res.matchCount));
-    }
-    m_replacedText->setPlainText(res.replacedText);
-
-    // Real-time highlight matches in test editor (capped to prevent UI freeze)
-    const auto pal = ui::activePalette();
-    QColor matchBg = pal.primary;
-    matchBg.setAlpha(pal.surfaceBg.lightness() < 128 ? 80 : 52);
-    const int highlightCount = static_cast<int>(std::min<qsizetype>(res.matches.size(), kMaxHighlightSelections));
-    QList<QTextEdit::ExtraSelection> extraSelections;
-    extraSelections.reserve(highlightCount);
-    for (int i = 0; i < highlightCount; ++i) {
-        const auto& m = res.matches[i];
-        QTextEdit::ExtraSelection sel;
-        sel.cursor = m_testText->textCursor();
-        sel.cursor.setPosition(m.start);
-        sel.cursor.setPosition(m.start + m.length, QTextCursor::KeepAnchor);
-        sel.format.setBackground(matchBg);
-        extraSelections.append(sel);
-    }
-    m_testText->setExtraSelections(extraSelections);
-
-    m_matchesTable->setUpdatesEnabled(false);
-    m_matchesTable->setRowCount(displayRows);
-    for (int r = 0; r < displayRows; ++r) {
-        const auto& m = res.matches[r];
-        m_matchesTable->setItem(r, 0, new QTableWidgetItem(QString::number(m.index)));
-        m_matchesTable->setItem(r, 1, new QTableWidgetItem(QString("[%1, %2]").arg(m.start).arg(m.start + m.length)));
-        m_matchesTable->setItem(r, 2, new QTableWidgetItem(m.value));
-        m_matchesTable->setItem(r, 3, new QTableWidgetItem(m.groups.join(" | ")));
-    }
-    m_matchesTable->setUpdatesEnabled(true);
+    m_matches->setUpdatesEnabled(true);
+    highlightMatches();
+    m_copyMatches->setVisible(rows > 0);
+    m_copyReplaced->setVisible(!m_replaced->toPlainText().isEmpty());
+    m_clear->setVisible(!m_pattern->text().isEmpty() || !m_text->toPlainText().isEmpty());
+    showStatus();
 }
 
-void RegexPage::onCopyPattern()
+void RegexPage::highlightMatches()
 {
-    QString text = m_patternEdit->text();
-    if (!text.isEmpty()) {
-        QGuiApplication::clipboard()->setText(text);
-        m_copyPatternBtn->setText(tr("Copied!"));
-        QTimer::singleShot(1200, m_copyPatternBtn, [btn = m_copyPatternBtn]() {
-            if (btn) btn->setText(tr("Copy Pattern"));
-        });
+    const auto palette = ui::activePalette();
+    auto background = palette.primary;
+    background.setAlpha(palette.surfaceBg.lightness() < 128 ? 80 : 52);
+    QList<QTextEdit::ExtraSelection> selections;
+    const auto length = m_text->document()->characterCount();
+    for (qsizetype i = 0; m_result.isValid && i < std::min(m_result.matches.size(), kShownMatches); ++i) {
+        const auto& match = m_result.matches[i];
+        // The text may have changed since the matches were found.
+        if (match.start + match.length >= length) break;
+        QTextEdit::ExtraSelection selection;
+        selection.cursor = m_text->textCursor();
+        selection.cursor.setPosition(match.start);
+        selection.cursor.setPosition(match.start + match.length, QTextCursor::KeepAnchor);
+        selection.format.setBackground(background);
+        selections << selection;
     }
+    m_text->setExtraSelections(selections);
 }
 
-void RegexPage::onCopyMatches()
+void RegexPage::showStatus()
 {
-    QStringList lines;
-    for (int r = 0; r < m_matchesTable->rowCount(); ++r) {
-        auto* item = m_matchesTable->item(r, 2);
-        if (item) lines.append(item->text());
-    }
-    if (!lines.isEmpty()) {
-        QGuiApplication::clipboard()->setText(lines.join("\n"));
-        m_copyMatchesBtn->setText(tr("Copied!"));
-        QTimer::singleShot(1200, m_copyMatchesBtn, [btn = m_copyMatchesBtn]() {
-            if (btn) btn->setText(tr("Copy All Matches"));
-        });
-    }
+    if (m_frame->currentMode() != Test || m_pattern->text().isEmpty()) m_frame->setStatus({});
+    else if (!m_result.isValid) m_frame->setStatus(tr("Syntax error (offset %1): %2").arg(m_result.errorOffset).arg(m_result.errorString), ui::Tone::Danger);
+    else if (m_result.matchCount > kShownMatches) m_frame->setStatus(tr("Total matches: %1 (showing first %2)").arg(m_result.matchCount).arg(kShownMatches));
+    else m_frame->setStatus(tr("Total matches: %1").arg(m_result.matchCount));
 }
 
-void RegexPage::onCopyReplaced()
+void RegexPage::refreshMain()
 {
-    QString text = m_replacedText->toPlainText();
-    if (!text.isEmpty()) {
-        QGuiApplication::clipboard()->setText(text);
-        m_copyReplacedBtn->setText(tr("Copied!"));
-        QTimer::singleShot(1200, m_copyReplacedBtn, [btn = m_copyReplacedBtn]() {
-            if (btn) btn->setText(tr("Copy Replaced"));
-        });
-    }
+    const int mode = m_frame->currentMode();
+    const bool copies = mode == Test || mode == Explain;
+    ui::setButtonText(m_main, copies ? tr("Copy Pattern") : tr("Use in Test"));
+    m_main->setEnabled(mode == Test ? !m_pattern->text().isEmpty()
+                       : mode == Build ? !m_built->text().isEmpty()
+                       : mode == Templates ? !m_templates->selectedItems().isEmpty() : !m_explained->text().isEmpty());
 }
 
-void RegexPage::onClearTest()
+void RegexPage::runMain()
 {
-    m_testDebounceTimer.stop();
-    ++m_testRevision;
-    if (m_generation) {
-        m_generation->store(m_testRevision, std::memory_order_relaxed);
-    }
-    m_hasResult = false;
-    m_lastResult = {};
-    {
-        const QSignalBlocker b1(m_patternEdit);
-        const QSignalBlocker b2(m_testText);
-        const QSignalBlocker b3(m_replaceEdit);
-        m_patternEdit->clear();
-        m_testText->clear();
-        m_replaceEdit->clear();
-    }
-    m_testText->setExtraSelections({});
-    m_lastMatches.clear();
-    m_replacedText->clear();
-    m_matchesTable->setRowCount(0);
-    m_statusLabel->setText(tr("Ready"));
-}
-
-void RegexPage::refreshBlockList()
-{
-    m_blockListWidget->clear();
-    for (int i = 0; i < m_blocks.size(); ++i) {
-        const auto& block = m_blocks[i];
-        QString desc;
-        switch (block.type) {
-        case BlockType::Digits: desc = tr("Digits (0-9)"); break;
-        case BlockType::Letters: desc = tr("Letters (a-z, A-Z)"); break;
-        case BlockType::Chinese: desc = tr("Chinese (CJK)"); break;
-        case BlockType::AnyChar: desc = tr("Any Character"); break;
-        case BlockType::Whitespace: desc = tr("Whitespace"); break;
-        case BlockType::WordChar: desc = tr("Word Character"); break;
-        case BlockType::CustomText: desc = tr("Text \"%1\"").arg(block.customText); break;
+    switch (m_frame->currentMode()) {
+    case Test: m_frame->copy(m_pattern->text()); break;
+    case Build: useInTester(m_built->text()); break;
+    case Templates:
+        if (const int row = m_templates->currentRow(); row >= 0) {
+            m_text->setPlainText(m_templates->item(row, 0)->data(Qt::UserRole).toString());
+            useInTester(m_templates->item(row, 2)->text());
         }
-
-        QString quant;
-        switch (block.quantifier) {
-        case QuantifierType::Once: quant = tr("1 time"); break;
-        case QuantifierType::OneOrMore: quant = tr("1+ times (+)"); break;
-        case QuantifierType::ZeroOrMore: quant = tr("0+ times (*)"); break;
-        case QuantifierType::Optional: quant = tr("Optional (?)"); break;
-        case QuantifierType::ExactCount: quant = tr("Exactly %1 times").arg(block.minCount); break;
-        case QuantifierType::RangeCount: quant = tr("%1 to %2 times").arg(block.minCount).arg(block.maxCount); break;
-        }
-
-        QList<RegexBlock> single = {block};
-        QString snippet = RegexEngine::buildFromBlocks(single);
-
-        QString itemText = QString("%1: %2 | %3%4  ->  [%5]")
-            .arg(tr("Block #%1").arg(i + 1))
-            .arg(desc)
-            .arg(quant)
-            .arg(block.isGroup ? tr(" [Capture Group]") : "")
-            .arg(snippet);
-        m_blockListWidget->addItem(itemText);
+        break;
+    default: m_frame->copy(m_explained->text()); break;
     }
 }
 
-void RegexPage::onAddBlock()
+void RegexPage::useInTester(const QString& pattern)
 {
-    RegexBlock block;
-    block.type = static_cast<BlockType>(m_blockTypeCombo->currentIndex());
-    if (block.type == BlockType::CustomText) {
-        block.customText = m_blockCustomEdit->text();
-        if (block.customText.isEmpty()) return;
-    }
-    block.quantifier = static_cast<QuantifierType>(m_quantifierCombo->currentIndex());
-    block.minCount = m_minCountSpin->value();
-    block.maxCount = m_maxCountSpin->value();
-    block.isGroup = m_chkGroup->isChecked();
-
-    m_blocks.append(block);
-    refreshBlockList();
-    updateBlockPreview();
-}
-
-void RegexPage::onRemoveSelectedBlock()
-{
-    int row = m_blockListWidget->currentRow();
-    if (row >= 0 && row < m_blocks.size()) {
-        m_blocks.removeAt(row);
-        refreshBlockList();
-        updateBlockPreview();
-    }
-}
-
-void RegexPage::onMoveBlockUp()
-{
-    int row = m_blockListWidget->currentRow();
-    if (row > 0 && row < m_blocks.size()) {
-        m_blocks.swapItemsAt(row, row - 1);
-        refreshBlockList();
-        m_blockListWidget->setCurrentRow(row - 1);
-        updateBlockPreview();
-    }
-}
-
-void RegexPage::onMoveBlockDown()
-{
-    int row = m_blockListWidget->currentRow();
-    if (row >= 0 && row < m_blocks.size() - 1) {
-        m_blocks.swapItemsAt(row, row + 1);
-        refreshBlockList();
-        m_blockListWidget->setCurrentRow(row + 1);
-        updateBlockPreview();
-    }
-}
-
-void RegexPage::onClearBlocks()
-{
-    m_blocks.clear();
-    refreshBlockList();
-    updateBlockPreview();
-}
-
-void RegexPage::onSendBlockToTester()
-{
-    QString pattern = m_blockResultEdit->text();
-    if (!pattern.isEmpty()) {
-        m_patternEdit->setText(pattern);
-        m_tabWidget->setCurrentIndex(0);
-    }
-}
-
-void RegexPage::onBlockSelectionChanged()
-{
-    // optional hook
-}
-
-void RegexPage::updateBlockPreview()
-{
-    bool start = m_chkStartOfLine->isChecked();
-    bool end = m_chkEndOfLine->isChecked();
-    QString pat = RegexEngine::buildFromBlocks(m_blocks, start, end);
-    m_blockResultEdit->setText(pat);
-}
-
-void RegexPage::onUpdateDelimPreview()
-{
-    QString left = m_delimLeftEdit->text();
-    QString right = m_delimRightEdit->text();
-    bool inc = m_chkIncludeDelims->isChecked();
-    bool greedy = m_chkGreedyDelims->isChecked();
-
-    if (left.isEmpty() && right.isEmpty()) {
-        m_delimPreviewLabel->setText(tr("Live preview: (Enter delimiters above)"));
-        return;
-    }
-    QString pattern = RegexEngine::buildBetweenDelimiter(left, right, inc, greedy);
-    m_delimPreviewLabel->setText(tr("Live preview: %1").arg(pattern));
-}
-
-void RegexPage::onUpdatePrefixPreview()
-{
-    QString prefix = m_prefixEdit->text();
-    int minD = m_prefixMinDigits->value();
-    int maxD = m_prefixMaxDigits->value();
-    QString suffix = m_suffixEdit->text();
-    QString pattern = RegexEngine::buildPrefixNumberSuffix(prefix, minD, maxD, suffix);
-    m_prefixPreviewLabel->setText(tr("Live preview: %1").arg(pattern));
-}
-
-void RegexPage::onGenerateBetweenDelimiters()
-{
-    QString left = m_delimLeftEdit->text();
-    QString right = m_delimRightEdit->text();
-    bool inc = m_chkIncludeDelims->isChecked();
-    bool greedy = m_chkGreedyDelims->isChecked();
-
-    if (left.isEmpty() || right.isEmpty()) return;
-
-    QString pattern = RegexEngine::buildBetweenDelimiter(left, right, inc, greedy);
-    m_patternEdit->setText(pattern);
-    m_tabWidget->setCurrentIndex(0);
-}
-
-void RegexPage::onGeneratePrefixNumberSuffix()
-{
-    QString prefix = m_prefixEdit->text();
-    int minD = m_prefixMinDigits->value();
-    int maxD = m_prefixMaxDigits->value();
-    QString suffix = m_suffixEdit->text();
-
-    QString pattern = RegexEngine::buildPrefixNumberSuffix(prefix, minD, maxD, suffix);
-    m_patternEdit->setText(pattern);
-    m_tabWidget->setCurrentIndex(0);
-}
-
-void RegexPage::onLoadPreset(const QString& pattern)
-{
-    m_patternEdit->setText(pattern);
-    m_tabWidget->setCurrentIndex(0);
-}
-
-void RegexPage::onSyncFromTester()
-{
-    QString pat = m_patternEdit->text();
-    if (!pat.isEmpty()) {
-        m_explainPatternEdit->setText(pat);
-        onExplainPattern();
-    }
-}
-
-void RegexPage::onExplainPattern()
-{
-    QString pattern = m_explainPatternEdit->text();
-    if (pattern.isEmpty()) {
-        pattern = m_patternEdit->text();
-        m_explainPatternEdit->setText(pattern);
-    }
     if (pattern.isEmpty()) return;
+    m_pattern->setText(pattern);
+    test();
+    m_frame->setCurrentMode(Test);
+}
 
-    QList<RegexExplanationItem> items = RegexEngine::explain(pattern);
-    m_explainTable->setRowCount(0);
-    for (int r = 0; r < items.size(); ++r) {
-        m_explainTable->insertRow(r);
-        auto* tokenItem = new QTableWidgetItem(items[r].token);
-        tokenItem->setFont(ui::monoFont(10, true));
-        m_explainTable->setItem(r, 0, tokenItem);
-        m_explainTable->setItem(r, 1, new QTableWidgetItem(items[r].explanation));
+void RegexPage::addBlock()
+{
+    RegexBlock block{.type = static_cast<BlockType>(m_content->currentIndex()), .customText = {},
+                     .quantifier = static_cast<QuantifierType>(m_count->currentIndex()),
+                     .minCount = m_least->value(), .maxCount = m_most->value(), .isGroup = m_capture->isChecked()};
+    if (block.type == BlockType::CustomText) {
+        block.customText = m_custom->text();
+        if (block.customText.isEmpty()) { m_custom->setFocus(); return; }
+    }
+    m_blocks << block;
+    refreshBlocks(static_cast<int>(m_blocks.size()) - 1);
+}
+
+void RegexPage::moveBlock(const int step)
+{
+    const int row = m_blockList->currentRow();
+    if (row < 0 || row + step < 0 || row + step >= m_blocks.size()) return;
+    m_blocks.swapItemsAt(row, row + step);
+    refreshBlocks(row + step);
+}
+
+void RegexPage::refreshBlocks(const int selected)
+{
+    const std::array contents{tr("Digits (0-9)"), tr("Letters (a-z, A-Z)"), tr("Chinese (CJK)"), tr("Any Character"), tr("Whitespace"), tr("Word Character")};
+    m_blockList->clearSelection();
+    m_blockList->setRowCount(static_cast<int>(m_blocks.size()));
+    for (int row = 0; row < m_blocks.size(); ++row) {
+        const auto& block = m_blocks[row];
+        QString count;
+        switch (block.quantifier) {
+        case QuantifierType::Once: count = tr("1 time"); break;
+        case QuantifierType::OneOrMore: count = tr("1+ times (+)"); break;
+        case QuantifierType::ZeroOrMore: count = tr("0+ times (*)"); break;
+        case QuantifierType::Optional: count = tr("Optional (?)"); break;
+        case QuantifierType::ExactCount: count = tr("Exactly %1 times").arg(block.minCount); break;
+        case QuantifierType::RangeCount: count = tr("%1 to %2 times").arg(block.minCount).arg(block.maxCount); break;
+        }
+        QString content = block.type == BlockType::CustomText ? tr("Text \"%1\"").arg(block.customText) : contents[static_cast<std::size_t>(block.type)];
+        if (block.isGroup) content = tr("%1 (group)").arg(content);
+        const QStringList cells{content, count, RegexEngine::buildFromBlocks({block})};
+        for (int column = 0; column < cells.size(); ++column) m_blockList->setItem(row, column, new QTableWidgetItem(cells[column]));
+    }
+    m_blockList->selectRow(selected);
+    for (auto* button : m_blockActions) button->setVisible(!m_blocks.isEmpty());
+    m_built->setText(m_blocks.isEmpty() ? QString() : RegexEngine::buildFromBlocks(m_blocks, m_lineStart->isChecked(), m_lineEnd->isChecked()));
+    refreshMain();
+}
+
+void RegexPage::fillTemplates()
+{
+    const auto templates = RegexEngine::getBuiltinTemplates();
+    m_templates->setRowCount(static_cast<int>(templates.size()));
+    for (int row = 0; row < templates.size(); ++row) {
+        const auto& entry = templates[row];
+        const QStringList cells{entry.category, entry.name, entry.pattern, entry.description};
+        for (int column = 0; column < cells.size(); ++column) {
+            auto* item = new QTableWidgetItem(cells[column]);
+            item->setToolTip(cells[column]);
+            m_templates->setItem(row, column, item);
+        }
+        m_templates->item(row, 0)->setData(Qt::UserRole, entry.example);
     }
 }
 
-void RegexPage::retranslateUi()
+void RegexPage::showGenerated()
 {
-    m_title->setText(tr("Regular Expression Assistant"));
-    m_description->setText(tr("Live regex tester, modular block builder, scenario wizards, and plain-human syntax explainer."));
+    const auto left = m_left->text();
+    const auto right = m_right->text();
+    const bool marks = !left.isEmpty() && !right.isEmpty();
+    m_betweenPattern->setText(marks ? RegexEngine::buildBetweenDelimiter(left, right, m_include->isChecked(), m_greedy->isChecked()) : QString());
+    m_useBetween->setVisible(marks);
+    m_numberPattern->setText(RegexEngine::buildPrefixNumberSuffix(m_prefix->text(), m_leastDigits->value(), m_mostDigits->value(), m_suffix->text()));
+}
 
-    m_tabWidget->setTabText(0, ui::tabText(tr("Tester & Replace")));
-    m_tabWidget->setTabText(1, tr("Visual Block Builder"));
-    m_tabWidget->setTabText(2, ui::tabText(tr("Wizards & Presets")));
-    m_tabWidget->setTabText(3, tr("Syntax Explainer"));
-
-    // Tab 1
-    m_patternLabel->setText(tr("Regular Expression:"));
-    m_patternEdit->setPlaceholderText(tr("Enter regular expression (e.g. \\d+, [a-z]+)..."));
-    m_copyPatternBtn->setText(tr("Copy Pattern"));
-    m_chkCaseInsensitive->setText(tr("Case Insensitive (i)"));
-    m_chkMultiline->setText(tr("Multiline (m)"));
-    m_chkDotAll->setText(tr("Dot Matches All (s)"));
-    if (!m_hasResult) {
-        m_statusLabel->setText(tr("Ready"));
-    } else if (!m_lastResult.isValid) {
-        m_statusLabel->setText(tr("Syntax error (offset %1): %2").arg(m_lastResult.errorOffset).arg(m_lastResult.errorString));
-    } else {
-        const int displayRows = m_matchesTable->rowCount();
-        if (m_lastResult.matchCount > displayRows) {
-            m_statusLabel->setText(tr("Total matches: %1 (showing first %2)").arg(m_lastResult.matchCount).arg(displayRows));
-        } else {
-            m_statusLabel->setText(tr("Total matches: %1").arg(m_lastResult.matchCount));
-        }
+void RegexPage::explain()
+{
+    const auto items = m_explained->text().isEmpty() ? QList<RegexExplanationItem>() : RegexEngine::explain(m_explained->text());
+    m_explanation->setRowCount(static_cast<int>(items.size()));
+    for (int row = 0; row < items.size(); ++row) {
+        auto* token = new QTableWidgetItem(items[row].token);
+        token->setFont(ui::monoFont(ui::kBodySize, true));
+        m_explanation->setItem(row, 0, token);
+        m_explanation->setItem(row, 1, new QTableWidgetItem(items[row].explanation));
     }
-
-    m_testTextLabel->setText(tr("Test Text:"));
-    m_testText->setPlaceholderText(tr("Paste or enter test text here..."));
-    m_replaceLabel->setText(tr("Replacement Expression:"));
-    m_replaceEdit->setPlaceholderText(tr("Replacement expression (e.g. $1, [redacted])..."));
-    m_copyReplacedBtn->setText(tr("Copy Replaced"));
-
-    m_matchesHeaderLabel->setText(tr("Match Details:"));
-    m_copyMatchesBtn->setText(tr("Copy All Matches"));
-    m_clearTestBtn->setText(tr("Clear"));
-    m_matchesTable->setHorizontalHeaderLabels({tr("#"), tr("Span"), tr("Matched Content"), tr("Capture Groups")});
-
-    // Tab 2
-    m_blockTypeLabel->setText(tr("Match Content:"));
-    {
-        const QSignalBlocker blocker(m_blockTypeCombo);
-        int currentType = m_blockTypeCombo->currentIndex();
-        m_blockTypeCombo->clear();
-        m_blockTypeCombo->addItems({
-            tr("Digits (0-9, \\d)"),
-            tr("Letters (a-zA-Z)"),
-            tr("Chinese Characters (CJK)"),
-            tr("Any Character (.)"),
-            tr("Whitespace (\\s)"),
-            tr("Word Character (\\w)"),
-            tr("Custom Text")
-        });
-        if (currentType >= 0 && currentType < m_blockTypeCombo->count()) {
-            m_blockTypeCombo->setCurrentIndex(currentType);
-        }
-    }
-    m_blockCustomEdit->setPlaceholderText(tr("Enter specific characters or words..."));
-
-    m_quantifierLabel->setText(tr("Occurrence:"));
-    {
-        const QSignalBlocker blocker(m_quantifierCombo);
-        int currentQuant = m_quantifierCombo->currentIndex();
-        m_quantifierCombo->clear();
-        m_quantifierCombo->addItems({
-            tr("Exactly 1 time"),
-            tr("At least 1 time (+)"),
-            tr("0 or more times (*)"),
-            tr("Optional (0 or 1 time, ?)"),
-            tr("Exact N times {n}"),
-            tr("N to M times {n,m}")
-        });
-        if (currentQuant >= 0 && currentQuant < m_quantifierCombo->count()) {
-            m_quantifierCombo->setCurrentIndex(currentQuant);
-        }
-    }
-
-    m_chkGroup->setText(tr("Capture as group ()"));
-    m_addBlockBtn->setText(tr("Add Block"));
-    m_moveUpBlockBtn->setText(tr("Move Up"));
-    m_moveDownBlockBtn->setText(tr("Move Down"));
-    m_removeBlockBtn->setText(tr("Remove Selected"));
-    m_clearBlocksBtn->setText(tr("Clear All Blocks"));
-    m_chkStartOfLine->setText(tr("Line Start (^)"));
-    m_chkEndOfLine->setText(tr("Line End ($)"));
-    m_blockResultLabel->setText(tr("Generated Regular Expression:"));
-    m_copyBlockPatternBtn->setText(tr("Copy Pattern"));
-    m_sendBlockToTesterBtn->setText(tr("Send to Tester"));
-    refreshBlockList();
-
-    // Tab 3
-    m_delimiterWizardTitle->setText(tr("Wizard 1: Extract Content Between Two Delimiters"));
-    m_delimLeftEdit->setPlaceholderText(tr("Left delimiter (e.g. [, \", <tag>)"));
-    m_delimRightEdit->setPlaceholderText(tr("Right delimiter (e.g. ], \", </tag>)"));
-    m_chkIncludeDelims->setText(tr("Include Delimiters"));
-    m_chkGreedyDelims->setText(tr("Greedy Mode (Outermost)"));
-    ui::setButtonText(m_btnGenDelims, tr("Generate & Send to Tester"));
-
-    m_prefixWizardTitle->setText(tr("Wizard 2: Fixed Prefix + Number Range + Suffix"));
-    m_prefixEdit->setPlaceholderText(tr("Prefix (e.g. ORD-, ID:)"));
-    m_suffixEdit->setPlaceholderText(tr("Suffix (e.g. .txt, optional)"));
-    ui::setButtonText(m_btnGenPrefix, tr("Generate & Send to Tester"));
-
-    m_presetsTitle->setText(tr("High-Frequency Practical Regex Templates"));
-    m_presetsTable->setHorizontalHeaderLabels({tr("Category"), tr("Name"), tr("Pattern"), tr("Description"), tr("Action")});
-    refreshPresetsTable();
-    onUpdateDelimPreview();
-    onUpdatePrefixPreview();
-
-    // Tab 4
-    m_explainTitle->setText(tr("Reverse Humanizer / Syntax Explainer"));
-    m_explainPatternEdit->setPlaceholderText(tr("Input or paste a regular expression to explain..."));
-    m_syncFromTesterBtn->setText(tr("Load from Tester"));
-    m_explainBtn->setText(tr("Explain Pattern"));
-    m_explainTable->setHorizontalHeaderLabels({tr("Token / Sub-pattern"), tr("Plain-Human Explanation")});
-    if (m_explainTable->rowCount() > 0) {
-        onExplainPattern();
-    }
+    refreshMain();
 }
 
 } // namespace regex_tool

@@ -112,6 +112,7 @@ QPushButton* ui::Segmented::add(const char* name)
     return button;
 }
 
+QPushButton* ui::Segmented::button(const int index) const { return static_cast<QPushButton*>(m_group->button(index)); }
 void ui::Segmented::setText(const int index, const QString& text) { m_group->button(index)->setText(text); }
 void ui::Segmented::setCurrent(const int index) { m_group->button(index)->setChecked(true); }
 int ui::Segmented::current() const { return m_group->checkedId(); }

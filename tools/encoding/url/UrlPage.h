@@ -1,12 +1,15 @@
 #pragma once
 
 #include "tool/ToolPage.h"
+#include "ToolFrame.h"
 #include "UrlTypes.h"
+#include <array>
 
-class ElaPushButton;
-class ElaComboBox;
+class ElaLineEdit;
 class ElaPlainTextEdit;
-class QLabel;
+class ElaPushButton;
+class QAction;
+class QPushButton;
 class QTableWidget;
 
 namespace urlcodec {
@@ -16,52 +19,35 @@ class UrlPage : public ToolPage {
 
 public:
     explicit UrlPage(QWidget* parent = nullptr);
-    ~UrlPage() override = default;
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private slots:
-    void onDecodeClicked();
-    void onEncodeClicked();
-    void onRecursiveDecodeClicked();
-    void onClearClicked();
-    void onPresetClicked(const QString& sample);
-    void onCopyDecodedClicked();
-    void onCopyParamClicked();
 
 private:
-    void retranslate();
-    void runAnalysis(const QString& text);
+    enum Operation { DecodeAll, DecodeOnce, Encode };
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
+    void retranslate() override;
+    void convert();
+    void copyParameters();
 
-    // Inputs
-    ElaPlainTextEdit* m_inputEdit{nullptr};
-    ElaPushButton* m_decodeBtn{nullptr};
-    ElaPushButton* m_encodeBtn{nullptr};
-    ElaPushButton* m_recursiveBtn{nullptr};
-    ElaPushButton* m_clearBtn{nullptr};
+    ui::ToolFrame* m_frame;
+    ui::Segmented* m_operation;
+    ElaPushButton* m_copy;
 
-    // Presets
-    ElaComboBox* m_samples{nullptr};
+    ui::Pane m_inputPane;
+    ui::Pane m_outputPane;
+    ElaPlainTextEdit* m_input;
+    ElaPlainTextEdit* m_output;
+    QPushButton* m_samples;
+    std::array<QAction*, 3> m_sampleActions{};
+    QPushButton* m_clear;
 
-    // Decoded Result
-    ElaPlainTextEdit* m_outputEdit{nullptr};
-    QLabel* m_depthLabel{nullptr};
-    ElaPushButton* m_copyDecodedBtn{nullptr};
+    // The same bytes read as UTF-8, GBK, Big5 and Shift-JIS.
+    ui::Pane m_encodings;
+    std::array<ElaLineEdit*, 4> m_candidates{};
 
-    // Charset Recovery Row
-    QLabel* m_utf8Label{nullptr};
-    QLabel* m_gbkLabel{nullptr};
-    QLabel* m_big5Label{nullptr};
-    QLabel* m_shiftJisLabel{nullptr};
+    ui::Pane m_parameters;
+    QTableWidget* m_parameterTable;
+    QPushButton* m_copyParameters;
 
-    // URL Query parameters table
-    QTableWidget* m_paramTable{nullptr};
-
-    UrlAnalysisResult m_lastResult;
+    UrlAnalysisResult m_result;
 };
 
 } // namespace urlcodec

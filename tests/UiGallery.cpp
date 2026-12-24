@@ -31,6 +31,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
@@ -180,6 +181,21 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
     const QDir files(out.absoluteFilePath("example"));
     if (id == "encoding.base64") {
         if (auto* input = page->findChild<QPlainTextEdit*>("inputText")) input->setPlainText(QStringLiteral("你好，Toolbox！"));
+    } else if (id == "text.delimiter_checker") {
+        if (auto* examples = page->findChild<QPushButton*>("delimiterExamples")) examples->menu()->actions().at(1)->trigger();
+    } else if (id == "text.style_converter") {
+        if (auto* input = page->findChild<QPlainTextEdit*>("textStyleInput")) input->setPlainText(QStringLiteral("今天天气很好，我们一起去公园散步吧。"));
+        if (auto* more = page->findChild<QPushButton*>("moreOptions")) more->setChecked(true);
+        if (auto* rules = page->findChild<QAbstractButton*>("textStyleUseCustomRules")) rules->setChecked(true);
+        if (auto* convert = page->findChild<QPushButton*>("textStyleConvert")) convert->click();
+        settle(600);
+    } else if (id == "speech.voice_designer") {
+        if (auto* description = page->findChild<QPlainTextEdit*>("voiceDescription")) description->setPlainText(QStringLiteral("温暖、低沉的成年声音，语速舒缓。"));
+        if (auto* preview = page->findChild<QPlainTextEdit*>("voicePreviewText")) preview->setPlainText(QStringLiteral("欢迎使用 Toolbox。"));
+    } else if (id == "dev.regex") {
+        if (auto* add = page->findChild<QPushButton*>("regexAddBlock")) { add->click(); add->click(); }
+        if (auto* left = page->findChild<QLineEdit*>("regexLeft")) left->setText("[");
+        if (auto* right = page->findChild<QLineEdit*>("regexRight")) right->setText("]");
     } else if (id == "utility.batch_rename") {
         QStringList paths;
         for (const auto* name : {"IMG_0412.jpg", "IMG_0413.jpg", "IMG_0414.jpg", "截图 2026-12-20.png", "notes.txt"}) {

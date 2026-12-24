@@ -2,19 +2,20 @@
 
 #include "tool/ToolPage.h"
 #include "HashTypes.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
+#include <array>
 #include <atomic>
 #include <memory>
-#include <vector>
 
-class ElaPushButton;
-class ElaLineEdit;
-namespace ui { class FunProgressBar; }
-class ElaPlainTextEdit;
 class ElaCheckBox;
+class ElaLineEdit;
+class ElaPlainTextEdit;
+class ElaPushButton;
 class QLabel;
-class QTabWidget;
+class QPushButton;
 class QTimer;
+namespace ui { class FunProgressBar; }
 
 namespace security {
 
@@ -26,65 +27,53 @@ public:
     ~HashPage() override;
 
 protected:
-    void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
-private slots:
-    void onTextChanged();
-    void onBrowseFileClicked();
-    void onVerifyHashChanged();
-    void onCaseToggled();
-    void onCopyAllClicked();
-    void onFileHashFinished();
-    void onFileProgressTimeout();
-
 private:
-    void retranslate();
-    void processFile(const QString& filePath);
-    void cancelFileHashing();
-    void updateResultsView(const HashResult& res);
-    void checkVerification();
-
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
-
-    QTabWidget* m_modeTabs{nullptr};
-
-    // Text Tab
-    ElaPlainTextEdit* m_textEdit{nullptr};
-
-    // File Tab
-    QLabel* m_fileInfoLabel{nullptr};
-    ElaPushButton* m_browseBtn{nullptr};
-    ui::FunProgressBar* m_fileProgressBar{nullptr};
-
-    // Format Options
-    ElaCheckBox* m_uppercaseCheck{nullptr};
-
-    // Verification
-    ElaLineEdit* m_verifyEdit{nullptr};
-    QLabel* m_verifyBadge{nullptr};
-
-    // Results
-    struct HashRowWidgets {
-        QString algo;
-        QLabel* label;
-        ElaLineEdit* hashEdit;
-        ElaPushButton* copyBtn;
+    enum Mode { Text, File };
+    struct Row {
+        const char* algorithm;
+        ElaLineEdit* value;
+        QPushButton* copy;
     };
-    std::vector<HashRowWidgets> m_hashRows;
 
-    QLabel* m_statsLabel{nullptr};
-    ElaPushButton* m_copyAllBtn{nullptr};
+    void retranslate() override;
+    void refresh();
+    void hashFile(const QString& path);
+    void cancelFile();
+    void fileFinished();
+    void showResult();
+    void verify();
+    void copyReport();
 
-    HashResult m_lastResult;
-    QFutureWatcher<HashResult> m_fileWatcher;
-    QTimer* m_progressTimer{nullptr};
+    ui::ToolFrame* m_frame;
+    ui::Pane m_textPane;
+    ElaPlainTextEdit* m_text;
+    ui::Pane m_filePane;
+    QLabel* m_fileInfo;
+    QPushButton* m_browse;
+    QPushButton* m_cancel;
+    ui::FunProgressBar* m_progress;
+
+    ui::Pane m_resultPane;
+    ElaCheckBox* m_uppercase;
+    std::array<Row, 6> m_rows{};
+    QLabel* m_expectedLabel;
+    ElaLineEdit* m_expected;
+    QLabel* m_verdict;
+    ElaPushButton* m_copyAll;
+
+    HashResult m_result;
+    HashResult m_fileResult;
+    QString m_filePath;
+    QFutureWatcher<HashResult> m_worker;
+    QTimer* m_progressTimer;
     std::shared_ptr<std::atomic_bool> m_cancelToken;
-    std::shared_ptr<std::atomic<int>> m_progressPct;
-    quint64 m_fileRevision{0};
-    quint64 m_activeRevision{0};
+    std::shared_ptr<std::atomic<int>> m_percent;
+    // The running calculation, or 0. A cancelled one may still finish later.
+    quint64 m_revision{0};
+    quint64 m_active{0};
 };
 
 } // namespace security

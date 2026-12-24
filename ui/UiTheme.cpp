@@ -393,6 +393,9 @@ void applyGlobalStyleSheet()
     const int buttonRadius = m.buttonStyle == QLatin1String("industrial") ? std::min(m.radiusSm, 2)
         : m.buttonStyle == QLatin1String("pill") ? ui::activeDensity().control / 2 - 4 : m.radiusSm;
     qss += QString(R"(
+        /* Ela ties these to its own object names, so named fields would lose them. */
+        ElaLineEdit { background-color: transparent; padding-left: 10px; }
+        ElaPlainTextEdit { background-color: transparent; }
         QPushButton[tbKind], QToolButton[tbKind] {
             background: transparent;
             color: %1;

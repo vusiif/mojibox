@@ -1,6 +1,7 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "MiMoTtsService.h"
+#include "ToolFrame.h"
 #include <QElapsedTimer>
 #include <QTimer>
 class AppSettings;
@@ -8,8 +9,8 @@ class QLabel;
 class ElaPlainTextEdit;
 class ElaPushButton;
 class ElaSlider;
-class QBoxLayout;
 class QBuffer;
+class QPushButton;
 class QMediaPlayer;
 class QAudioOutput;
 namespace ui { class FunProgressBar; }
@@ -26,9 +27,6 @@ public:
     bool isPlaying() const;
     // Writes the current result to a path that must not exist yet; the dialog only chooses it.
     bool saveWav(const QString& path);
-protected:
-    void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
 private:
     enum class State { Ready, Running, Success, Error, Cancelled };
     void invalidate();
@@ -36,7 +34,7 @@ private:
     void cancel();
     void refresh();
     void refreshPlaybackUi();
-    void retranslate();
+    void retranslate() override;
     void togglePlayback();
     void unloadPlayback();
     void ensurePlayer();
@@ -52,14 +50,17 @@ private:
     bool m_noticeError = false;
     QElapsedTimer m_elapsed;
     QTimer m_timer;
-    QLabel *m_title, *m_hint, *m_descriptionLabel, *m_previewLabel, *m_status, *m_connection;
-    QLabel *m_time, *m_noticeLabel;
+    ui::ToolFrame* m_frame;
+    ui::Pane m_descriptionPane, m_previewPane;
+    QLabel *m_connection, *m_time, *m_noticeLabel;
     ElaPlainTextEdit *m_description, *m_preview;
-    ElaPushButton *m_generate, *m_cancel, *m_clear;
-    ElaPushButton *m_play, *m_stop, *m_save;
+    ElaPushButton* m_generate;
+    QPushButton *m_cancel, *m_clear;
+    // Playback of the current result; hidden until there is one.
+    QWidget* m_playback;
+    QPushButton *m_play, *m_stop, *m_save;
     ElaSlider* m_position;
     ui::FunProgressBar* m_progress = nullptr;
-    QBoxLayout* m_editors;
     // Created on first Play so opening the page never initializes a media backend.
     QMediaPlayer* m_player = nullptr;
     QAudioOutput* m_audioOutput = nullptr;

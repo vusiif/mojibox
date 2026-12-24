@@ -1,24 +1,17 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "CaseTypes.h"
-#include <QList>
+#include "ToolFrame.h"
+#include <array>
+#include <vector>
 
 class ElaPlainTextEdit;
-class ElaPushButton;
+class QAction;
 class QGridLayout;
-class QLabel;
+class QPushButton;
 class QTimer;
 
 namespace case_converter {
-
-struct FormatCard {
-    CaseMode mode;
-    const char* titleKey;
-    QWidget* container = nullptr;
-    QLabel* label = nullptr;
-    ElaPlainTextEdit* edit = nullptr;
-    ElaPushButton* copyBtn = nullptr;
-};
 
 class CasePage : public ToolPage {
     Q_OBJECT
@@ -26,45 +19,34 @@ public:
     explicit CasePage(QWidget* parent = nullptr);
 
 protected:
-    void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
-private slots:
-    void onInputChanged();
-    void onConvertInPlace(CaseMode mode);
-    void onClear();
-    void onPaste();
-
 private:
-    void retranslateUi();
-    void updatePreviews();
-    void updatePreviewColumns(int width);
-    void updateStats();
+    struct Preview {
+        CaseMode mode;
+        const char* name;
+        ui::Pane pane;
+        ElaPlainTextEdit* edit;
+        QPushButton* copy;
+    };
 
-    QLabel* m_title = nullptr;
-    QLabel* m_description = nullptr;
-    QLabel* m_inputLabel = nullptr;
-    QLabel* m_statsLabel = nullptr;
-    QLabel* m_previewSectionTitle = nullptr;
+    void retranslate() override;
+    void addPreview(CaseMode mode, const char* name);
+    void arrangePreviews(int width);
+    void update();
 
-    ElaPlainTextEdit* m_input = nullptr;
+    ui::ToolFrame* m_frame;
+    ui::Pane m_inputPane;
+    ElaPlainTextEdit* m_input;
+    QPushButton* m_change;
+    std::array<QAction*, 5> m_changeActions{};
+    QPushButton* m_paste;
+    QPushButton* m_clear;
 
-    // Quick primary action buttons
-    ElaPushButton* m_btnUpper = nullptr;
-    ElaPushButton* m_btnLower = nullptr;
-    ElaPushButton* m_btnToggle = nullptr;
-
-    // Secondary action buttons
-    ElaPushButton* m_btnTitle = nullptr;
-    ElaPushButton* m_btnSentence = nullptr;
-    ElaPushButton* m_btnClear = nullptr;
-    ElaPushButton* m_btnPaste = nullptr;
-
-    // Preview cards
-    QGridLayout* m_previewGrid = nullptr;
-    int m_previewColumns = 0;
-    QList<FormatCard> m_cards;
-    QTimer* m_debounceTimer = nullptr;
+    QGridLayout* m_grid;
+    int m_columns = 0;
+    std::vector<Preview> m_previews;
+    QTimer* m_delay;
 };
 
 } // namespace case_converter

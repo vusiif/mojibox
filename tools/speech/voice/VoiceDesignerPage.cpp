@@ -5,70 +5,87 @@
 #include "fun_progress/FunProgressBar.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
-#include <ElaScrollArea.h>
 #include <ElaSlider.h>
-#include <ElaTheme.h>
 #include <QApplication>
 #include <QAudioOutput>
 #include <QBoxLayout>
 #include <QBuffer>
 #include <QDir>
-#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QLabel>
 #include <QMediaPlayer>
+#include <QPushButton>
 #include <climits>
-#include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QTextDocument>
 
 VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     : ToolPage(parent), m_settings(settings), m_service(new speech::MiMoTtsService(this)) {
     setObjectName("voiceDesignerPage");
-    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
-    Q_UNUSED(scroll);
-    m_title = ui::label({}, 18, ui::Tone::Primary, content);
-    m_hint = ui::label({}, 10, ui::Tone::Secondary, content); m_hint->setWordWrap(true);
-    m_connection = ui::label({}, 10, ui::Tone::Secondary, content); m_connection->setWordWrap(true);
-    m_connection->setObjectName("voiceConnection"); m_connection->setTextFormat(Qt::PlainText);
-    m_descriptionLabel = ui::label({}, 10, ui::Tone::Secondary, content);
-    m_previewLabel = ui::label({}, 10, ui::Tone::Secondary, content);
-    const auto editor = [content](const char* name) {
-        auto* widget = new ElaPlainTextEdit(content); widget->setObjectName(name);
-        widget->setMinimumHeight(180); widget->setMinimumWidth(0);
-        return widget;
+    m_frame = new ui::ToolFrame(this);
+    auto* content = m_frame->content();
+    const auto editor = [content](ui::Pane& pane, const char* name) {
+        pane = ui::makePane(content);
+        auto* edit = new ElaPlainTextEdit(pane.widget);
+        edit->setObjectName(name);
+        edit->setMinimumHeight(130);
+        pane.body->addWidget(edit, 1);
+        return edit;
     };
-    m_description = editor("voiceDescription"); m_preview = editor("voicePreviewText");
-    m_editors = new QBoxLayout(QBoxLayout::LeftToRight);
-    auto* description = new QVBoxLayout; description->addWidget(m_descriptionLabel); description->addWidget(m_description);
-    auto* preview = new QVBoxLayout; preview->addWidget(m_previewLabel); preview->addWidget(m_preview);
-    m_editors->addLayout(description, 1); m_editors->addLayout(preview, 1);
-    const auto button = [content](const char* name) { auto* widget = new ElaPushButton(content); widget->setObjectName(name); return widget; };
-    m_generate = button("voiceGenerate"); ui::primaryButton(m_generate);
-    m_cancel = button("voiceCancel"); m_clear = button("voiceClear");
-    auto* actions = new QHBoxLayout; actions->addWidget(m_generate); actions->addWidget(m_cancel); actions->addWidget(m_clear); actions->addStretch();
-    m_status = ui::label({}, 10, ui::Tone::Secondary, content); m_status->setWordWrap(true);
-    m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("voiceStatus");
-    m_progress = new ui::FunProgressBar(content);
+    m_description = editor(m_descriptionPane, "voiceDescription");
+    m_preview = editor(m_previewPane, "voicePreviewText");
+    m_clear = ui::flatButton(m_previewPane.widget, "voiceClear");
+    m_previewPane.header->addWidget(m_clear);
+    m_frame->addSplit(m_descriptionPane.widget, m_previewPane.widget, 1, 1);
+
+    m_playback = new QWidget(content);
+    auto* playback = new QHBoxLayout(m_playback);
+    playback->setContentsMargins(0, 0, 0, 0);
+    playback->setSpacing(4);
+    m_play = ui::flatButton(m_playback, "voicePlay", ElaIconType::Play, ui::FlatKind::Outline);
+    m_stop = ui::flatButton(m_playback, "voiceStop");
+    m_save = ui::flatButton(m_playback, "voiceSave", ElaIconType::FloppyDisk);
+    m_position = new ElaSlider(Qt::Horizontal, m_playback);
+    m_position->setObjectName("voicePosition");
+    m_position->setRange(0, 0);
+    m_position->setMinimumWidth(80);
+    m_time = ui::label({}, ui::kBodySize, ui::Tone::Secondary, m_playback);
+    m_time->setObjectName("voiceTime");
+    m_time->setWordWrap(false);
+    playback->addWidget(m_play);
+    playback->addWidget(m_stop);
+    playback->addWidget(m_position, 1);
+    playback->addWidget(m_time);
+    playback->addWidget(m_save);
+    m_frame->body()->addWidget(m_playback);
+    m_noticeLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, content);
+    m_noticeLabel->setTextFormat(Qt::PlainText);
+    m_noticeLabel->setObjectName("voiceNotice");
+    m_frame->body()->addWidget(m_noticeLabel);
+    // Where the texts go and that it may cost money stays in view.
+    m_connection = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, content);
+    m_connection->setObjectName("voiceConnection");
+    m_connection->setTextFormat(Qt::PlainText);
+    m_frame->body()->addWidget(m_connection);
+
+    m_progress = new ui::FunProgressBar(this);
     m_progress->setObjectName(QStringLiteral("voiceProgress"));
     m_progress->setRange(0, 0);
     m_progress->hide();
-    m_play = button("voicePlay"); m_stop = button("voiceStop"); m_save = button("voiceSave");
-    m_position = new ElaSlider(Qt::Horizontal, content); m_position->setObjectName("voicePosition");
-    m_position->setRange(0, 0); m_position->setMinimumWidth(80);
-    m_time = ui::label({}, 10, ui::Tone::Secondary, content); m_time->setObjectName("voiceTime");
-    m_noticeLabel = ui::label({}, 10, ui::Tone::Secondary, content); m_noticeLabel->setWordWrap(true);
-    m_noticeLabel->setTextFormat(Qt::PlainText); m_noticeLabel->setObjectName("voiceNotice");
-    auto* playback = new QHBoxLayout; playback->addWidget(m_play); playback->addWidget(m_stop);
-    playback->addWidget(m_position, 1); playback->addWidget(m_time); playback->addWidget(m_save);
-    layout->addWidget(m_title); layout->addWidget(m_hint); layout->addWidget(m_connection);
-    layout->addLayout(m_editors); layout->addLayout(actions); layout->addWidget(m_status); layout->addWidget(m_progress);
-    layout->addLayout(playback); layout->addWidget(m_noticeLabel); layout->addStretch();
-    connect(m_play, &ElaPushButton::clicked, this, &VoiceDesignerPage::togglePlayback);
-    connect(m_stop, &ElaPushButton::clicked, this, [this] { if (m_player) m_player->stop(); refreshPlaybackUi(); });
+    m_frame->addProgress(m_progress);
+    m_frame->status()->setObjectName("voiceStatus");
+    m_frame->status()->setTextFormat(Qt::PlainText);
+    m_cancel = ui::flatButton(this, "voiceCancel", ElaIconType::None, ui::FlatKind::Outline);
+    m_generate = new ElaPushButton(this);
+    m_generate->setObjectName("voiceGenerate");
+    ui::primaryButton(m_generate);
+    m_frame->addFooterButton(m_cancel);
+    m_frame->addFooterButton(m_generate);
+    connect(m_play, &QPushButton::clicked, this, &VoiceDesignerPage::togglePlayback);
+    connect(m_stop, &QPushButton::clicked, this, [this] { if (m_player) m_player->stop(); refreshPlaybackUi(); });
     connect(m_position, &QSlider::sliderMoved, this, [this](const int value) { if (m_player && m_sourceLoaded) m_player->setPosition(value); });
-    connect(m_save, &ElaPushButton::clicked, this, [this] {
+    connect(m_save, &QPushButton::clicked, this, [this] {
         if (!resultIsCurrent()) return;
         if (const auto path = QFileDialog::getSaveFileName(this, tr("Save WAV"), "voice-preview.wav", tr("WAV audio (*.wav)"), nullptr, QFileDialog::DontConfirmOverwrite);
             !path.isEmpty()) saveWav(path);
@@ -76,8 +93,8 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     connect(m_description, &ElaPlainTextEdit::textChanged, this, &VoiceDesignerPage::invalidate);
     connect(m_preview, &ElaPlainTextEdit::textChanged, this, &VoiceDesignerPage::invalidate);
     connect(m_generate, &ElaPushButton::clicked, this, &VoiceDesignerPage::generate);
-    connect(m_cancel, &ElaPushButton::clicked, this, &VoiceDesignerPage::cancel);
-    connect(m_clear, &ElaPushButton::clicked, this, [this] {
+    connect(m_cancel, &QPushButton::clicked, this, &VoiceDesignerPage::cancel);
+    connect(m_clear, &QPushButton::clicked, this, [this] {
         const QSignalBlocker blockDescription(m_description), blockPreview(m_preview);
         m_description->clear(); m_preview->clear(); m_result.reset(); m_wav.reset(); invalidate();
     });
@@ -99,7 +116,7 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
         m_state = State::Cancelled; m_timer.stop(); refresh();
     });
     m_timer.setInterval(500); connect(&m_timer, &QTimer::timeout, this, &VoiceDesignerPage::refresh);
-    retranslate(); refresh();
+    retranslate();
 }
 speech::VoiceDesignRequest VoiceDesignerPage::input() const {
     // toRawText retains NBSP; paragraph separators represent editor line breaks.
@@ -205,25 +222,28 @@ void VoiceDesignerPage::refresh() {
     const bool busy = m_service->isBusy();
     if (m_progress) m_progress->setVisible(busy || m_state == State::Running);
     m_generate->setEnabled(m_settings && !busy && validation.isEmpty());
+    m_generate->setVisible(!busy);
     m_cancel->setEnabled(busy);
-    m_clear->setEnabled(busy || !request.voiceDescription.isEmpty() || !request.previewText.isEmpty() || m_result.has_value());
+    m_cancel->setVisible(busy);
+    m_clear->setVisible(busy || !request.voiceDescription.isEmpty() || !request.previewText.isEmpty() || m_result.has_value());
     m_generate->setToolTip(validation);
     // Show the host only: the URL is configuration, never a source of rich text.
     const QUrl url(configuration.baseUrl, QUrl::StrictMode);
     m_connection->setText((m_settings && !m_settings->hasVoiceConfiguration()
         ? tr("API host: %1 · Model: %2\nThe voice API is not saved in Settings yet. Configure the voice API address, key and model in Settings before generating.")
-        : tr("API host: %1 · Model: %2\nUses the voice API address, key and model saved in Settings."))
+        : tr("API host: %1 · Model: %2\nUses the voice API saved in Settings and may incur charges."))
         .arg(url.host().isEmpty() ? tr("Not configured") : url.host(), configuration.model.trimmed().isEmpty() ? tr("Not configured") : configuration.model.trimmed()));
-    ui::setTone(m_status, m_state == State::Error ? ui::Tone::Danger : m_state == State::Success ? ui::Tone::Success : ui::Tone::Secondary);
-    if (m_state == State::Running) m_status->setText(tr("Generating preview… %1 s elapsed. You can cancel; editing either text also cancels this request.").arg(m_elapsed.elapsed() / 1000));
-    else if (m_state == State::Error) m_status->setText(m_error);
-    else if (m_state == State::Cancelled) m_status->setText(tr("Generation cancelled."));
-    else if (m_state == State::Success && resultIsCurrent()) m_status->setText(tr("WAV received and validated (%1, %2 Hz, %3 KiB). Play it here or save it as a WAV file.")
-        .arg(formatClock(m_wav ? m_wav->durationMs() : 0)).arg(m_wav ? m_wav->sampleRate : 0).arg((m_result->audioData.size() + 1023) / 1024));
-    else if (m_result && !resultIsCurrent()) m_status->setText(tr("Inputs or API settings changed. The previous audio is out of date; generate a new preview."));
-    else if (request.voiceDescription.trimmed().isEmpty() || request.previewText.trimmed().isEmpty()) m_status->setText(tr("Enter a voice description and the exact text to read aloud."));
-    else if (!validation.isEmpty()) m_status->setText(validation);
-    else m_status->setText(tr("Ready. Only Generate preview sends these two texts to the configured API."));
+    QString status;
+    if (m_state == State::Running) status = tr("Generating preview… %1 s elapsed. You can cancel; editing either text also cancels this request.").arg(m_elapsed.elapsed() / 1000);
+    else if (m_state == State::Error) status = m_error;
+    else if (m_state == State::Cancelled) status = tr("Generation cancelled.");
+    else if (m_state == State::Success && resultIsCurrent()) status = tr("WAV received and validated (%1, %2 Hz, %3 KiB). Play it here or save it as a WAV file.")
+        .arg(formatClock(m_wav ? m_wav->durationMs() : 0)).arg(m_wav ? m_wav->sampleRate : 0).arg((m_result->audioData.size() + 1023) / 1024);
+    else if (m_result && !resultIsCurrent()) status = tr("Inputs or API settings changed. The previous audio is out of date; generate a new preview.");
+    else if (request.voiceDescription.trimmed().isEmpty() || request.previewText.trimmed().isEmpty()) status = tr("Enter a voice description and the exact text to read aloud.");
+    else if (!validation.isEmpty()) status = validation;
+    else status = tr("Ready. Only Generate preview sends these two texts to the configured API.");
+    m_frame->setStatus(status, m_state == State::Error ? ui::Tone::Danger : m_state == State::Success ? ui::Tone::Success : ui::Tone::Secondary);
     refreshPlaybackUi();
     m_noticeLabel->setVisible(!m_notice.isEmpty()); m_noticeLabel->setText(m_notice);
     ui::setTone(m_noticeLabel, m_noticeError ? ui::Tone::Danger : ui::Tone::Success);
@@ -233,6 +253,7 @@ void VoiceDesignerPage::refreshPlaybackUi() {
     const bool audio = resultIsCurrent() && m_wav.has_value();
     const bool playing = isPlaying();
     const auto duration = audio ? m_wav->durationMs() : 0;
+    m_playback->setVisible(audio);
     m_play->setEnabled(audio); m_save->setEnabled(audio); m_position->setEnabled(audio && m_sourceLoaded);
     m_stop->setEnabled(audio && m_player && m_player->playbackState() != QMediaPlayer::StoppedState);
     m_play->setText(playing ? tr("Pause") : tr("Play"));
@@ -246,19 +267,12 @@ void VoiceDesignerPage::refreshPlaybackUi() {
     m_time->setText(QStringLiteral("%1 / %2").arg(formatClock(position), formatClock(duration)));
 }
 void VoiceDesignerPage::retranslate() {
-    m_title->setText(tr("Voice Designer"));
-    m_hint->setText(tr("Describe a voice, then generate a reading of your preview text. This uses an online API and may incur charges. Repeating a description does not guarantee the same voice."));
-    m_descriptionLabel->setText(tr("Voice description")); m_previewLabel->setText(tr("Preview text"));
+    m_frame->setTitle(tr("Voice Designer"), tr("Describe a voice, then generate a reading of your preview text. This uses an online API and may incur charges. Repeating a description does not guarantee the same voice."));
+    m_descriptionPane.title->setText(tr("Voice description"));
+    m_previewPane.title->setText(tr("Preview text"));
     m_description->setPlaceholderText(tr("For example: a warm, low adult voice, calm and clear, with an unhurried pace."));
     m_preview->setPlaceholderText(tr("Enter the text you want this voice to read. It will be submitted without automatic rewriting."));
-    m_generate->setText(tr("Generate preview")); m_cancel->setText(tr("Cancel")); m_clear->setText(tr("Clear"));
+    ui::setButtonText(m_generate, tr("Generate preview")); m_cancel->setText(tr("Cancel")); m_clear->setText(tr("Clear"));
     m_stop->setText(tr("Stop")); m_save->setText(tr("Save WAV…"));
-}
-void VoiceDesignerPage::changeEvent(QEvent* event) {
-    ToolPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) { retranslate(); refresh(); }
-}
-void VoiceDesignerPage::resizeEvent(QResizeEvent* event) {
-    ToolPage::resizeEvent(event);
-    m_editors->setDirection(width() >= 760 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    refresh();
 }

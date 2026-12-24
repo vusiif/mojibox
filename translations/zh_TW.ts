@@ -3336,11 +3336,6 @@ Unavailable</source>
             <translation>轉換模式</translation>
         </message>
         <message>
-            <location filename="../tools/text/style/TextStylePage.cpp" line="517" />
-            <source>Result</source>
-            <translation>結果</translation>
-        </message>
-        <message>
             <location filename="../tools/text/style/TextStylePage.cpp" line="562" />
             <source>AI analysis requires nonempty input of at most 16 KiB. Analyze a smaller section.</source>
             <translation>AI 分析需要非空文字，最多 16 KiB，請分析較小的片段。</translation>
@@ -3359,11 +3354,6 @@ Unavailable</source>
             <location filename="../tools/text/style/TextStylePage.cpp" line="516" />
             <source>Remove recognized paired line decorations</source>
             <translation>移除識別到的成對行裝飾</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/style/TextStylePage.cpp" line="504" />
-            <source>Local styling and restoration candidates. AI assistance sends text only when you click its button.</source>
-            <translation>本機轉換與還原候選。僅點擊 AI 按鈕時傳送文字。</translation>
         </message>
         <message>
             <location filename="../tools/text/style/TextStylePage.cpp" line="590" />
@@ -3444,6 +3434,18 @@ Unavailable</source>
             <location filename="../tools/text/style/TextStylePage.cpp" line="515" />
             <source>More variants (click to apply &amp; copy):</source>
             <translation>更多變體（點擊套用並複製）：</translation>
+        </message>
+        <message>
+            <source>Turns Chinese text into Martian and other playful styles, or tries to turn it back. Everything runs on this computer; AI assistance sends text only when you click its button. The same seed always gives the same result.</source>
+            <translation>把中文轉成火星文等趣味風格，或嘗試還原。全部在本機完成；只有點擊 AI 按鈕時才會傳送文字。種子相同，結果就相同。</translation>
+        </message>
+        <message>
+            <source>Enter the text to restore.</source>
+            <translation>請輸入要還原的文字。</translation>
+        </message>
+        <message>
+            <source>Ready.</source>
+            <translation>準備就緒。</translation>
         </message>
     </context>
     <context>
@@ -3794,13 +3796,6 @@ Unavailable</source>
             <translation>清空</translation>
         </message>
         <message>
-            <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="223" />
-            <source>API host: %1 · Model: %2
-Uses the voice API address, key and model saved in Settings.</source>
-            <translation>API 主機：%1 · 模型：%2
-使用設定中儲存的音訊介面位址、金鑰和模型。</translation>
-        </message>
-        <message>
             <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="224" />
             <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="224" />
             <source>Not configured</source>
@@ -3892,6 +3887,12 @@ Uses the voice API address, key and model saved in Settings.</source>
 The voice API is not saved in Settings yet. Configure the voice API address, key and model in Settings before generating.</source>
             <translation>API 主機：%1 · 模型：%2
 設定中尚未儲存音訊 API。請在產生前於設定中完成音訊 API 位址、金鑰與模型設定。</translation>
+        </message>
+        <message>
+            <source>API host: %1 · Model: %2
+Uses the voice API saved in Settings and may incur charges.</source>
+            <translation>API 主機：%1 · 模型：%2
+使用設定中儲存的音訊介面，可能產生費用。</translation>
         </message>
     </context>
     <context>
@@ -4593,19 +4594,9 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>大小寫轉換</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="203" />
-            <source>Change letter case or copy a code naming style.</source>
-            <translation>轉換字母大小寫，或複製程式碼命名格式。</translation>
-        </message>
-        <message>
             <location filename="../tools/text/case/CasePage.cpp" line="204" />
             <source>Input</source>
             <translation>輸入</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="205" />
-            <source>Previews</source>
-            <translation>格式預覽</translation>
         </message>
         <message>
             <location filename="../tools/text/case/CasePage.cpp" line="132" />
@@ -4648,17 +4639,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>清除</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="121" />
-            <location filename="../tools/text/case/CasePage.cpp" line="219" />
-            <source>Copy</source>
-            <translation>複製</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="120" />
-            <source>Copied</source>
-            <translation>已複製</translation>
-        </message>
-        <message>
             <location filename="../tools/text/case/CasePage.cpp" line="220" />
             <source>Copy %1</source>
             <translation>複製 %1</translation>
@@ -4697,6 +4677,18 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <location filename="../tools/text/case/CasePage.cpp" line="288" />
             <source>Characters %1 · Without spaces %2 · Words %3 · Upper %4 · Lower %5 · Digits %6 · Lines %7</source>
             <translation>字元 %1 · 非空格 %2 · 單詞 %3 · 大寫 %4 · 小寫 %5 · 數字 %6 · 行數 %7</translation>
+        </message>
+        <message>
+            <source>Shows the text in every letter case and code naming style while you type. Copy the one you need, or change the input itself.</source>
+            <translation>輸入時同步顯示各種大小寫和程式碼命名格式。複製需要的一種，或直接改寫原文。</translation>
+        </message>
+        <message>
+            <source>Type or paste text, e.g. Hello World</source>
+            <translation>輸入或貼上文字，例如 Hello World</translation>
+        </message>
+        <message>
+            <source>Change input</source>
+            <translation>改寫原文</translation>
         </message>
     </context>
     <context>
@@ -5301,11 +5293,6 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>多出 %1 個閉合符</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="339" />
-            <source>Copied</source>
-            <translation>已複製</translation>
-        </message>
-        <message>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="341" />
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="365" />
             <source>Copy</source>
@@ -5315,11 +5302,6 @@ Click on the background to sample color / set magic wand seed</source>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="354" />
             <source>Delimiter Checker</source>
             <translation>括號引號檢查</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="355" />
-            <source>Find unbalanced brackets or quotes in text or code.</source>
-            <translation>查找文字或程式碼中未配對的括號與引號。</translation>
         </message>
         <message>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="357" />
@@ -5350,11 +5332,6 @@ Click on the background to sample color / set magic wand seed</source>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="363" />
             <source>Complete pairs</source>
             <translation>補全配對</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="364" />
-            <source>Load example</source>
-            <translation>載入範例</translation>
         </message>
         <message>
             <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="366" />
@@ -5448,6 +5425,26 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>【系統通知】
 歡迎使用 Toolbox！本版本新增了《檔案樹產生器》與“正規表示式助手。
 注意這句話中的左雙引號沒有閉合。</translation>
+        </message>
+        <message>
+            <source>Finds brackets and quotes without a partner in text or code while you type. Choose which kinds to check under More options.</source>
+            <translation>輸入時尋找文字或程式碼中沒有配對的括號和引號。檢查哪些符號可在「更多選項」裡選擇。</translation>
+        </message>
+        <message>
+            <source>Text or code</source>
+            <translation>文字或程式碼</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>範例</translation>
+        </message>
+        <message>
+            <source>Chinese text</source>
+            <translation>中文文字</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>結果</translation>
         </message>
     </context>
     <context>
@@ -8054,36 +8051,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>正則助手</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="922" />
-            <source>Live regex tester, modular block builder, scenario wizards, and plain-human syntax explainer.</source>
-            <translation>集即時測試比對、零門檻積木拼接、高頻場景填空精靈與人話語法拆解於一體，讓正則表達式直觀易用。</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="924" />
-            <source>Tester &amp; Replace</source>
-            <translation>正則測試與取代</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="925" />
-            <source>Visual Block Builder</source>
-            <translation>零門檻積木構建</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="926" />
-            <source>Wizards &amp; Presets</source>
-            <translation>場景精靈與範本庫</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="927" />
-            <source>Syntax Explainer</source>
-            <translation>正則人話拆解器</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="930" />
-            <source>Regular Expression:</source>
-            <translation>正則表達式：</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="931" />
             <source>Enter regular expression (e.g. \d+, [a-z]+)...</source>
             <translation>輸入正則表達式 (如: \d+, [a-z]+)...</translation>
@@ -8112,41 +8079,14 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>點號比對全部 (s)</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="712" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="937" />
-            <source>Ready</source>
-            <translation>準備就緒</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="949" />
-            <source>Test Text:</source>
-            <translation>待比對測試文字：</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="950" />
             <source>Paste or enter test text here...</source>
-            <translation>在此貼上或輸入待測試的文字...</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="951" />
-            <source>Replacement Expression:</source>
-            <translation>取代表達式：</translation>
+            <translation>輸入或貼上要比對的文字</translation>
         </message>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="952" />
             <source>Replacement expression (e.g. $1, [redacted])...</source>
             <translation>取代表達式 (如: $1, [已去識別化])...</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="686" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="953" />
-            <source>Copy Replaced</source>
-            <translation>複製取代結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="955" />
-            <source>Match Details:</source>
-            <translation>比對項目詳細清單：</translation>
         </message>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="674" />
@@ -8180,14 +8120,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>擷取分組</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="354" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="656" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="672" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="684" />
-            <source>Copied!</source>
-            <translation>已複製!</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="609" />
             <location filename="../tools/dev/regex/RegexPage.cpp" line="939" />
             <source>Syntax error (offset %1): %2</source>
@@ -8204,11 +8136,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="945" />
             <source>Total matches: %1</source>
             <translation>比對項目總數: %1</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="961" />
-            <source>Match Content:</source>
-            <translation>比對內容：</translation>
         </message>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="967" />
@@ -8251,11 +8178,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>輸入特定字元或單詞...</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="981" />
-            <source>Occurrence:</source>
-            <translation>出現次數：</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="987" />
             <source>Exactly 1 time</source>
             <translation>出現 1 次</translation>
@@ -8291,11 +8213,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>作為獨立擷取組 ()</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1000" />
-            <source>Add Block</source>
-            <translation>新增積木塊</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="1001" />
             <source>Move Up</source>
             <translation>上移</translation>
@@ -8306,16 +8223,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>下移</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1003" />
-            <source>Remove Selected</source>
-            <translation>移除選取積木</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1004" />
-            <source>Clear All Blocks</source>
-            <translation>清空積木</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="1005" />
             <source>Line Start (^)</source>
             <translation>必須在行首 (^)</translation>
@@ -8324,16 +8231,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="1006" />
             <source>Line End ($)</source>
             <translation>必須在行尾 ($)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1007" />
-            <source>Generated Regular Expression:</source>
-            <translation>自動拼接生成的正則表達式：</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1009" />
-            <source>Send to Tester</source>
-            <translation>傳送至測試區</translation>
         </message>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="722" />
@@ -8401,78 +8298,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>%1 到 %2 次</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="745" />
-            <source>Block #%1</source>
-            <translation>積木 #%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="748" />
-            <source> [Capture Group]</source>
-            <translation> [擷取分組]</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1013" />
-            <source>Wizard 1: Extract Content Between Two Delimiters</source>
-            <translation>場景精靈一：擷取兩符號之間的內容</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1014" />
-            <source>Left delimiter (e.g. [, ", &lt;tag&gt;)</source>
-            <translation>左定界符 (如: 【, ", &lt;tag&gt;)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1015" />
-            <source>Right delimiter (e.g. ], ", &lt;/tag&gt;)</source>
-            <translation>右定界符 (如: 】, ", &lt;/tag&gt;)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1016" />
-            <source>Include Delimiters</source>
-            <translation>包含外層定界符</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1017" />
-            <source>Greedy Mode (Outermost)</source>
-            <translation>貪婪模式 (比對最外層)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1018" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1023" />
-            <source>Generate &amp; Send to Tester</source>
-            <translation>生成並傳送至測試區</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="841" />
-            <source>Live preview: (Enter delimiters above)</source>
-            <translation>即時生成規則預覽：(請先輸入左右定界符)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="845" />
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="855" />
-            <source>Live preview: %1</source>
-            <translation>即時生成規則預覽：%1</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1020" />
-            <source>Wizard 2: Fixed Prefix + Number Range + Suffix</source>
-            <translation>場景精靈二：固定前綴 + 數字編號 + 後綴比對</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1021" />
-            <source>Prefix (e.g. ORD-, ID:)</source>
-            <translation>前綴 (如: ORD-, ID:)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1022" />
-            <source>Suffix (e.g. .txt, optional)</source>
-            <translation>後綴 (如: .txt, 可空)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1025" />
-            <source>High-Frequency Practical Regex Templates</source>
-            <translation>高頻內建實用正則表達式範本庫</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="1026" />
             <source>Category</source>
             <translation>範本分類</translation>
@@ -8493,44 +8318,138 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>說明</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1026" />
-            <source>Action</source>
-            <translation>操作</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="509" />
-            <source>Load into Tester</source>
-            <translation>載入測試</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1032" />
-            <source>Reverse Humanizer / Syntax Explainer</source>
-            <translation>逆向人話語法拆解器（逐段分析正則含義）</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="1033" />
             <source>Input or paste a regular expression to explain...</source>
-            <translation>在此輸入或貼上正則表達式以進行通俗解析...</translation>
+            <translation>輸入或貼上要解釋的正規表示式</translation>
         </message>
         <message>
             <location filename="../tools/dev/regex/RegexPage.cpp" line="1034" />
             <source>Load from Tester</source>
-            <translation>載入測試區正則並拆解</translation>
+            <translation>取自測試頁</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1035" />
-            <source>Explain Pattern</source>
-            <translation>開始拆解分析</translation>
+            <source>Tests an expression and its replacement while you type. You can also build an expression from parts, start from a template, or have one explained in plain words.</source>
+            <translation>輸入時同步測試正規表示式和取代結果。也可以用積木拼出表示式、套用範本，或讓它逐段解釋一條表示式。</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1036" />
-            <source>Token / Sub-pattern</source>
-            <translation>正則元素 (Token)</translation>
+            <source>Test</source>
+            <translation>測試</translation>
         </message>
         <message>
-            <location filename="../tools/dev/regex/RegexPage.cpp" line="1036" />
-            <source>Plain-Human Explanation</source>
-            <translation>通俗人話解釋 (Plain Meaning)</translation>
+            <source>Build</source>
+            <translation>拼裝</translation>
+        </message>
+        <message>
+            <source>Templates</source>
+            <translation>範本</translation>
+        </message>
+        <message>
+            <source>Explain</source>
+            <translation>解釋</translation>
+        </message>
+        <message>
+            <source>Expression</source>
+            <translation>表示式</translation>
+        </message>
+        <message>
+            <source>Test text</source>
+            <translation>測試文字</translation>
+        </message>
+        <message>
+            <source>Replace with</source>
+            <translation>取代為</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>複製</translation>
+        </message>
+        <message>
+            <source>Matches</source>
+            <translation>比對結果</translation>
+        </message>
+        <message>
+            <source>New part</source>
+            <translation>新積木</translation>
+        </message>
+        <message>
+            <source>Content</source>
+            <translation>內容</translation>
+        </message>
+        <message>
+            <source>How often</source>
+            <translation>出現次數</translation>
+        </message>
+        <message>
+            <source>Add part</source>
+            <translation>新增積木</translation>
+        </message>
+        <message>
+            <source>Parts</source>
+            <translation>積木</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <source>Text between two marks</source>
+            <translation>兩個符號之間的內容</translation>
+        </message>
+        <message>
+            <source>Left, e.g. [</source>
+            <translation>左符號，例如 [</translation>
+        </message>
+        <message>
+            <source>Right, e.g. ]</source>
+            <translation>右符號，例如 ]</translation>
+        </message>
+        <message>
+            <source>Include the marks</source>
+            <translation>包含符號本身</translation>
+        </message>
+        <message>
+            <source>Up to the last mark</source>
+            <translation>比對到最後一個右符號</translation>
+        </message>
+        <message>
+            <source>Number with prefix</source>
+            <translation>帶前綴的編號</translation>
+        </message>
+        <message>
+            <source>Prefix, e.g. ORD-</source>
+            <translation>前綴，例如 ORD-</translation>
+        </message>
+        <message>
+            <source>Suffix (optional)</source>
+            <translation>後綴（可空）</translation>
+        </message>
+        <message>
+            <source>Digits</source>
+            <translation>位數</translation>
+        </message>
+        <message>
+            <source>Use</source>
+            <translation>使用</translation>
+        </message>
+        <message>
+            <source>Ready-made expressions</source>
+            <translation>常用表示式</translation>
+        </message>
+        <message>
+            <source>Part</source>
+            <translation>片段</translation>
+        </message>
+        <message>
+            <source>Meaning</source>
+            <translation>含義</translation>
+        </message>
+        <message>
+            <source>Use in Test</source>
+            <translation>拿去測試</translation>
+        </message>
+        <message>
+            <source>%1 (group)</source>
+            <translation>%1（擷取群組）</translation>
         </message>
     </context>
     <context>
@@ -8542,15 +8461,9 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>雜湊校驗</translation>
         </message>
         <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="58" />
-            <location filename="../tools/security/hash/HashPage.cpp" line="406" />
-            <source>Calculate hashes for text or files, then compare with an expected value.</source>
-            <translation>計算文字或檔案的雜湊，並與預期值比較。</translation>
-        </message>
-        <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="81" />
             <source>Type or paste text here to compute hash immediately...</source>
-            <translation>在此輸入或貼上文字，即時計算雜湊摘要...</translation>
+            <translation>輸入或貼上文字，立即計算雜湊值</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="85" />
@@ -8582,42 +8495,14 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>大寫十六進位</translation>
         </message>
         <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="134" />
-            <source>Verify Hash:</source>
-            <translation>校驗比對預期雜湊值：</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="136" />
-            <location filename="../tools/security/hash/HashPage.cpp" line="412" />
-            <source>Paste expected hash to compare (auto ignores case and whitespace)...</source>
-            <translation>貼上預期雜湊值進行比對（自動忽略大小寫及空白字元）...</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="138" />
-            <location filename="../tools/security/hash/HashPage.cpp" line="344" />
-            <source>Waiting for a value</source>
-            <translation>等待輸入</translation>
-        </message>
-        <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="159" />
             <source>Hashes</source>
             <translation>雜湊值</translation>
         </message>
         <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="160" />
-            <location filename="../tools/security/hash/HashPage.cpp" line="411" />
-            <source>Copy All Report</source>
-            <translation>複製全部校驗報告</translation>
-        </message>
-        <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="184" />
             <source>Copy</source>
             <translation>複製</translation>
-        </message>
-        <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="200" />
-            <source>Ready.</source>
-            <translation>就緒。</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="238" />
@@ -8630,11 +8515,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>正在計算 %1 的雜湊...</translation>
         </message>
         <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="331" />
-            <source>Source: %1 | Size: %2 bytes | Time: %3 ms</source>
-            <translation>來源: %1 | 體積: %2 位元組 | 耗時: %3 ms</translation>
-        </message>
-        <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="351" />
             <source>Match (%1)</source>
             <translation>相符（%1）</translation>
@@ -8645,9 +8525,36 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>不相符</translation>
         </message>
         <message>
-            <location filename="../tools/security/hash/HashPage.cpp" line="377" />
-            <source>Full hash report copied to clipboard!</source>
-            <translation>完整雜湊校驗報告已複製到剪貼簿！</translation>
+            <source>%1 (%2 bytes)</source>
+            <translation>%1（%2 位元組）</translation>
+        </message>
+        <message>
+            <source>%1 bytes  ·  %2 ms</source>
+            <translation>%1 位元組  ·  %2 毫秒</translation>
+        </message>
+        <message>
+            <source>The file could not be read.</source>
+            <translation>無法讀取該檔案。</translation>
+        </message>
+        <message>
+            <source>Calculates MD5, SHA and CRC32 of a text or a file. Paste a published value under Expected to check it; case and spaces do not matter. A file can also be dropped anywhere on this page.</source>
+            <translation>計算文字或檔案的 MD5、SHA 和 CRC32。把公布的雜湊值貼到「預期值」即可比對，不區分大小寫和空格。檔案也可以直接拖到本頁任意位置。</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Expected</source>
+            <translation>預期值</translation>
+        </message>
+        <message>
+            <source>Paste a hash to compare</source>
+            <translation>貼上要比對的雜湊值</translation>
+        </message>
+        <message>
+            <source>Copy All</source>
+            <translation>全部複製</translation>
         </message>
     </context>
     <context>
@@ -9308,36 +9215,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>URL 編解碼</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="47" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="338" />
-            <source>Encode, decode, or unwrap nested escapes. Inspect text encodings and query parameters.</source>
-            <translation>編碼、解碼或展開多層跳脫，並查看字元集與查詢參數。</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="60" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="340" />
-            <source>Input URL or Percent-Encoded String:</source>
-            <translation>輸入 URL 或待編解碼的字串：</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="69" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="342" />
-            <source>Paste URL or encoded text here (e.g. %25E4%25BD%25A0 or %C4%E3%BA%C3)...</source>
-            <translation>在此輸入或貼上 URL/百分比跳脫文字（例如 %25E4%25BD%25A0 或 %C4%E3%BA%C3）...</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="76" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="343" />
-            <source>Decode</source>
-            <translation>解碼</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="77" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="344" />
-            <source>Decode all layers</source>
-            <translation>解碼所有層</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="81" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="345" />
             <source>Encode</source>
@@ -9350,25 +9227,14 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>清空</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="383" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="384" />
-            <source>Samples…</source>
-            <translation>範例…</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="385" />
-            <source>Double Encoded (%25E4...)</source>
-            <translation>雙重跳脫畸變 (%25E4...)</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="386" />
             <source>GBK Encoded (%C4%E3...)</source>
-            <translation>GBK 編碼文字 (%C4%E3...)</translation>
+            <translation>GBK 編碼（%C4%E3...）</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="387" />
             <source>Full URL with Query</source>
-            <translation>帶完整參數的 URL 連結</translation>
+            <translation>帶參數的完整網址</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="111" />
@@ -9377,89 +9243,66 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>結果</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="113" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="278" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="359" />
-            <source>Depth: 0</source>
-            <translation>解離深度: 0</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="114" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="350" />
-            <source>Copy Output</source>
-            <translation>複製處理結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="137" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="362" />
-            <source>Text encodings</source>
-            <translation>文字編碼</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="145" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="365" />
-            <source>UTF-8:</source>
-            <translation>UTF-8:</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="152" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="368" />
-            <source>GBK / GB18030:</source>
-            <translation>GBK / GB18030:</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="158" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="371" />
-            <source>Big5:</source>
-            <translation>Big5 (繁體):</translation>
-        </message>
-        <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="164" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="374" />
-            <source>Shift-JIS:</source>
-            <translation>Shift-JIS (日文):</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="198" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="377" />
             <source>Query parameters</source>
             <translation>查詢參數</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="200" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="380" />
-            <source>Copy Parameters (JSON)</source>
-            <translation>複製參數為 JSON</translation>
-        </message>
-        <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="210" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="382" />
             <source>Key</source>
-            <translation>參數名稱 (Key)</translation>
+            <translation>參數名</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="210" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="382" />
             <source>Value</source>
-            <translation>參數值 (Value)</translation>
+            <translation>參數值</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="261" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="353" />
-            <source>Standard 1-pass decode</source>
-            <translation>標準 1 次解碼</translation>
+            <source>Layers of escaping removed: %1</source>
+            <translation>已去掉 %1 層跳脫</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="270" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="355" />
-            <source>Percent Encoded</source>
-            <translation>已完成 URL 編碼</translation>
+            <source>Encodes and decodes percent escapes such as %E4%BD%A0. "Decode all" also undoes text that was escaped several times. The lists below read the same bytes in other character sets and split the query of an address.</source>
+            <translation>編碼或解碼 %E4%BD%A0 這樣的百分號跳脫。「全部解碼」會一併解開多次跳脫的文字。下方列出同一串位元組在其他字元集下的讀法，並拆開網址裡的查詢參數。</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="289" />
-            <location filename="../tools/encoding/url/UrlPage.cpp" line="357" />
-            <source>Unescape Depth: %1 levels removed</source>
-            <translation>遞迴解離深度：%1 層畸變已化解</translation>
+            <source>Decode all</source>
+            <translation>全部解碼</translation>
+        </message>
+        <message>
+            <source>Decode once</source>
+            <translation>解碼一層</translation>
+        </message>
+        <message>
+            <source>Input</source>
+            <translation>輸入</translation>
+        </message>
+        <message>
+            <source>Paste an address or encoded text, e.g. %25E4%25BD%25A0 or %C4%E3%BA%C3</source>
+            <translation>貼上網址或跳脫文字，例如 %25E4%25BD%25A0 或 %C4%E3%BA%C3</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>範例</translation>
+        </message>
+        <message>
+            <source>Escaped twice (%25E4...)</source>
+            <translation>跳脫兩次（%25E4...）</translation>
+        </message>
+        <message>
+            <source>In other character sets</source>
+            <translation>其他字元集讀法</translation>
+        </message>
+        <message>
+            <source>Copy as JSON</source>
+            <translation>複製為 JSON</translation>
+        </message>
+        <message>
+            <source>Copy Result</source>
+            <translation>複製結果</translation>
         </message>
     </context>
     <context>

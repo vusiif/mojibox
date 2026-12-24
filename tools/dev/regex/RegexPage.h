@@ -1,23 +1,24 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "RegexTypes.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <QList>
 #include <QTimer>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
 
+class ElaCheckBox;
+class ElaComboBox;
 class ElaLineEdit;
 class ElaPlainTextEdit;
 class ElaPushButton;
-class ElaCheckBox;
-class ElaComboBox;
 class ElaSpinBox;
 class QLabel;
-class QTabWidget;
+class QPushButton;
 class QTableWidget;
-class QListWidget;
 
 namespace regex_tool {
 
@@ -27,145 +28,106 @@ public:
     explicit RegexPage(QWidget* parent = nullptr);
     ~RegexPage() override;
 
-protected:
-    void changeEvent(QEvent* event) override;
-
-private slots:
-    void onRunTest();
-    void onCopyPattern();
-    void onCopyMatches();
-    void onCopyReplaced();
-    void onClearTest();
-
-    // Block Builder slots
-    void onAddBlock();
-    void onRemoveSelectedBlock();
-    void onMoveBlockUp();
-    void onMoveBlockDown();
-    void onClearBlocks();
-    void onSendBlockToTester();
-    void onBlockSelectionChanged();
-
-    // Wizard slots
-    void onUpdateDelimPreview();
-    void onUpdatePrefixPreview();
-    void onGenerateBetweenDelimiters();
-    void onGeneratePrefixNumberSuffix();
-    void onLoadPreset(const QString& pattern);
-
-    // Explainer slots
-    void onExplainPattern();
-    void onSyncFromTester();
-
 private:
-    void retranslateUi();
-    void setupTesterTab();
-    void setupBlockBuilderTab();
-    void setupWizardTab();
-    void setupExplainerTab();
-
-    void updateBlockPreview();
-    void refreshBlockList();
-    void refreshPresetsTable();
-    void startTestNow();
-    void applyTestResult(const RegexResult& res);
-
-    QTabWidget* m_tabWidget = nullptr;
-
-    // --- Tab 1: Tester ---
-    QLabel* m_title = nullptr;
-    QLabel* m_description = nullptr;
-    QLabel* m_patternLabel = nullptr;
-    QLabel* m_testTextLabel = nullptr;
-    QLabel* m_replaceLabel = nullptr;
-    QLabel* m_matchesHeaderLabel = nullptr;
-    QLabel* m_statusLabel = nullptr;
-
-    ElaLineEdit* m_patternEdit = nullptr;
-    ElaCheckBox* m_chkCaseInsensitive = nullptr;
-    ElaCheckBox* m_chkMultiline = nullptr;
-    ElaCheckBox* m_chkDotAll = nullptr;
-
-    ElaPlainTextEdit* m_testText = nullptr;
-
-    ElaLineEdit* m_replaceEdit = nullptr;
-    ElaPlainTextEdit* m_replacedText = nullptr;
-
-    QTableWidget* m_matchesTable = nullptr;
-    QList<RegexMatch> m_lastMatches;
-    RegexResult m_lastResult;
-    bool m_hasResult = false;
-    struct TestRunResult {
+    enum Mode { Test, Build, Templates, Explain };
+    struct Run {
         uint64_t revision = 0;
         RegexResult result;
     };
 
-    QTimer m_testDebounceTimer;
-    QFutureWatcher<TestRunResult> m_testWatcher;
+    void retranslate() override;
+    void setupTest();
+    void setupBuild();
+    void setupTemplates();
+    void setupExplain();
+
+    void test();
+    void showMatches();
+    void highlightMatches();
+    void showStatus();
+    void refreshMain();
+    void runMain();
+    void useInTester(const QString& pattern);
+
+    void addBlock();
+    void moveBlock(int step);
+    void refreshBlocks(int selected = -1);
+    void fillTemplates();
+    void showGenerated();
+    void explain();
+
+    ui::ToolFrame* m_frame;
+    // Copies the expression, or takes the built one to the test.
+    ElaPushButton* m_main;
+
+    // Test
+    QLabel* m_patternLabel;
+    ElaLineEdit* m_pattern;
+    ElaCheckBox* m_ignoreCase;
+    ElaCheckBox* m_multiline;
+    ElaCheckBox* m_dotAll;
+    ui::Pane m_textPane;
+    ElaPlainTextEdit* m_text;
+    QPushButton* m_clear;
+    ui::Pane m_replacePane;
+    ElaLineEdit* m_replacement;
+    ElaPlainTextEdit* m_replaced;
+    QPushButton* m_copyReplaced;
+    ui::Pane m_matchPane;
+    QPushButton* m_copyMatches;
+    QTableWidget* m_matches;
+    RegexResult m_result;
+    QTimer m_delay;
+    QFutureWatcher<Run> m_worker;
     std::shared_ptr<std::atomic_uint64_t> m_generation = std::make_shared<std::atomic_uint64_t>(0);
-    uint64_t m_testRevision = 0;
+    uint64_t m_revision = 0;
 
-    ElaPushButton* m_copyPatternBtn = nullptr;
-    ElaPushButton* m_copyMatchesBtn = nullptr;
-    ElaPushButton* m_copyReplacedBtn = nullptr;
-    ElaPushButton* m_clearTestBtn = nullptr;
-
-    // --- Tab 2: Block Builder ---
-    QLabel* m_blockTypeLabel = nullptr;
-    QLabel* m_quantifierLabel = nullptr;
-    QLabel* m_blockCountLabel = nullptr;
-    QLabel* m_blockResultLabel = nullptr;
-
-    ElaComboBox* m_blockTypeCombo = nullptr;
-    ElaLineEdit* m_blockCustomEdit = nullptr;
-    ElaComboBox* m_quantifierCombo = nullptr;
-    ElaSpinBox* m_minCountSpin = nullptr;
-    ElaSpinBox* m_maxCountSpin = nullptr;
-    ElaCheckBox* m_chkGroup = nullptr;
-    ElaPushButton* m_addBlockBtn = nullptr;
-
-    QListWidget* m_blockListWidget = nullptr;
-    ElaPushButton* m_moveUpBlockBtn = nullptr;
-    ElaPushButton* m_moveDownBlockBtn = nullptr;
-    ElaPushButton* m_removeBlockBtn = nullptr;
-    ElaPushButton* m_clearBlocksBtn = nullptr;
-
-    ElaCheckBox* m_chkStartOfLine = nullptr;
-    ElaCheckBox* m_chkEndOfLine = nullptr;
-
-    ElaLineEdit* m_blockResultEdit = nullptr;
-    ElaPushButton* m_copyBlockPatternBtn = nullptr;
-    ElaPushButton* m_sendBlockToTesterBtn = nullptr;
-
+    // Build
+    ui::Pane m_partPane;
+    QLabel* m_contentLabel;
+    ElaComboBox* m_content;
+    ElaLineEdit* m_custom;
+    QLabel* m_countLabel;
+    ElaComboBox* m_count;
+    QWidget* m_countRange;
+    ElaSpinBox* m_least;
+    QLabel* m_rangeDash;
+    ElaSpinBox* m_most;
+    ElaCheckBox* m_capture;
+    QPushButton* m_add;
+    ui::Pane m_blockPane;
+    // Up, down, remove, clear.
+    std::array<QPushButton*, 4> m_blockActions{};
+    QTableWidget* m_blockList;
+    ElaCheckBox* m_lineStart;
+    ElaCheckBox* m_lineEnd;
+    QLabel* m_builtLabel;
+    ElaLineEdit* m_built;
     QList<RegexBlock> m_blocks;
 
-    // --- Tab 3: Wizard & Presets ---
-    QLabel* m_delimiterWizardTitle = nullptr;
-    QLabel* m_prefixWizardTitle = nullptr;
-    QLabel* m_presetsTitle = nullptr;
+    // Templates
+    ui::Pane m_betweenPane;
+    ElaLineEdit* m_left;
+    ElaLineEdit* m_right;
+    ElaCheckBox* m_include;
+    ElaCheckBox* m_greedy;
+    QLabel* m_betweenPattern;
+    QPushButton* m_useBetween;
+    ui::Pane m_numberPane;
+    ElaLineEdit* m_prefix;
+    ElaLineEdit* m_suffix;
+    QLabel* m_digitsLabel;
+    ElaSpinBox* m_leastDigits;
+    ElaSpinBox* m_mostDigits;
+    QLabel* m_numberPattern;
+    QPushButton* m_useNumber;
+    ui::Pane m_templatePane;
+    QTableWidget* m_templates;
 
-    ElaLineEdit* m_delimLeftEdit = nullptr;
-    ElaLineEdit* m_delimRightEdit = nullptr;
-    ElaCheckBox* m_chkIncludeDelims = nullptr;
-    ElaCheckBox* m_chkGreedyDelims = nullptr;
-    QLabel* m_delimPreviewLabel = nullptr;
-    ElaPushButton* m_btnGenDelims = nullptr;
-
-    ElaLineEdit* m_prefixEdit = nullptr;
-    ElaSpinBox* m_prefixMinDigits = nullptr;
-    ElaSpinBox* m_prefixMaxDigits = nullptr;
-    ElaLineEdit* m_suffixEdit = nullptr;
-    QLabel* m_prefixPreviewLabel = nullptr;
-    ElaPushButton* m_btnGenPrefix = nullptr;
-
-    QTableWidget* m_presetsTable = nullptr;
-
-    // --- Tab 4: Explainer ---
-    QLabel* m_explainTitle = nullptr;
-    ElaLineEdit* m_explainPatternEdit = nullptr;
-    ElaPushButton* m_syncFromTesterBtn = nullptr;
-    ElaPushButton* m_explainBtn = nullptr;
-    QTableWidget* m_explainTable = nullptr;
+    // Explain
+    ElaLineEdit* m_explained;
+    QPushButton* m_fromTester;
+    QTableWidget* m_explanation;
 };
 
 } // namespace regex_tool

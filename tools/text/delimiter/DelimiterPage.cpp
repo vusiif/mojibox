@@ -1,413 +1,232 @@
 #include "DelimiterPage.h"
 #include "DelimiterEngine.h"
-#include "UiTheme.h"
-#include <QTabWidget>
+#include "WrapLayout.h"
+
+#include <ElaCheckBox.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
-#include <ElaCheckBox.h>
-#include <ElaScrollArea.h>
-#include <ElaFlowLayout.h>
-#include <QFrame>
-#include <QFont>
-#include <QVBoxLayout>
-#include <QLabel>
-#include <QTableWidget>
+#include <QHBoxLayout>
 #include <QHeaderView>
-#include <QClipboard>
-#include <QGuiApplication>
-#include <QTimer>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QTableWidget>
 #include <QTextCursor>
 #include <QTextEdit>
+#include <QVBoxLayout>
 
 namespace delimiter_tool {
 
 DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
 {
     setObjectName("delimiterPage");
+    m_frame = new ui::ToolFrame(this);
 
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setObjectName("delimiterScroll");
-    ui::styleToolScrollArea(scroll);
-    m_scroll = scroll;
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-    outer->addWidget(scroll);
-
-    auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(20, 20, 20, 20);
-    layout->setSpacing(12);
-
-    m_title = ui::label({}, 18, ui::Tone::Primary, content);
-    m_title->setWordWrap(true);
-    m_description = ui::label({}, 10, ui::Tone::Secondary, content);
-    m_description->setWordWrap(true);
-    layout->addWidget(m_title);
-    layout->addWidget(m_description);
-    auto* inputCard = new QFrame(content);
-    ui::styleCard(inputCard);
-    auto* inputLayout = new QVBoxLayout(inputCard);
-    inputLayout->setContentsMargins(12, 12, 12, 12);
-    inputLayout->setSpacing(8);
-    layout->addWidget(inputCard);
-
-    auto* toolsRow = new ElaFlowLayout(0, 8, 6);
-    toolsRow->setIsAnimation(false);
-    m_loadSampleBtn = new ElaPushButton(inputCard);
-    m_loadSampleBtn->setCursor(Qt::PointingHandCursor);
-    toolsRow->addWidget(m_loadSampleBtn);
-    m_copyBtn = new ElaPushButton(inputCard);
-    m_copyBtn->setCursor(Qt::PointingHandCursor);
-    toolsRow->addWidget(m_copyBtn);
-    m_clearBtn = new ElaPushButton(inputCard);
-    m_clearBtn->setCursor(Qt::PointingHandCursor);
-    toolsRow->addWidget(m_clearBtn);
-    inputLayout->addLayout(toolsRow);
-
-    m_editor = new ElaPlainTextEdit(inputCard);
+    m_textPane = ui::makePane(m_frame->content());
+    m_editor = new ElaPlainTextEdit(m_textPane.widget);
     m_editor->setObjectName("delimiterEditor");
-    m_editor->setStyleSheet(QStringLiteral("#delimiterEditor{background-color:transparent;}"));
-    m_editor->setFont(ui::monoFont(10));
-    m_editor->setMinimumHeight(104);
-    m_editor->setMaximumHeight(154);
-    inputLayout->addWidget(m_editor);
+    m_editor->setFont(ui::monoFont(ui::kBodySize));
+    m_editor->setMinimumHeight(130);
+    m_textPane.body->addWidget(m_editor, 1);
+    m_examples = ui::menuButton(m_textPane.widget, "delimiterExamples");
+    for (int i = 0; i < static_cast<int>(m_exampleActions.size()); ++i)
+        m_exampleActions[i] = m_examples->menu()->addAction({}, this, [this, i] { m_editor->setPlainText(sample(i)); });
+    m_copy = ui::flatButton(m_textPane.widget, "delimiterCopy", ElaIconType::Copy);
+    m_clear = ui::flatButton(m_textPane.widget, "delimiterClear");
+    for (auto* button : {m_examples, m_copy, m_clear}) m_textPane.header->addWidget(button);
 
-    auto* optionsRow = new ElaFlowLayout(0, 12, 8);
-    optionsRow->setIsAnimation(false);
+    m_more = new ui::MoreOptions(m_textPane.widget);
+    auto* options = new ui::WrapLayout(16, 4);
+    m_more->box()->setLayout(options);
+    const auto option = [this, options](const char* name, const bool checked) {
+        auto* box = new ElaCheckBox(m_more->box());
+        box->setObjectName(name);
+        box->setChecked(checked);
+        options->addWidget(box);
+        connect(box, &ElaCheckBox::toggled, this, &DelimiterPage::analyze);
+        return box;
+    };
+    m_brackets = option("delimiterBrackets", true);
+    m_quotes = option("delimiterQuotes", true);
+    m_chinese = option("delimiterChinese", true);
+    m_angles = option("delimiterAngles", false);
+    m_escaped = option("delimiterEscaped", true);
+    m_textPane.body->addWidget(m_more);
+    m_frame->body()->addWidget(m_textPane.widget, 1);
 
-    m_chkCodeBrackets = new ElaCheckBox(inputCard);
-    m_chkCodeBrackets->setChecked(true);
-    optionsRow->addWidget(m_chkCodeBrackets);
+    m_resultPane = ui::makePane(m_frame->content());
+    m_view = new ui::Segmented(m_resultPane.widget);
+    m_view->setObjectName("delimiterResults");
+    m_view->add("delimiterShowIssues");
+    m_view->add("delimiterShowPairs");
+    m_resultPane.header->addWidget(m_view);
+    const auto table = [this](const char* name, const int columns) {
+        auto* view = new QTableWidget(0, columns, m_resultPane.widget);
+        view->setObjectName(name);
+        ui::styleTableWidget(view);
+        for (int column = 0; column < columns; ++column)
+            view->horizontalHeader()->setSectionResizeMode(column, column == columns - 1 ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+        view->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        view->setSelectionBehavior(QAbstractItemView::SelectRows);
+        view->setSelectionMode(QAbstractItemView::SingleSelection);
+        view->setMinimumHeight(150);
+        m_resultPane.body->addWidget(view, 1);
+        return view;
+    };
+    m_issues = table("delimiterIssues", 5);
+    m_pairs = table("delimiterPairStats", 3);
+    m_pairs->hide();
+    m_view->onChanged = [this](const int view) {
+        m_issues->setVisible(view == 0);
+        m_pairs->setVisible(view == 1);
+    };
+    m_frame->body()->addWidget(m_resultPane.widget, 1);
 
-    m_chkAngleBrackets = new ElaCheckBox(inputCard);
-    m_chkAngleBrackets->setChecked(false);
-    optionsRow->addWidget(m_chkAngleBrackets);
+    m_complete = new ElaPushButton(this);
+    m_complete->setObjectName("delimiterAutoClose");
+    ui::primaryButton(m_complete);
+    m_frame->addFooterButton(m_complete);
 
-    m_chkQuotes = new ElaCheckBox(inputCard);
-    m_chkQuotes->setChecked(true);
-    optionsRow->addWidget(m_chkQuotes);
-
-    m_chkChinese = new ElaCheckBox(inputCard);
-    m_chkChinese->setChecked(true);
-    optionsRow->addWidget(m_chkChinese);
-
-    m_chkIgnoreEscaped = new ElaCheckBox(inputCard);
-    m_chkIgnoreEscaped->setChecked(true);
-    optionsRow->addWidget(m_chkIgnoreEscaped);
-
-    inputLayout->addLayout(optionsRow);
-
-    auto* resultCard = new QFrame(content);
-    ui::styleCard(resultCard);
-    auto* resultLayout = new QVBoxLayout(resultCard);
-    resultLayout->setContentsMargins(12, 12, 12, 12);
-    resultLayout->setSpacing(8);
-    m_statusBanner = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    auto statusFont = m_statusBanner->font();
-    statusFont.setBold(true);
-    m_statusBanner->setFont(statusFont);
-    resultLayout->addWidget(m_statusBanner);
-
-    m_autoCloseBtn = new ElaPushButton(resultCard);
-    m_autoCloseBtn->setObjectName("delimiterAutoClose");
-    m_autoCloseBtn->setCursor(Qt::PointingHandCursor);
-    ui::primaryButton(m_autoCloseBtn);
-    resultLayout->addWidget(m_autoCloseBtn, 0, Qt::AlignLeft);
-
-    // Tab Widget for Issues and Statistics
-    m_tabWidget = new QTabWidget(resultCard);
-    m_tabWidget->setObjectName("delimiterResults");
-    ui::styleTabWidget(m_tabWidget);
-
-    // Tab 1: Issues Table
-    m_issuesTable = new QTableWidget(0, 5, m_tabWidget);
-    m_issuesTable->setObjectName("delimiterIssues");
-    ui::styleTableWidget(m_issuesTable);
-    m_issuesTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_issuesTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_issuesTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    m_issuesTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    m_issuesTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-    m_issuesTable->setColumnWidth(4, 240);
-    m_issuesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_issuesTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_issuesTable->setMinimumHeight(180);
-    m_tabWidget->addTab(m_issuesTable, QString());
-
-    // Tab 2: Pair Statistics
-    m_statsTable = new QTableWidget(0, 3, m_tabWidget);
-    m_statsTable->setObjectName("delimiterPairStats");
-    ui::styleTableWidget(m_statsTable);
-    m_statsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_statsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_statsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    m_statsTable->setMinimumHeight(180);
-    m_tabWidget->addTab(m_statsTable, QString());
-
-    resultLayout->addWidget(m_tabWidget);
-    layout->addWidget(resultCard);
-
-    connect(m_editor, &ElaPlainTextEdit::textChanged, this, &DelimiterPage::onAnalyze);
-    connect(m_chkCodeBrackets, &ElaCheckBox::toggled, this, &DelimiterPage::onAnalyze);
-    connect(m_chkAngleBrackets, &ElaCheckBox::toggled, this, &DelimiterPage::onAnalyze);
-    connect(m_chkQuotes, &ElaCheckBox::toggled, this, &DelimiterPage::onAnalyze);
-    connect(m_chkChinese, &ElaCheckBox::toggled, this, &DelimiterPage::onAnalyze);
-    connect(m_chkIgnoreEscaped, &ElaCheckBox::toggled, this, &DelimiterPage::onAnalyze);
-
-    connect(m_autoCloseBtn, &ElaPushButton::clicked, this, &DelimiterPage::onAutoClose);
-    connect(m_loadSampleBtn, &ElaPushButton::clicked, this, &DelimiterPage::onLoadSample);
-    connect(m_copyBtn, &ElaPushButton::clicked, this, &DelimiterPage::onCopyText);
-    connect(m_clearBtn, &ElaPushButton::clicked, this, &DelimiterPage::onClearText);
-    connect(m_issuesTable, &QTableWidget::itemSelectionChanged, this, &DelimiterPage::onIssueSelected);
-
-    ui::onThemeChanged(this, [this] { refreshThemeColors(); });
-    retranslateUi();
-    onAnalyze();
+    connect(m_editor, &ElaPlainTextEdit::textChanged, this, &DelimiterPage::analyze);
+    connect(m_copy, &QPushButton::clicked, this, [this] { m_frame->copy(m_editor->toPlainText()); });
+    connect(m_clear, &QPushButton::clicked, m_editor, &ElaPlainTextEdit::clear);
+    connect(m_complete, &ElaPushButton::clicked, this, [this] { m_editor->setPlainText(m_result.autoClosedText); });
+    connect(m_issues, &QTableWidget::itemSelectionChanged, this, &DelimiterPage::goToIssue);
+    ui::onThemeChanged(this, [this] { colorIssues(); });
+    retranslate();
 }
 
-void DelimiterPage::changeEvent(QEvent* event)
+void DelimiterPage::analyze()
 {
-    if (event->type() == QEvent::LanguageChange) {
-        retranslateUi();
-    }
-    ToolPage::changeEvent(event);
-}
+    const auto text = m_editor->toPlainText();
+    m_result = DelimiterEngine::analyze(text, {.checkCodeBrackets = m_brackets->isChecked(), .checkAngleBrackets = m_angles->isChecked(),
+                                               .checkQuotes = m_quotes->isChecked(), .checkChinese = m_chinese->isChecked(),
+                                               .ignoreEscaped = m_escaped->isChecked()});
+    m_more->setModified(!m_brackets->isChecked() || m_angles->isChecked() || !m_quotes->isChecked() || !m_chinese->isChecked() || !m_escaped->isChecked());
+    m_copy->setVisible(!text.isEmpty());
+    m_clear->setVisible(!text.isEmpty());
+    m_complete->setEnabled(!m_result.isBalanced && !m_result.autoClosedText.isEmpty() && m_result.autoClosedText != text);
+    showSummary();
 
-void DelimiterPage::onAnalyze()
-{
-    QString text = m_editor->toPlainText();
-
-    DelimiterCheckOptions opts;
-    opts.checkCodeBrackets = m_chkCodeBrackets->isChecked();
-    opts.checkAngleBrackets = m_chkAngleBrackets->isChecked();
-    opts.checkQuotes = m_chkQuotes->isChecked();
-    opts.checkChinese = m_chkChinese->isChecked();
-    opts.ignoreEscaped = m_chkIgnoreEscaped->isChecked();
-
-    m_lastResult = DelimiterEngine::analyze(text, opts);
-    m_copyBtn->setEnabled(!text.isEmpty());
-    m_clearBtn->setEnabled(!text.isEmpty());
-
-    // Update Status Banner
-    if (text.trimmed().isEmpty()) {
-        m_statusBanner->setText(tr("Enter or paste text to check."));
-        ui::setTone(m_statusBanner, ui::Tone::Secondary);
-        m_autoCloseBtn->setEnabled(false);
-    } else if (m_lastResult.isBalanced) {
-        m_statusBanner->setText(tr("All delimiters are balanced."));
-        ui::setTone(m_statusBanner, ui::Tone::Success);
-        m_autoCloseBtn->setEnabled(false);
-    } else {
-        m_statusBanner->setText(tr("Issues found: %1. Select an issue to jump to it.").arg(m_lastResult.issues.size()));
-        ui::setTone(m_statusBanner, ui::Tone::Danger);
-        m_autoCloseBtn->setEnabled(!m_lastResult.autoClosedText.isEmpty() && m_lastResult.autoClosedText != text);
-    }
-
-    // Highlight issues in editor
-    const auto pal = ui::activePalette();
-    QColor issueHighlight = pal.danger;
-    issueHighlight.setAlpha(pal.surfaceBg.lightness() < 128 ? 76 : 48);
-    QList<QTextEdit::ExtraSelection> extraSelections;
-    for (const auto& issue : m_lastResult.issues) {
-        QTextEdit::ExtraSelection sel;
-        sel.cursor = m_editor->textCursor();
-        sel.cursor.setPosition(issue.position);
-        sel.cursor.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
-        sel.format.setBackground(issueHighlight);
-        extraSelections.append(sel);
-    }
-    m_editor->setExtraSelections(extraSelections);
-
-    // Update Issues Table
-    m_issuesTable->setRowCount(0);
-    for (int r = 0; r < m_lastResult.issues.size(); ++r) {
-        const auto& issue = m_lastResult.issues[r];
-        m_issuesTable->insertRow(r);
-        m_issuesTable->setItem(r, 0, new QTableWidgetItem(QString::number(r + 1)));
-        m_issuesTable->setItem(r, 1, new QTableWidgetItem(tr("Line %1, column %2").arg(issue.line).arg(issue.column)));
-
-        QString typeName;
+    m_issues->setRowCount(static_cast<int>(m_result.issues.size()));
+    for (int row = 0; row < m_result.issues.size(); ++row) {
+        const auto& issue = m_result.issues[row];
+        QString type;
         QString suggestion;
         switch (issue.type) {
         case DelimiterIssueType::Unclosed:
-            typeName = tr("Unclosed");
+            type = tr("Unclosed");
             suggestion = tr("Add %1 to close %2.").arg(issue.expectedChar, issue.foundChar);
             break;
         case DelimiterIssueType::ExtraCloser:
-            typeName = tr("Extra closer");
+            type = tr("Extra closer");
             suggestion = tr("Remove the extra %1.").arg(issue.foundChar);
             break;
         case DelimiterIssueType::Mismatched:
-            typeName = tr("Mismatch");
+            type = tr("Mismatch");
             suggestion = tr("Expected %1 here.").arg(issue.expectedChar);
             break;
         }
-        auto* typeItem = new QTableWidgetItem(typeName);
-        typeItem->setForeground(QBrush(pal.danger));
-        m_issuesTable->setItem(r, 2, typeItem);
-
-        m_issuesTable->setItem(r, 3, new QTableWidgetItem(issue.foundChar));
-        auto* description = new QTableWidgetItem(suggestion);
-        description->setToolTip(suggestion);
-        m_issuesTable->setItem(r, 4, description);
+        const QStringList cells{QString::number(row + 1), tr("Line %1, column %2").arg(issue.line).arg(issue.column), type, issue.foundChar, suggestion};
+        for (int column = 0; column < cells.size(); ++column) m_issues->setItem(row, column, new QTableWidgetItem(cells[column]));
+        m_issues->item(row, 4)->setToolTip(suggestion);
     }
 
-    // Update Stats Table
-    m_statsTable->setRowCount(0);
-    for (int r = 0; r < m_lastResult.stats.size(); ++r) {
-        const auto& stat = m_lastResult.stats[r];
-        m_statsTable->insertRow(r);
-        m_statsTable->setItem(r, 0, new QTableWidgetItem(QStringLiteral("%1 %2").arg(stat.opener, stat.closer)));
-        m_statsTable->setItem(r, 1, new QTableWidgetItem(QString("%1 / %2").arg(stat.openCount).arg(stat.closeCount)));
-
-        QString balText;
-        if (stat.balance == 0) {
-            balText = tr("Balanced");
-        } else if (stat.balance > 0) {
-            balText = tr("Missing %1 closers").arg(stat.balance);
-        } else {
-            balText = tr("Extra closers: %1").arg(-stat.balance);
-        }
-        auto* balItem = new QTableWidgetItem(balText);
-        if (stat.balance != 0) {
-            balItem->setForeground(QBrush(pal.warning));
-        }
-        m_statsTable->setItem(r, 2, balItem);
+    m_pairs->setRowCount(static_cast<int>(m_result.stats.size()));
+    for (int row = 0; row < m_result.stats.size(); ++row) {
+        const auto& pair = m_result.stats[row];
+        const QStringList cells{pair.opener + ' ' + pair.closer, QString("%1 / %2").arg(pair.openCount).arg(pair.closeCount),
+                                pair.balance == 0 ? tr("Balanced") : pair.balance > 0 ? tr("Missing %1 closers").arg(pair.balance)
+                                                                                      : tr("Extra closers: %1").arg(-pair.balance)};
+        for (int column = 0; column < cells.size(); ++column) m_pairs->setItem(row, column, new QTableWidgetItem(cells[column]));
     }
+    colorIssues();
 }
 
-void DelimiterPage::refreshThemeColors()
+void DelimiterPage::showSummary()
 {
-    const auto pal = ui::activePalette();
-    QColor issueHighlight = pal.danger;
-    issueHighlight.setAlpha(pal.surfaceBg.lightness() < 128 ? 76 : 48);
-
-    QList<QTextEdit::ExtraSelection> extraSelections;
-    for (const auto& issue : m_lastResult.issues) {
-        QTextEdit::ExtraSelection sel;
-        sel.cursor = m_editor->textCursor();
-        sel.cursor.setPosition(issue.position);
-        sel.cursor.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
-        sel.format.setBackground(issueHighlight);
-        extraSelections.append(sel);
-    }
-    m_editor->setExtraSelections(extraSelections);
-
-    for (int r = 0; r < m_issuesTable->rowCount(); ++r) {
-        if (auto* item = m_issuesTable->item(r, 2)) {
-            item->setForeground(QBrush(pal.danger));
-        }
-    }
-    for (int r = 0; r < m_statsTable->rowCount() && r < m_lastResult.stats.size(); ++r) {
-        if (auto* item = m_statsTable->item(r, 2)) {
-            if (m_lastResult.stats[r].balance != 0) {
-                item->setForeground(QBrush(pal.warning));
-            } else {
-                item->setData(Qt::ForegroundRole, QVariant());
-            }
-        }
-    }
+    if (m_editor->toPlainText().trimmed().isEmpty()) m_frame->setStatus(tr("Enter or paste text to check."));
+    else if (m_result.isBalanced) m_frame->setStatus(tr("All delimiters are balanced."), ui::Tone::Success);
+    else m_frame->setStatus(tr("Issues found: %1. Select an issue to jump to it.").arg(m_result.issues.size()), ui::Tone::Danger);
 }
 
-void DelimiterPage::onIssueSelected()
+void DelimiterPage::colorIssues()
 {
-    int row = m_issuesTable->currentRow();
-    if (row >= 0 && row < m_lastResult.issues.size()) {
-        const auto& issue = m_lastResult.issues[row];
-        QTextCursor cur = m_editor->textCursor();
-        cur.setPosition(issue.position);
-        cur.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
-        m_editor->setTextCursor(cur);
-        m_editor->centerCursor();
-        m_scroll->ensureWidgetVisible(m_editor, 0, 8);
-        m_editor->setFocus();
+    const auto palette = ui::activePalette();
+    auto highlight = palette.danger;
+    highlight.setAlpha(palette.surfaceBg.lightness() < 128 ? 76 : 48);
+    QList<QTextEdit::ExtraSelection> selections;
+    for (const auto& issue : m_result.issues) {
+        QTextEdit::ExtraSelection selection;
+        selection.cursor = m_editor->textCursor();
+        selection.cursor.setPosition(issue.position);
+        selection.cursor.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
+        selection.format.setBackground(highlight);
+        selections << selection;
     }
+    m_editor->setExtraSelections(selections);
+    for (int row = 0; row < m_issues->rowCount(); ++row) m_issues->item(row, 2)->setForeground(palette.danger);
+    for (int row = 0; row < m_pairs->rowCount(); ++row)
+        if (m_result.stats[row].balance != 0) m_pairs->item(row, 2)->setForeground(palette.warning);
 }
 
-void DelimiterPage::onAutoClose()
+void DelimiterPage::goToIssue()
 {
-    if (!m_lastResult.autoClosedText.isEmpty()) {
-        m_editor->setPlainText(m_lastResult.autoClosedText);
-    }
+    const int row = m_issues->currentRow();
+    if (row < 0 || row >= m_result.issues.size() || m_issues->selectedItems().isEmpty()) return;
+    auto cursor = m_editor->textCursor();
+    cursor.setPosition(m_result.issues[row].position);
+    cursor.setPosition(m_result.issues[row].position + 1, QTextCursor::KeepAnchor);
+    m_editor->setTextCursor(cursor);
+    m_editor->centerCursor();
+    m_editor->setFocus();
 }
 
-void DelimiterPage::onLoadSample()
+QString DelimiterPage::sample(const int index)
 {
-    QString sample;
-    switch (m_sampleIdx % 3) {
-    case 0:
-        sample = tr("{\n"
-                    "    \"service\": \"toolbox\",\n"
-                    "    \"active\": true,\n"
-                    "    \"items\": [\n"
-                    "        {\"id\": 1, \"name\": \"regex\"},\n"
-                    "        {\"id\": 2, \"name\": \"case\"\n"
-                    "    ]\n"
-                    "    // Note: missing closing brace '}' at the end");
-        break;
-    case 1:
-        sample = tr("void calculate(int x, int y) {\n"
-                    "    int result = (x + y * [10 - 2);\n"
-                    "    // Note: the line above has mismatched and unclosed brackets!\n"
-                    "    return result;\n"
-                    "}");
-        break;
-    case 2:
-        sample = tr("【System Notice】\n"
-                    "Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.\n"
-                    "Notice the opening double quote in this sentence is not closed.");
-        break;
-    }
-    m_sampleIdx++;
-    m_editor->setPlainText(sample);
+    if (index == 0)
+        return tr("{\n"
+                  "    \"service\": \"toolbox\",\n"
+                  "    \"active\": true,\n"
+                  "    \"items\": [\n"
+                  "        {\"id\": 1, \"name\": \"regex\"},\n"
+                  "        {\"id\": 2, \"name\": \"case\"\n"
+                  "    ]\n"
+                  "    // Note: missing closing brace '}' at the end");
+    if (index == 1)
+        return tr("void calculate(int x, int y) {\n"
+                  "    int result = (x + y * [10 - 2);\n"
+                  "    // Note: the line above has mismatched and unclosed brackets!\n"
+                  "    return result;\n"
+                  "}");
+    return tr("【System Notice】\n"
+              "Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.\n"
+              "Notice the opening double quote in this sentence is not closed.");
 }
 
-void DelimiterPage::onCopyText()
+void DelimiterPage::retranslate()
 {
-    QString text = m_editor->toPlainText();
-    if (!text.isEmpty()) {
-        QGuiApplication::clipboard()->setText(text);
-        m_copyBtn->setText(tr("Copied"));
-        QTimer::singleShot(1200, m_copyBtn, [btn = m_copyBtn]() {
-            if (btn) btn->setText(tr("Copy"));
-        });
-    }
-}
-
-void DelimiterPage::onClearText()
-{
-    m_editor->clear();
-    onAnalyze();
-}
-
-void DelimiterPage::retranslateUi()
-{
-    m_title->setText(tr("Delimiter Checker"));
-    m_description->setText(tr("Find unbalanced brackets or quotes in text or code."));
-
-    m_chkCodeBrackets->setText(tr("Brackets () [] {}"));
-    m_chkAngleBrackets->setText(tr("Angle brackets <>"));
-    m_chkQuotes->setText(tr("Quotes"));
-    m_chkChinese->setText(tr("Chinese punctuation"));
-    m_chkIgnoreEscaped->setText(tr("Ignore escaped characters"));
-
-    m_autoCloseBtn->setText(tr("Complete pairs"));
-    m_loadSampleBtn->setText(tr("Load example"));
-    m_copyBtn->setText(tr("Copy"));
-    m_clearBtn->setText(tr("Clear"));
-
-    m_tabWidget->setTabText(0, tr("Issues"));
-    m_tabWidget->setTabText(1, tr("Pair counts"));
-
-    m_issuesTable->setHorizontalHeaderLabels({tr("#"), tr("Location"), tr("Type"), tr("Character"), tr("Suggestion")});
-    m_statsTable->setHorizontalHeaderLabels({tr("Pair"), tr("Open / close"), tr("Status")});
-
-    onAnalyze();
+    m_frame->setTitle(tr("Delimiter Checker"), tr("Finds brackets and quotes without a partner in text or code while you type. Choose which kinds to check under More options."));
+    m_textPane.title->setText(tr("Text or code"));
+    m_editor->setPlaceholderText(tr("Enter or paste text to check."));
+    m_examples->setText(tr("Examples"));
+    m_exampleActions[0]->setText("JSON");
+    m_exampleActions[1]->setText("C++");
+    m_exampleActions[2]->setText(tr("Chinese text"));
+    m_copy->setText(tr("Copy"));
+    m_clear->setText(tr("Clear"));
+    m_brackets->setText(tr("Brackets () [] {}"));
+    m_quotes->setText(tr("Quotes"));
+    m_chinese->setText(tr("Chinese punctuation"));
+    m_angles->setText(tr("Angle brackets <>"));
+    m_escaped->setText(tr("Ignore escaped characters"));
+    m_resultPane.title->setText(tr("Result"));
+    m_view->setText(0, tr("Issues"));
+    m_view->setText(1, tr("Pair counts"));
+    m_issues->setHorizontalHeaderLabels({tr("#"), tr("Location"), tr("Type"), tr("Character"), tr("Suggestion")});
+    m_pairs->setHorizontalHeaderLabels({tr("Pair"), tr("Open / close"), tr("Status")});
+    ui::setButtonText(m_complete, tr("Complete pairs"));
+    analyze();
 }
 
 } // namespace delimiter_tool

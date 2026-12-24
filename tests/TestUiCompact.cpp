@@ -114,7 +114,7 @@ constexpr struct {
     {"progress_gallery", createToolPage<progress_gallery::ProgressGalleryPage>, 0},
     {"obfuscation", createToolPage<obfuscation::ObfuscationPage>, 0, true},
     {"case", createToolPage<case_converter::CasePage>, 0},
-    {"delimiter", createToolPage<delimiter_tool::DelimiterPage>, 2},
+    {"delimiter", createToolPage<delimiter_tool::DelimiterPage>, 0},
     {"base64", createToolPage<Base64Page>, 0},
     {"mojibake", createToolPage<MojibakePage>, 0},
     {"text.style_converter", createToolPage<TextStylePage>, 0},
@@ -276,20 +276,17 @@ void TestUi::compactToolPages()
     if (spec.tabs == 0) {
         if (id == "url") {
             auto* input = page->findChild<ElaPlainTextEdit*>("urlInput");
-            auto* decode = page->findChild<ElaPushButton*>("urlDeepDecode");
-            auto* candidate = page->findChild<QLabel*>("urlUtf8Candidate");
-            auto* samples = page->findChild<ElaComboBox*>("urlSamples");
-            QVERIFY(input && decode && candidate && samples);
-            QCOMPARE(samples->count(), 4);
-            QVERIFY(!samples->currentText().isEmpty());
-            QVERIFY(QMetaObject::invokeMethod(samples, "activated", Q_ARG(int, 2)));
-            QCOMPARE(samples->currentIndex(), 0);
+            auto* decode = page->findChild<QPushButton*>("urlDeepDecode");
+            auto* candidate = page->findChild<QLineEdit*>("urlUtf8Candidate");
+            auto* samples = page->findChild<QPushButton*>("urlSamples");
+            QVERIFY(input && decode && candidate && samples && samples->menu());
+            QCOMPARE(samples->menu()->actions().size(), 3);
+            samples->menu()->actions()[1]->trigger();
             QCOMPARE(input->toPlainText(), QString("%C4%E3%BA%C3%CA%C0%BD%E7"));
             const QString sample(350, 'a');
             input->setPlainText(sample);
             decode->click();
             QCOMPARE(candidate->text(), sample);
-            QCOMPARE(candidate->textFormat(), Qt::PlainText);
         } else if (id == "case") {
             auto* input = page->findChild<ElaPlainTextEdit*>("caseInputText");
             auto* uppercase = page->findChild<ElaPlainTextEdit*>("casePreview0");

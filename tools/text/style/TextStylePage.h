@@ -3,6 +3,7 @@
 #include "TextStyleEngine.h"
 #include "TextStyleRestore.h"
 #include "ai/AiService.h"
+#include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -10,15 +11,14 @@
 #include <optional>
 class QJsonObject;
 namespace ai { class AiService; }
-class QCheckBox;
+class ElaCheckBox;
 class AppSettings;
 class ElaPlainTextEdit;
 class ElaLineEdit;
 class ElaComboBox;
 class ElaPushButton;
-class ElaIconButton;
 class QLabel;
-class QBoxLayout;
+class QPushButton;
 class QGridLayout;
 namespace ui { class FunProgressBar; }
 class TextStylePage : public ToolPage {
@@ -31,7 +31,6 @@ public:
     void setRunner(Runner runner) { m_runner = std::move(runner); }
     void setClipboardWriter(std::function<bool(const QString&)> writer) { m_clipboardWriter = std::move(writer); }
 protected:
-    void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 private:
     struct VariantBatch {
@@ -49,7 +48,7 @@ private:
     void run();
     void randomizeSeed();
     void refresh();
-    void retranslate();
+    void retranslate() override;
     void savePreferences();
     bool restoring() const;
     bool busy() const;
@@ -57,6 +56,8 @@ private:
     void runAi();
     void showOutput();
     void refreshAi();
+    void selectMode(bool restore);
+    void arrangeChoices();
     AppSettings* m_settings;
     textstyle::Loaded m_loaded;
     QList<textstyle::Loaded> m_builtins;
@@ -84,21 +85,34 @@ private:
     bool m_clipboardFailed = false;
     std::function<bool(const QString&)> m_clipboardWriter;
     Runner m_runner;
-    ElaPlainTextEdit *m_input, *m_output;
+    ui::ToolFrame* m_frame;
+    ui::Segmented* m_modes;
+    QWidget* m_presetArea;
+    QLabel *m_styleLabel, *m_presetLabel;
     ElaComboBox *m_styles, *m_presets;
+    ui::Pane m_inputPane, m_outputPane;
+    ElaPlainTextEdit *m_input, *m_output;
+    QPushButton *m_clear, *m_copy;
+    // Local result or AI suggestion, once there is a suggestion.
+    ui::Segmented* m_views;
+
+    ui::MoreOptions* m_more;
+    QWidget *m_styleOptions, *m_customArea;
+    QLabel *m_seedLabel, *m_protectedLabel;
     ElaLineEdit *m_seed, *m_protectedWords;
-    ElaPushButton *m_convert, *m_randomConvert, *m_cancel, *m_clear, *m_copy, *m_copySeed;
-    ElaIconButton* m_randomSeed;
-    ElaPushButton *m_encodeMode, *m_restoreMode, *m_aiRun, *m_aiCancel, *m_localView, *m_aiView;
-    std::array<ElaPushButton*,5> m_restoreChoices;
-    std::array<ElaPushButton*,4> m_variantButtons;
-    QWidget *m_seedArea, *m_restoreArea, *m_customArea, *m_variantArea;
-    QCheckBox *m_removeWrappers, *m_liveConvert, *m_useCustomRules;
-    QCheckBox *m_groupCore, *m_groupExtended, *m_groupExpressive, *m_groupDictionary, *m_decorationsCheck;
-    QLabel *m_aiHint, *m_aiStatus, *m_protectedLabel, *m_variantLabel;
-    QLabel *m_title, *m_description, *m_styleLabel, *m_presetLabel, *m_inputLabel, *m_outputLabel, *m_status, *m_seedLabel;
-    QBoxLayout* m_columns = nullptr;
-    QGridLayout* m_restoreChoiceLayout = nullptr;
-    QGridLayout* m_variantLayout = nullptr;
+    QPushButton *m_randomSeed, *m_copySeed;
+    ElaCheckBox *m_removeWrappers, *m_liveConvert, *m_useCustomRules;
+    ElaCheckBox *m_groupCore, *m_groupExtended, *m_groupExpressive, *m_groupDictionary, *m_decorationsCheck;
+
+    QWidget *m_restoreArea, *m_variantArea;
+    QLabel* m_variantLabel;
+    QGridLayout *m_restoreChoiceLayout, *m_variantLayout;
+    std::array<ElaPushButton*, 5> m_restoreChoices{};
+    std::array<QPushButton*, 4> m_variantButtons{};
+
+    QPushButton *m_aiRun, *m_aiCancel;
+    QLabel *m_aiHint, *m_aiStatus;
+    QPushButton* m_cancel;
+    ElaPushButton *m_convert, *m_randomConvert;
     ui::FunProgressBar* m_aiProgress = nullptr;
 };

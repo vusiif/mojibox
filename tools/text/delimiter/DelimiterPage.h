@@ -1,15 +1,15 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "DelimiterTypes.h"
-#include <QList>
+#include "ToolFrame.h"
+#include <array>
 
+class ElaCheckBox;
 class ElaPlainTextEdit;
 class ElaPushButton;
-class ElaCheckBox;
-class QLabel;
-class QScrollArea;
+class QAction;
+class QPushButton;
 class QTableWidget;
-class QTabWidget;
 
 namespace delimiter_tool {
 
@@ -18,45 +18,36 @@ class DelimiterPage : public ToolPage {
 public:
     explicit DelimiterPage(QWidget* parent = nullptr);
 
-protected:
-    void changeEvent(QEvent* event) override;
-
-private slots:
-    void onAnalyze();
-    void onAutoClose();
-    void onLoadSample();
-    void onCopyText();
-    void onClearText();
-    void onIssueSelected();
-
 private:
-    void retranslateUi();
-    void refreshThemeColors();
+    void retranslate() override;
+    void analyze();
+    void showSummary();
+    void colorIssues();
+    void goToIssue();
+    [[nodiscard]] static QString sample(int index);
 
-    QLabel* m_title = nullptr;
-    QLabel* m_description = nullptr;
-    QLabel* m_statusBanner = nullptr;
-    QScrollArea* m_scroll = nullptr;
+    ui::ToolFrame* m_frame;
+    ui::Pane m_textPane;
+    ui::Pane m_resultPane;
+    ElaPlainTextEdit* m_editor;
+    QPushButton* m_examples;
+    std::array<QAction*, 3> m_exampleActions{};
+    QPushButton* m_copy;
+    QPushButton* m_clear;
 
-    ElaCheckBox* m_chkCodeBrackets = nullptr;
-    ElaCheckBox* m_chkAngleBrackets = nullptr;
-    ElaCheckBox* m_chkQuotes = nullptr;
-    ElaCheckBox* m_chkChinese = nullptr;
-    ElaCheckBox* m_chkIgnoreEscaped = nullptr;
+    ui::MoreOptions* m_more;
+    ElaCheckBox* m_brackets;
+    ElaCheckBox* m_angles;
+    ElaCheckBox* m_quotes;
+    ElaCheckBox* m_chinese;
+    ElaCheckBox* m_escaped;
 
-    ElaPushButton* m_autoCloseBtn = nullptr;
-    ElaPushButton* m_loadSampleBtn = nullptr;
-    ElaPushButton* m_copyBtn = nullptr;
-    ElaPushButton* m_clearBtn = nullptr;
+    ui::Segmented* m_view;
+    QTableWidget* m_issues;
+    QTableWidget* m_pairs;
+    ElaPushButton* m_complete;
 
-    ElaPlainTextEdit* m_editor = nullptr;
-
-    QTabWidget* m_tabWidget = nullptr;
-    QTableWidget* m_issuesTable = nullptr;
-    QTableWidget* m_statsTable = nullptr;
-
-    DelimiterCheckResult m_lastResult;
-    int m_sampleIdx = 0;
+    DelimiterCheckResult m_result;
 };
 
 } // namespace delimiter_tool
