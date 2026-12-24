@@ -273,6 +273,9 @@ void TimePage::retranslate() {
     m_zoneInput.title->setText(tr("Convert"));
     m_sourceZoneLabel->setText(tr("From"));
     m_sourceTimeLabel->setText(tr("Time"));
+    const auto zones = TimeCalculator::getMajorTimezones();
+    for (auto* combo : {m_sourceZone, m_targetZone})
+        for (int i = 0; i < combo->count(); ++i) combo->setItemText(i, zones[i].displayName);
     m_targetZoneLabel->setText(tr("To"));
     m_swapZones->setText(tr("Swap"));
     m_zoneResult.title->setText(tr("Result"));

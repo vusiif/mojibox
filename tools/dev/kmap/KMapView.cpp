@@ -56,20 +56,8 @@ void KMapView::setCellStates(const std::vector<CellState>& states) {
     update();
 }
 
-void KMapView::setCellState(int minterm, CellState state) {
-    if (minterm >= 0 && minterm < static_cast<int>(m_cellStates.size())) {
-        m_cellStates[minterm] = state;
-        update();
-    }
-}
-
 void KMapView::setSolution(const KMapSolution& sol) {
     m_solution = sol;
-    update();
-}
-
-void KMapView::setHighlightedImplicant(int index) {
-    m_highlightedImplicant = index;
     update();
 }
 

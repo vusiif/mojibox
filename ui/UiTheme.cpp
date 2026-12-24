@@ -23,8 +23,6 @@
 #include <QPixmap>
 #include <QPointer>
 #include <QStyle>
-#include <QTabWidget>
-#include <QTabBar>
 #include <QScrollArea>
 #include <QTableWidget>
 #include <QHeaderView>
@@ -195,15 +193,11 @@ void applyGlobalStyleSheet()
 
     const QString basicBorder = p.border.name();
     const QString basicText = p.textPrimary.name();
-    const QString basicDetailsText = p.textSecondary.name();
     const QString primaryNormal = p.primary.name();
     const QString selectedText = p.primaryText.name();
     const QString inputBase = p.surfaceBg.name();
     const QString cardBg = p.surfaceBg.name();
 
-    const QString tabUnselectedBg = p.wellBg.name();
-    const QString tabHoverBg = theme::ThemeColorMath::blend(p.wellBg, p.surfaceBg, 0.5).name();
-    const QString tabSelectedBg = p.surfaceBg.name();
     const QString tableAltRowBg = isDark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)";
     const QString headerBg = p.wellBg.name();
     const QString scrollTrack = p.shellBg.name();
@@ -212,77 +206,37 @@ void applyGlobalStyleSheet()
     QString qss = QString(R"(
         /* Global Cards */
         QFrame[card="true"] {
-            background: %14;
-            border: %18px solid %1;
-            border-radius: %17px;
-        }
-
-        /* Global TabWidget & TabBar */
-        QTabWidget {
-            background: transparent;
-        }
-        QTabWidget::pane {
-            border: %18px solid %1;
-            background: transparent;
-            border-radius: %17px;
-            top: -1px;
-        }
-        QTabBar {
-            background: transparent;
-            qproperty-drawBase: 0;
-        }
-        QTabBar::tab {
-            background: %2;
-            color: %3;
-            border: %18px solid %1;
-            border-bottom: 2px solid transparent;
-            border-top-left-radius: %16px;
-            border-top-right-radius: %16px;
-            padding: 7px 12px;
-            margin-right: 4px;
-            font-size: 13px;
-            font-weight: 500;
-        }
-        QTabBar::tab:hover {
-            background: %4;
-            color: %5;
-        }
-        QTabBar::tab:selected {
-            background: %6;
-            color: %5;
-            border-bottom: 2px solid %7;
-            font-weight: bold;
-        }
-        QTabBar::tab:!selected {
-            margin-top: 2px;
+            background: %10;
+            border: %14px solid %1;
+            border-radius: %13px;
         }
 
         /* Global TableWidget & TableView */
         QTableWidget, QTableView {
             background-color: transparent;
-            alternate-background-color: %8;
-            color: %5;
+            alternate-background-color: %4;
+            color: %2;
             gridline-color: %1;
-            border: %18px solid %1;
-            border-radius: %16px;
-            selection-background-color: %7;
-            selection-color: %12;
+            border: %14px solid %1;
+            border-radius: %12px;
+            selection-background-color: %3;
+            selection-color: %8;
         }
         QTableWidget::item, QTableView::item {
             padding: 4px 8px;
             border: none;
-            color: %5;
+            color: %2;
         }
         QTableWidget::item:selected, QTableView::item:selected {
-            background-color: %7;
-            color: %12;
+            background-color: %3;
+            color: %8;
         }
         QHeaderView {
             background: transparent;
         }
         QHeaderView::section {
-            background-color: %9;
-            color: %5;
+            background-color: %5;
+            color: %2;
             padding: 5px 8px;
             border: none;
             border-right: 1px solid %1;
@@ -291,21 +245,21 @@ void applyGlobalStyleSheet()
             font-size: 12px;
         }
         QTableCornerButton::section {
-            background-color: %9;
+            background-color: %5;
             border: none;
             border-right: 1px solid %1;
             border-bottom: 1px solid %1;
         }
 
         QDateTimeEdit {
-            background-color: %13;
-            color: %5;
-            border: %18px solid %1;
-            border-radius: %16px;
+            background-color: %9;
+            color: %2;
+            border: %14px solid %1;
+            border-radius: %12px;
             padding: 4px 8px;
         }
         QDateTimeEdit:focus {
-            border-color: %7;
+            border-color: %3;
         }
         QDateTimeEdit::drop-down {
             border: none;
@@ -318,10 +272,10 @@ void applyGlobalStyleSheet()
         }
         QDateTimeEdit QLineEdit {
             background-color: transparent;
-            color: %5;
+            color: %2;
         }
         QCalendarWidget QTableView {
-            background-color: %13;
+            background-color: %9;
             border: none;
             border-radius: 0;
         }
@@ -332,18 +286,18 @@ void applyGlobalStyleSheet()
 
         /* Modern Flat ScrollBar */
         QScrollBar:vertical {
-            background: %10;
+            background: %6;
             width: 8px;
             margin: 0px;
-            border-radius: %15px;
+            border-radius: %11px;
         }
         QScrollBar::handle:vertical {
-            background: %11;
+            background: %7;
             min-height: 24px;
-            border-radius: %15px;
+            border-radius: %11px;
         }
         QScrollBar::handle:vertical:hover {
-            background: %7;
+            background: %3;
         }
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
             height: 0px;
@@ -353,41 +307,37 @@ void applyGlobalStyleSheet()
             background: none;
         }
         QScrollBar:horizontal {
-            background: %10;
+            background: %6;
             height: 8px;
             margin: 0px;
-            border-radius: %15px;
+            border-radius: %11px;
         }
         QScrollBar::handle:horizontal {
-            background: %11;
+            background: %7;
             min-width: 24px;
-            border-radius: %15px;
+            border-radius: %11px;
         }
         QScrollBar::handle:horizontal:hover {
-            background: %7;
+            background: %3;
         }
         QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
             width: 0px;
         }
     )")
     .arg(basicBorder)           // %1
-    .arg(tabUnselectedBg)       // %2
-    .arg(basicDetailsText)      // %3
-    .arg(tabHoverBg)            // %4
-    .arg(basicText)             // %5
-    .arg(tabSelectedBg)         // %6
-    .arg(primaryNormal)         // %7
-    .arg(tableAltRowBg)         // %8
-    .arg(headerBg)              // %9
-    .arg(scrollTrack)           // %10
-    .arg(scrollThumb)           // %11
-    .arg(selectedText)          // %12
-    .arg(inputBase)             // %13
-    .arg(cardBg)                // %14
-    .arg(m.radiusSm)            // %15
-    .arg(m.radiusMd)            // %16
-    .arg(m.radiusLg)            // %17
-    .arg(m.borderWidth);        // %18
+    .arg(basicText)             // %2
+    .arg(primaryNormal)         // %3
+    .arg(tableAltRowBg)         // %4
+    .arg(headerBg)              // %5
+    .arg(scrollTrack)           // %6
+    .arg(scrollThumb)           // %7
+    .arg(selectedText)          // %8
+    .arg(inputBase)             // %9
+    .arg(cardBg)                // %10
+    .arg(m.radiusSm)            // %11
+    .arg(m.radiusMd)            // %12
+    .arg(m.radiusLg)            // %13
+    .arg(m.borderWidth);        // %14
 
     // Buttons and frames of ToolFrame pages.
     const int buttonRadius = m.buttonStyle == QLatin1String("industrial") ? std::min(m.radiusSm, 2)
@@ -813,18 +763,6 @@ ui::ScrollPage ui::makeToolPageScroll(QWidget* page, const QMargins& margins, co
     return {scroll, content, layout};
 }
 
-void ui::styleTabWidget(QTabWidget* tabWidget)
-{
-    tabWidget->setDocumentMode(false);
-    tabWidget->setTabsClosable(false);
-    tabWidget->setMovable(false);
-    tabWidget->setUsesScrollButtons(true);
-    tabWidget->setElideMode(Qt::ElideNone);
-    auto* bar = tabWidget->tabBar();
-    bar->setExpanding(false);
-    bar->setCursor(Qt::PointingHandCursor);
-}
-
 void ui::styleTableWidget(QTableWidget* tableWidget)
 {
     tableWidget->setFrameShape(QFrame::NoFrame);
@@ -832,8 +770,6 @@ void ui::styleTableWidget(QTableWidget* tableWidget)
     tableWidget->setShowGrid(true);
     tableWidget->verticalHeader()->setVisible(false);
 }
-
-QString ui::tabText(const QString& text) { return QString(text).replace('&', "&&"); }
 
 void ui::setButtonText(ElaPushButton* button, const QString& text)
 {

@@ -32,7 +32,6 @@ public:
     int minimum() const { return m_minimum; }
     int maximum() const { return m_maximum; }
     void setTextVisible(bool visible);
-    void setStatusPrefix(const QString& text);
 
     // Style & playback control
     DisplayMode displayMode() const { return m_mode; }
@@ -90,7 +89,6 @@ private:
     int m_maximum = 100;
     int m_value = 0;
     bool m_textVisible = false;
-    QString m_statusPrefix;
 
     bool m_paused = false;
     bool m_viewportVisible = true;

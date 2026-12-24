@@ -95,13 +95,6 @@ void FunProgressBar::setTextVisible(const bool visible)
     update();
 }
 
-void FunProgressBar::setStatusPrefix(const QString& text)
-{
-    if (m_statusPrefix == text) return;
-    m_statusPrefix = text;
-    update();
-}
-
 void FunProgressBar::setStyleOverride(const QString& styleId)
 {
     const QString trimmed = styleId.trimmed();
@@ -352,21 +345,6 @@ void FunProgressBar::paintEvent(QPaintEvent* event)
             p.drawText(pill, Qt::AlignCenter, badge);
             p.restore();
             r.setRight(std::max(r.left() + 40.0, bx - 6.0));
-        }
-
-        // Optional status prefix tag on far left if wide enough
-        if (!m_statusPrefix.isEmpty() && r.width() > 260.0) {
-            const QFont sf = ui::monoFont(8, false);
-            const QFontMetricsF fm(sf);
-            const QString elided = fm.elidedText(m_statusPrefix, Qt::ElideRight, 110.0);
-            const double sw = fm.horizontalAdvance(elided) + 10.0;
-            const QRectF sr(r.left() + 4.0, r.top(), sw, r.height());
-            p.save();
-            p.setFont(sf);
-            p.setPen(pal.inkMuted);
-            p.drawText(sr, Qt::AlignVCenter | Qt::AlignLeft, elided);
-            p.restore();
-            r.setLeft(sr.right() + 4.0);
         }
     }
 

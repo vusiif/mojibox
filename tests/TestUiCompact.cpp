@@ -28,7 +28,6 @@
 #include <QStackedWidget>
 #include <QStyleOptionViewItem>
 #include <QTabBar>
-#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTreeView>
@@ -417,17 +416,7 @@ void TestUi::compactToolPages()
         }
         return;
     }
-    auto* tabs = page->findChild<QTabWidget*>();
-    QVERIFY(tabs);
-    QCOMPARE(tabs->count(), spec.tabs);
-    QVERIFY(!tabs->tabsClosable());
-    QVERIFY(!tabs->isMovable());
-    QVERIFY(tabs->usesScrollButtons());
-    for (int tab = 0; tab < tabs->count(); ++tab) {
-        tabs->setCurrentIndex(tab);
-        QTRY_VERIFY_WITH_TIMEOUT(tabs->currentWidget()->isVisibleTo(page), 800);
-        QTRY_COMPARE_WITH_TIMEOUT(scroll->horizontalScrollBar()->maximum(), 0, 800);
-    }
+    QVERIFY2(false, "a page with modes needs its mode switcher in the title line");
 }
 
 void TestUi::timeCalendarDisplay_data()

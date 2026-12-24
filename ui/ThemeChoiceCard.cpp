@@ -86,15 +86,6 @@ void ThemeChoiceCard::setDarkMode(const bool dark)
     refreshStyle();
 }
 
-void ThemeChoiceCard::setDisplayName(const QString& displayName)
-{
-    m_displayName = displayName;
-    setToolTip(displayName);
-    m_badge->setText(localizedShellName(m_shellId));
-    setAccessibleName(QStringLiteral("%1 (%2)").arg(m_displayName, localizedShellName(m_shellId)));
-    updateElidedName();
-}
-
 void ThemeChoiceCard::refreshStyle()
 {
     const auto p = ui::activePalette();

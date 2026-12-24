@@ -27,6 +27,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
@@ -41,7 +42,6 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QSet>
-#include <QTabWidget>
 #include <QThread>
 
 namespace {
@@ -83,8 +83,7 @@ QJsonArray inspect(QWidget* window, QWidget* page)
                 const bool isControl = qobject_cast<QAbstractButton*>(child)
                     || qobject_cast<QComboBox*>(child)
                     || qobject_cast<QLineEdit*>(child)
-                    || qobject_cast<QPlainTextEdit*>(child)
-                    || qobject_cast<QTabWidget*>(child);
+                    || qobject_cast<QPlainTextEdit*>(child);
                 if (!isCardOrHero && !isControl) continue;
                 const QRect r(child->mapTo(area->viewport(), QPoint(0, 0)), child->size());
                 if (r.right() > vp.right() + 1)
@@ -137,6 +136,16 @@ QJsonArray inspect(QWidget* window, QWidget* page)
     // A widget whose painting stays switched off looks empty.
     for (auto* child : page->findChildren<QWidget*>())
         if (child->isVisibleTo(window) && child->testAttribute(Qt::WA_ForceUpdatesDisabled)) add("not-painted", child, {});
+    // Parts laid out for an earlier size cut their content off.
+    for (auto* part : page->findChildren<QWidget*>()) {
+        if (!part->layout() || !part->isVisibleTo(window)) continue;
+        auto need = part->layout()->totalMinimumSize();
+        // Wrapped text needs less height the wider it is.
+        if (part->layout()->hasHeightForWidth()) need.setHeight(qMin(need.height(), part->layout()->minimumHeightForWidth(part->width())));
+        // The thicker border of a selected card takes up to 2 px.
+        if (need.height() > part->height() + 2 || need.width() > part->width() + 2)
+            add("squeezed", part, QString("needs %1x%2, has %3x%4").arg(need.width()).arg(need.height()).arg(part->width()).arg(part->height()));
+    }
     // One main button, in view without scrolling.
     QList<QWidget*> mains;
     for (auto* button : page->findChildren<QAbstractButton*>())
@@ -215,6 +224,8 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
         dropInto("batchTree", files.filePath("mixed"));
         dropInto("filenameTree", files.filePath("mixed"));
         settle(2500);
+    } else if (id == "text.case_converter") {
+        if (auto* input = page->findChild<QPlainTextEdit*>("caseInputText")) input->setPlainText("Hello World example");
     } else if (id == "encoding.base64") {
         if (auto* input = page->findChild<QPlainTextEdit*>("inputText")) input->setPlainText(QStringLiteral("你好，Toolbox！"));
     } else if (id == "dev.tree") {
@@ -344,17 +355,20 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
 
 int main(int argc, char* argv[])
 {
-    QMap<QString, QVariant> saved;
-    {
-        const QSettings store("Toolbox", "Toolbox");
-        for (const auto& key : store.allKeys()) saved.insert(key, store.value(key));
-    }
-    const auto restore = qScopeGuard([&saved] {
-        QSettings store("Toolbox", "Toolbox");
-        store.clear();
-        for (auto it = saved.cbegin(); it != saved.cend(); ++it) store.setValue(it.key(), it.value());
-        store.sync();
-    });
+    // The copy stays in the registry until the end, so the next run can undo a crash of this one.
+    const auto copyAll = [](const QString& from, const QString& to) {
+        const QSettings source("Toolbox", from);
+        QSettings target("Toolbox", to);
+        target.clear();
+        for (const auto& key : source.allKeys()) target.setValue(key, source.value(key));
+        target.sync();
+        return target.status() == QSettings::NoError;
+    };
+    const QString live = "Toolbox", backup = "UiGalleryBackup";
+    const auto finished = [&backup] { return QSettings("Toolbox", backup).allKeys().isEmpty(); };
+    if (!finished()) { qWarning("UiGallery: restoring the settings from before a crash"); copyAll(backup, live); }
+    else if (!copyAll(live, backup)) { qCritical("UiGallery: cannot save the settings"); return 1; }
+    const auto restore = qScopeGuard([&] { if (!finished() && copyAll(backup, live)) QSettings("Toolbox", backup).clear(); });
     Application app(argc, argv);
     const auto args = QCoreApplication::arguments();
     const bool themesMode = args.contains(QStringLiteral("--themes"));

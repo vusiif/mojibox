@@ -51,14 +51,6 @@ void DiceDisplayWidget::setRollBatch(const RollBatch& batch, bool animate) {
     }
 }
 
-void DiceDisplayWidget::clearDice() {
-    m_animTimer->stop();
-    m_displayDice.clear();
-    m_finalBatch = {};
-    setMinimumHeight(canvasHeight());
-    update();
-}
-
 void DiceDisplayWidget::onAnimTick() {
     --m_animTicksLeft;
 

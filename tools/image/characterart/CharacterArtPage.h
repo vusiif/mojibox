@@ -36,6 +36,7 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 private:
     struct Work {
         characterart::LoadedImage loaded;
@@ -55,6 +56,7 @@ private:
     void refresh();
     void refreshSource();
     void showDrawing();
+    void fitDrawing();
     void say(const QString& message, ui::Tone tone = ui::Tone::Secondary);
     bool report(const QString& path, const QByteArray& bytes);
     [[nodiscard]] QString resultSummary() const;

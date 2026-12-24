@@ -22,6 +22,24 @@
 #include <QToolTip>
 
 namespace {
+// Qt lays out parts with wrapped text by their preferred height only. Text boxes prefer none
+// here, so without this such a part gets less than its minimum and its rows are squashed.
+class PartLayout final : public QVBoxLayout {
+public:
+    using QVBoxLayout::QVBoxLayout;
+    [[nodiscard]] int heightForWidth(const int width) const override {
+        const int preferred = QVBoxLayout::heightForWidth(width);
+        if (m_measuring) return preferred;  // minimumHeightForWidth() asks here first
+        m_measuring = true;
+        const int minimum = minimumHeightForWidth(width);
+        m_measuring = false;
+        return qMax(preferred, minimum);
+    }
+
+private:
+    mutable bool m_measuring = false;
+};
+
 // Below this width of the middle part, two panes do not fit side by side.
 constexpr int kSplitWidth = 620;
 constexpr int kIconSize = 14;
@@ -162,7 +180,7 @@ ui::Pane ui::makePane(QWidget* parent)
 {
     Pane pane;
     pane.widget = new QWidget(parent);
-    pane.body = new QVBoxLayout(pane.widget);
+    pane.body = new PartLayout(pane.widget);
     pane.body->setContentsMargins(0, 0, 0, 0);
     pane.body->setSpacing(6);
     pane.header = new QHBoxLayout;
@@ -172,7 +190,8 @@ ui::Pane ui::makePane(QWidget* parent)
     pane.header->addWidget(pane.title);
     pane.header->addStretch();
     // Keeps headings of neighbouring panes level when only one has buttons.
-    pane.header->addStrut(activeDensity().control);
+    pane.title->setProperty("tbPaneTitle", true);
+    pane.title->setMinimumHeight(activeDensity().control);
     pane.body->addLayout(pane.header);
     return pane;
 }
@@ -309,7 +328,7 @@ QVBoxLayout* ui::ToolFrame::addMode(const char* name)
     part->setVisible(m_modeParts.isEmpty());
     m_modeParts << part;
     m_body->addWidget(part, 1);
-    auto* layout = new QVBoxLayout(part);
+    auto* layout = new PartLayout(part);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(activeDensity().gap);
     return layout;
@@ -379,6 +398,7 @@ void ui::ToolFrame::applyDensity()
     for (auto* child : m_page->findChildren<QWidget*>()) {
         const auto kind = child->property("tbKind").toString();
         if (auto* button = qobject_cast<QAbstractButton*>(child); button && child->property("tbIcon").isValid()) paintIcon(button);
+        if (child->property("tbPaneTitle").toBool()) child->setMinimumHeight(density.control);
         if (child->property("tbOwnHeight").toBool()) continue;
         // Segments sit inside a frame of their own that adds 3 px on each side.
         if (kind == QLatin1String("segment")) child->setFixedHeight(density.control - 6);
@@ -418,5 +438,7 @@ bool ui::ToolFrame::eventFilter(QObject* watched, QEvent* event)
     if (event->type() == QEvent::Resize) arrange();
     // Controls are added after the frame, so their height is set when the page appears.
     if (event->type() == QEvent::Polish && watched == m_page) applyDensity();
+    // A page that was resized or restyled while hidden can keep parts laid out for its old size.
+    if (event->type() == QEvent::Show && watched == m_page && m_body) m_body->invalidate();
     return QObject::eventFilter(watched, event);
 }

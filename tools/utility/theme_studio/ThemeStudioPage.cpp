@@ -372,7 +372,7 @@ void ThemeStudioPage::updatePreviewsAndAudits()
 
     const auto report = ThemeStudioAudit::auditManifest(m_draft);
     const bool pass = report.allPass();
-    const QString tag = pass ? QStringLiteral("[AA PASS]") : QStringLiteral("[AA FAIL]");
+    const QString tag = pass ? tr("[AA PASS]") : tr("[AA FAIL]");
     const QString detail = pass
         ? tr("%1 %2/%3 pairs passed · min contrast %4:1")
               .arg(tag).arg(report.passCount).arg(report.totalPairs).arg(report.worstRatio, 0, 'f', 2)

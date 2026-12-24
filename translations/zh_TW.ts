@@ -8543,6 +8543,74 @@ Notice the opening double quote in this sentence is not closed.</source>
             <source>- (Past) %1</source>
             <translation>-（已過去）%1</translation>
         </message>
+        <message>
+            <source>UTC (Coordinated Universal Time)</source>
+            <translation>UTC（協調世界時）</translation>
+        </message>
+        <message>
+            <source>Beijing, Shanghai, Hong Kong, Taipei (UTC+8)</source>
+            <translation>北京、上海、香港、台北（UTC+8）</translation>
+        </message>
+        <message>
+            <source>Tokyo, Osaka, Seoul (UTC+9)</source>
+            <translation>東京、大阪、首爾（UTC+9）</translation>
+        </message>
+        <message>
+            <source>Singapore, Kuala Lumpur (UTC+8)</source>
+            <translation>新加坡、吉隆坡（UTC+8）</translation>
+        </message>
+        <message>
+            <source>Dubai, Abu Dhabi (UTC+4)</source>
+            <translation>杜拜、阿布達比（UTC+4）</translation>
+        </message>
+        <message>
+            <source>Mumbai, New Delhi, Kolkata (UTC+5:30)</source>
+            <translation>孟買、新德里、加爾各答（UTC+5:30）</translation>
+        </message>
+        <message>
+            <source>Bangkok, Hanoi, Jakarta (UTC+7)</source>
+            <translation>曼谷、河內、雅加達（UTC+7）</translation>
+        </message>
+        <message>
+            <source>London, Dublin, Lisbon (UTC+0/+1)</source>
+            <translation>倫敦、都柏林、里斯本（UTC+0/+1）</translation>
+        </message>
+        <message>
+            <source>Paris, Berlin, Rome, Madrid (UTC+1/+2)</source>
+            <translation>巴黎、柏林、羅馬、馬德里（UTC+1/+2）</translation>
+        </message>
+        <message>
+            <source>Moscow, St. Petersburg (UTC+3)</source>
+            <translation>莫斯科、聖彼得堡（UTC+3）</translation>
+        </message>
+        <message>
+            <source>New York, Washington D.C., Toronto (UTC-5/-4)</source>
+            <translation>紐約、華盛頓、多倫多（UTC-5/-4）</translation>
+        </message>
+        <message>
+            <source>Chicago, Houston, Mexico City (UTC-6/-5)</source>
+            <translation>芝加哥、休士頓、墨西哥城（UTC-6/-5）</translation>
+        </message>
+        <message>
+            <source>Denver, Phoenix, Salt Lake City (UTC-7)</source>
+            <translation>丹佛、鳳凰城、鹽湖城（UTC-7）</translation>
+        </message>
+        <message>
+            <source>Los Angeles, San Francisco, Vancouver (UTC-8/-7)</source>
+            <translation>洛杉磯、舊金山、溫哥華（UTC-8/-7）</translation>
+        </message>
+        <message>
+            <source>São Paulo, Rio de Janeiro (UTC-3)</source>
+            <translation>聖保羅、里約熱內盧（UTC-3）</translation>
+        </message>
+        <message>
+            <source>Sydney, Melbourne, Canberra (UTC+10/+11)</source>
+            <translation>雪梨、墨爾本、坎培拉（UTC+10/+11）</translation>
+        </message>
+        <message>
+            <source>Auckland, Wellington (UTC+12/+13)</source>
+            <translation>奧克蘭、威靈頓（UTC+12/+13）</translation>
+        </message>
     </context>
     <context>
         <name>timecalc::TimePage</name>
@@ -10338,6 +10406,14 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
     </context>
     <context>
         <name>theme_studio::ThemeStudioPage</name>
+        <message>
+            <source>[AA PASS]</source>
+            <translation>[AA 合格]</translation>
+        </message>
+        <message>
+            <source>[AA FAIL]</source>
+            <translation>[AA 不合格]</translation>
+        </message>
         <message>
             <source>Live try-on active. Leaving Theme Studio will automatically restore your saved theme.</source>
             <translation>即時試穿已開啟。離開主題工作室時會自動還原你儲存的主題。</translation>

@@ -15,9 +15,7 @@ public:
 
     void setVariableCount(int varCount, const std::vector<QString>& varNames = {});
     void setCellStates(const std::vector<CellState>& states);
-    void setCellState(int minterm, CellState state);
     void setSolution(const KMapSolution& sol);
-    void setHighlightedImplicant(int index);
 
     const std::vector<CellState>& cellStates() const { return m_cellStates; }
     int variableCount() const { return m_varCount; }
@@ -50,7 +48,6 @@ private:
     std::vector<QString> m_varNames = {"A", "B", "C", "D"};
     std::vector<CellState> m_cellStates;
     KMapSolution m_solution;
-    int m_highlightedImplicant = -1;
 
     // Cache cell rectangles for hit-testing: minterm -> QRect
     std::vector<QRect> m_cellRects;

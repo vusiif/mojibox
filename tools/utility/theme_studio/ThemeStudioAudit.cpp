@@ -21,8 +21,9 @@ void appendPaletteChecks(const theme::ThemePalette& p, const bool dark, Contrast
     auto check = [&](const char* name, const QColor& fg, const QColor& bg) {
         const double ratio = theme::ThemeColorMath::contrastRatio(fg, bg);
         const bool pass = ratio >= ThemeStudioAudit::kWcagAaMin;
-        const QString fullLabel = QStringLiteral("%1 %2")
-            .arg(dark ? QStringLiteral("Dark") : QStringLiteral("Light"), QString::fromLatin1(name));
+        // The same names as on the Colors page.
+        const auto translated = [](const char* text) { return QCoreApplication::translate("theme_studio::ThemeStudioPage", text); };
+        const QString fullLabel = QStringLiteral("%1 · %2").arg(translated(dark ? "Dark" : "Light"), translated(name));
         report.results.append({fullLabel, dark, ratio, pass});
         ++report.totalPairs;
         if (pass) {
@@ -34,14 +35,14 @@ void appendPaletteChecks(const theme::ThemePalette& p, const bool dark, Contrast
         }
     };
 
-    check("text/surface", p.textPrimary, p.surfaceBg);
-    check("secondary/surface", p.textSecondary, p.surfaceBg);
-    check("muted/surface", p.textMuted, p.surfaceBg);
-    check("primary_text/primary", p.primaryText, p.primary);
-    check("tint_text/tint", p.primaryTintText, p.primaryTint);
-    check("success/surface", p.success, p.surfaceBg);
-    check("danger/surface", p.danger, p.surfaceBg);
-    check("warning/surface", p.warning, p.surfaceBg);
+    check("Primary Text", p.textPrimary, p.surfaceBg);
+    check("Secondary Text", p.textSecondary, p.surfaceBg);
+    check("Muted Text", p.textMuted, p.surfaceBg);
+    check("Primary Text On Fill", p.primaryText, p.primary);
+    check("Primary Tint Text", p.primaryTintText, p.primaryTint);
+    check("Success", p.success, p.surfaceBg);
+    check("Danger", p.danger, p.surfaceBg);
+    check("Warning", p.warning, p.surfaceBg);
 }
 
 }  // namespace

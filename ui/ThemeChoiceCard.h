@@ -22,7 +22,6 @@ public:
     const QString& themeId() const { return m_themeId; }
     void setActive(bool active);
     void setDarkMode(bool dark);
-    void setDisplayName(const QString& displayName);
     void refreshStyle();
 
     std::function<void()> onClicked;

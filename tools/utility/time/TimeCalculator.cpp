@@ -161,23 +161,23 @@ QList<TimezoneInfo> TimeCalculator::getMajorTimezones(const QDateTime& refUtcTim
     };
 
     static const TzMeta majorList[] = {
-        {"UTC", "UTC (Coordinated Universal Time)"},
-        {"Asia/Shanghai", "Beijing, Shanghai, Hong Kong, Taipei (UTC+8)"},
-        {"Asia/Tokyo", "Tokyo, Osaka, Seoul (UTC+9)"},
-        {"Asia/Singapore", "Singapore, Kuala Lumpur (UTC+8)"},
-        {"Asia/Dubai", "Dubai, Abu Dhabi (UTC+4)"},
-        {"Asia/Kolkata", "Mumbai, New Delhi, Kolkata (UTC+5:30)"},
-        {"Asia/Bangkok", "Bangkok, Hanoi, Jakarta (UTC+7)"},
-        {"Europe/London", "London, Dublin, Lisbon (UTC+0/+1)"},
-        {"Europe/Paris", "Paris, Berlin, Rome, Madrid (UTC+1/+2)"},
-        {"Europe/Moscow", "Moscow, St. Petersburg (UTC+3)"},
-        {"America/New_York", "New York, Washington D.C., Toronto (UTC-5/-4)"},
-        {"America/Chicago", "Chicago, Houston, Mexico City (UTC-6/-5)"},
-        {"America/Denver", "Denver, Phoenix, Salt Lake City (UTC-7)"},
-        {"America/Los_Angeles", "Los Angeles, San Francisco, Vancouver (UTC-8/-7)"},
-        {"America/Sao_Paulo", "São Paulo, Rio de Janeiro (UTC-3)"},
-        {"Australia/Sydney", "Sydney, Melbourne, Canberra (UTC+10/+11)"},
-        {"Pacific/Auckland", "Auckland, Wellington (UTC+12/+13)"}
+        {"UTC", QT_TR_NOOP("UTC (Coordinated Universal Time)")},
+        {"Asia/Shanghai", QT_TR_NOOP("Beijing, Shanghai, Hong Kong, Taipei (UTC+8)")},
+        {"Asia/Tokyo", QT_TR_NOOP("Tokyo, Osaka, Seoul (UTC+9)")},
+        {"Asia/Singapore", QT_TR_NOOP("Singapore, Kuala Lumpur (UTC+8)")},
+        {"Asia/Dubai", QT_TR_NOOP("Dubai, Abu Dhabi (UTC+4)")},
+        {"Asia/Kolkata", QT_TR_NOOP("Mumbai, New Delhi, Kolkata (UTC+5:30)")},
+        {"Asia/Bangkok", QT_TR_NOOP("Bangkok, Hanoi, Jakarta (UTC+7)")},
+        {"Europe/London", QT_TR_NOOP("London, Dublin, Lisbon (UTC+0/+1)")},
+        {"Europe/Paris", QT_TR_NOOP("Paris, Berlin, Rome, Madrid (UTC+1/+2)")},
+        {"Europe/Moscow", QT_TR_NOOP("Moscow, St. Petersburg (UTC+3)")},
+        {"America/New_York", QT_TR_NOOP("New York, Washington D.C., Toronto (UTC-5/-4)")},
+        {"America/Chicago", QT_TR_NOOP("Chicago, Houston, Mexico City (UTC-6/-5)")},
+        {"America/Denver", QT_TR_NOOP("Denver, Phoenix, Salt Lake City (UTC-7)")},
+        {"America/Los_Angeles", QT_TR_NOOP("Los Angeles, San Francisco, Vancouver (UTC-8/-7)")},
+        {"America/Sao_Paulo", QT_TR_NOOP("São Paulo, Rio de Janeiro (UTC-3)")},
+        {"Australia/Sydney", QT_TR_NOOP("Sydney, Melbourne, Canberra (UTC+10/+11)")},
+        {"Pacific/Auckland", QT_TR_NOOP("Auckland, Wellington (UTC+12/+13)")}
     };
 
     QDateTime utc = refUtcTime.isValid() ? refUtcTime : QDateTime::currentDateTimeUtc();
@@ -196,7 +196,7 @@ QList<TimezoneInfo> TimeCalculator::getMajorTimezones(const QDateTime& refUtcTim
 
         TimezoneInfo info;
         info.id = item.id;
-        info.displayName = item.label;
+        info.displayName = tr(item.label);
         info.localTime = utc.toTimeZone(tz);
         info.offsetFromUtcSeconds = tz.offsetFromUtc(info.localTime);
         info.hasDaylightTime = tz.hasDaylightTime();

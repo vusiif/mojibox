@@ -189,6 +189,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     stylePreviewArea();
     ui::onThemeChanged(m_preview, stylePreviewArea);
     m_canvas = new ArtCanvas(m_preview);
+    m_preview->installEventFilter(this);
     m_preview->setWidget(m_canvas);
     m_canvas->setImage({});
     m_output.body->addWidget(m_preview, 1);
@@ -459,6 +460,15 @@ void CharacterArtPage::say(const QString& message, const ui::Tone tone) {
 // Until the user picks a zoom, a drawing is made small enough to be seen whole.
 void CharacterArtPage::showDrawing() {
     m_canvas->setImage(m_rendered);
+    fitDrawing();
+}
+
+bool CharacterArtPage::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_preview && event->type() == QEvent::Resize) fitDrawing();
+    return ToolPage::eventFilter(watched, event);
+}
+
+void CharacterArtPage::fitDrawing() {
     if (m_zoomChosen || m_rendered.isNull()) return;
     // The zoom field appears below the first drawing and takes some of the height.
     const int below = m_zoomRow->isHidden() ? m_zoomRow->sizeHint().height() + 12 : 0;

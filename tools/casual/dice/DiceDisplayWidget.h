@@ -15,7 +15,6 @@ public:
     ~DiceDisplayWidget() override = default;
 
     void setRollBatch(const RollBatch& batch, bool animate = true);
-    void clearDice();
 
     bool isRolling() const { return m_animTimer->isActive(); }
 
