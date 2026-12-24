@@ -457,6 +457,7 @@ void TestUi::detailsOpenInOneStep()
         const auto now = geometry();
         QTest::qWait(100);
         QCOMPARE(geometry(), now);
+        QVERIFY2(testui::squeezedParts(&page).isEmpty(), qPrintable(testui::squeezedParts(&page).join('\n')));
     }
 }
 void TestUi::buttonsWrapInNarrowWindows()
@@ -555,6 +556,12 @@ void TestUi::lossyLengthIsAnEstimate()
     QTRY_VERIFY(stats->height() >= stats->heightForWidth(stats->width()));  // not cut off
     QVERIFY(process->toPlainText().contains(QString::fromUtf8("可能拼错的字")) && process->toPlainText().contains(QString::fromUtf8("吞掉")));
     QVERIFY(testui::saveUiShot(&page, "mojibake-lossy-length.png"));
+    for (const QSize size : {QSize(1100, 1000), QSize(1100, 520), QSize(640, 480)}) {
+        page.resize(size);
+        page.findChild<QPushButton*>("mojibakeDetails")->setChecked(true); QTest::qWait(50);
+        QVERIFY2(testui::squeezedParts(&page).isEmpty(), qPrintable(testui::squeezedParts(&page).join('\n')));
+    }
+    page.resize(1100, 1000); page.findChild<QPushButton*>("mojibakeDetails")->setChecked(false);
     // One mark per byte: nothing to estimate.
     run(mojibake::Utf8Replacement::PerByte);
     if (QTest::currentTestFailed()) return;
@@ -1224,6 +1231,14 @@ void TestUi::clipboardSourceWorkflow()
     mode->click(); mime.clear(); mime.setHtml("<p>HTML only</p>"); clipboardPage->inspect(mime); QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 5000);
     QVERIFY(!plain->isEnabled()); QVERIFY(html->isChecked()); QVERIFY(use->isEnabled());
     mime.clear(); mime.setData("application/x-unknown", "opaque"); clipboardPage->inspect(mime); QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 5000); QVERIFY(!use->isEnabled());
+    // Nothing usable opens the details, which must not push into each other.
+    for (const QSize size : {QSize(1000, 900), QSize(1400, 900), QSize(640, 480)}) {
+        page.resize(size); QTest::qWait(50);
+        QVERIFY(details->isVisible());
+        QVERIFY2(testui::squeezedParts(clipboardPage).isEmpty(), qPrintable(testui::squeezedParts(clipboardPage).join('\n')));
+        QVERIFY(testui::saveUiShot(&page, qPrintable(QStringLiteral("clipboard-source-none-%1.png").arg(size.width()))));
+    }
+    page.resize(1000, 900);
     mime.setText(QString(100 * 1024, 'a')); clipboardPage->inspect(mime); QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 5000);
     QVERIFY(page.findChild<ElaPlainTextEdit*>("clipboardPlainPreview")->toPlainText().size() <= 32768); QVERIFY(details->toPlainText().contains("完整文本"));
     use->click(); QCOMPARE(input->toPlainText().size(), 100 * 1024);

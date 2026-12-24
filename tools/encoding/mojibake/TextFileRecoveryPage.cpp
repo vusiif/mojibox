@@ -63,7 +63,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_saveSmall = ui::flatButton(m_workspace, "fileRecoverySaveSmall", ElaIconType::FloppyDisk);
     for (auto* button : {m_foundSource, m_detailsToggle, m_saveSmall}) m_workspace->actions()->addWidget(button);
     auto* details = new QWidget(m_workspace);
-    auto* detailsLayout = new QVBoxLayout(details); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
+    auto* detailsLayout = ui::makeRows(details); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
     m_details = new ElaPlainTextEdit(details); m_details->setObjectName("fileRecoveryDetails"); m_details->setReadOnly(true); m_details->setMinimumHeight(90);
     m_report = new DiagnosticReportWidget(details); m_report->setObjectName("fileDiagnosticReport");
     detailsLayout->addWidget(m_details, 1); detailsLayout->addWidget(m_report);

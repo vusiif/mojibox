@@ -125,7 +125,7 @@ void ProgressGalleryPage::buildCards()
         entry.card->setMinimumWidth(0);
         entry.card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
-        auto* box = new QVBoxLayout(entry.card);
+        auto* box = ui::makeRows(entry.card);
         box->setContentsMargins(14, 12, 14, 12);
         box->setSpacing(8);
 

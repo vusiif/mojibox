@@ -14,6 +14,7 @@ class QHBoxLayout;
 class QMenu;
 class QPushButton;
 class QToolButton;
+class QVBoxLayout;
 namespace ui {
 enum class FlatKind { Quiet, Outline };
 // A button for everything that is not the page's main action. Quiet ones show no
@@ -24,6 +25,11 @@ QPushButton* flatButton(QWidget* parent, const char* name, ElaIconType::IconName
 QPushButton* menuButton(QWidget* parent, const char* name, ElaIconType::IconName icon = ElaIconType::ChevronDown);
 void setFlatIcon(QPushButton* button, ElaIconType::IconName icon);
 QMenu* themedMenu(QWidget* parent);
+
+// A column for a part of a page that holds wrapped text next to anything with a minimum
+// height, such as a text box. A plain QVBoxLayout can get too little room there, and its
+// rows then lie on top of each other.
+QVBoxLayout* makeRows(QWidget* part);
 
 // A row of choices of which one is active.
 class Segmented final : public QFrame {

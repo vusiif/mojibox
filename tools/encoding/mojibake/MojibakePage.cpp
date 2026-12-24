@@ -234,7 +234,7 @@ QWidget* MojibakePage::makeTextPage() {
     m_copySmall = ui::flatButton(m_workspace, "mojibakeCopySmall", ElaIconType::Copy);
     for (auto* button : {m_foundSource, m_details, m_copySmall}) m_workspace->actions()->addWidget(button);
     auto* details = new QWidget(m_workspace);
-    auto* detailsLayout = new QVBoxLayout(details); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
+    auto* detailsLayout = ui::makeRows(details); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
     m_process = new ElaPlainTextEdit(details); m_process->setObjectName("mojibakeProcess"); m_process->setReadOnly(true); m_process->setMinimumHeight(90);
     m_report = new DiagnosticReportWidget(details); m_report->setObjectName("textDiagnosticReport");
     detailsLayout->addWidget(m_process, 1); detailsLayout->addWidget(m_report);

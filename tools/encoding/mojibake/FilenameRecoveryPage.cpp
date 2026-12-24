@@ -57,7 +57,7 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent), m
     auto* folderRow = new ui::WrapLayout;
     folderRow->addWidget(m_folderEncLabel); folderRow->addGroup({m_folderEncoding, m_applyFolderEncoding});
     m_report = new DiagnosticReportWidget(box); m_report->setObjectName("nameDiagnosticReport");
-    auto* boxLayout = new QVBoxLayout(box); boxLayout->setContentsMargins(0, 0, 0, 0); boxLayout->setSpacing(8);
+    auto* boxLayout = ui::makeRows(box); boxLayout->setContentsMargins(0, 0, 0, 0); boxLayout->setSpacing(8);
     boxLayout->addLayout(folderRow); boxLayout->addWidget(m_report);
     connect(m_view.open, &ElaPushButton::clicked, this, &FilenameRecoveryPage::chooseDirectory);
     connect(m_view.other, &QPushButton::clicked, this, &FilenameRecoveryPage::chooseDirectory);

@@ -508,3 +508,48 @@ void TestUi::timeCalendarDisplay()
         QTRY_VERIFY_WITH_TIMEOUT(!calendar->isVisible(), 800);
     }
 }
+
+void TestUi::openedDetailsAreNotSqueezed_data()
+{
+    QTest::addColumn<int>("pageIndex");
+    for (int index = 0; index < static_cast<int>(std::size(compactPages)); ++index)
+        QTest::addRow("%s", compactPages[index].id) << index;
+}
+
+void TestUi::openedDetailsAreNotSqueezed()
+{
+    // Folded parts are easily missed: open each one, in each mode of the page, and look again.
+    QFETCH(int, pageIndex);
+    const auto& spec = compactPages[pageIndex];
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("details.ini"));
+    QVERIFY(settings.setLocale("zh_CN"));
+    settings.setLastPage(spec.id);
+    ToolRegistry tools;
+    QVERIFY(tools.registerTool({.id = spec.id, .name = spec.id, .factory = spec.factory}));
+    NavigationManager config;
+    QVERIFY(config.addGroup({.id = "tools", .name = "Tools"}));
+    QVERIFY(config.addItem({.toolId = spec.id, .groupId = "tools"}));
+    MainWindow window(settings, tools, config);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
+    auto* wrapper = window.findChild<LazyToolPage*>(spec.id);
+    QVERIFY(wrapper && wrapper->page());
+    auto* page = wrapper->page();
+    QList<QPushButton*> modes{nullptr}, folds;
+    for (auto* button : page->findChildren<QPushButton*>()) {
+        if (button->property("tbKind") == "segment") modes << button;
+        if (button->objectName() == "moreOptions" || button->objectName().endsWith("DetailsToggle")) folds << button;
+    }
+    for (const QSize size : {QSize(1400, 820), QSize(640, 480)}) {
+        window.resize(size);
+        for (auto* mode : modes) {
+            if (mode && !mode->isVisible()) continue;
+            if (mode) mode->click();
+            for (auto* fold : folds) if (fold->isVisible() && !fold->isChecked()) fold->click();
+            [[maybe_unused]] const bool settled = QTest::qWaitFor([page] { return testui::squeezedParts(page).isEmpty(); }, 2000);
+            const auto squeezed = testui::squeezedParts(page);
+            QVERIFY2(squeezed.isEmpty(), qPrintable(QStringLiteral("%1 px, mode %2:\n%3").arg(size.width()).arg(mode ? mode->text() : QString(), squeezed.join('\n'))));
+        }
+    }
+}

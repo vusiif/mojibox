@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QPixmap>
 #include <QString>
+#include <QLayout>
+#include <QStringList>
 #include <QWidget>
 
 namespace testui {
@@ -17,6 +19,29 @@ inline bool saveUiShot(QWidget* widget, const char* fileName)
     if (shotDir.isEmpty()) return true;
     QDir dir(shotDir);
     return dir.mkpath(QStringLiteral(".")) && shot.save(dir.filePath(QString::fromLatin1(fileName)));
+}
+// Visible parts that got less height than their content needs, and widgets of one layout that overlap.
+inline QStringList squeezedParts(const QWidget* root)
+{
+    QStringList parts;
+    for (const auto* part : root->findChildren<QWidget*>()) {
+        const auto* layout = part->layout();
+        if (!layout || !part->isVisibleTo(root)) continue;
+        int need = layout->totalMinimumSize().height();
+        if (layout->hasHeightForWidth()) need = qMin(need, layout->minimumHeightForWidth(part->width()));
+        // The thicker border of a selected card takes up to 2 px.
+        if (need > part->height() + 2) parts << QStringLiteral("%1 \"%2\" in \"%3\" needs %4 px, has %5").arg(QString::fromLatin1(part->metaObject()->className()), part->objectName(), part->parentWidget()->objectName()).arg(need).arg(part->height());
+        QList<const QWidget*> placed;
+        for (int i = 0; i < layout->count(); ++i) {
+            const auto* widget = layout->itemAt(i)->widget();
+            if (!widget || !widget->isVisibleTo(root)) continue;
+            for (const auto* other : placed)
+                if (widget->geometry().intersects(other->geometry()) && !layout->inherits("QStackedLayout"))
+                    parts << QStringLiteral("%1 \"%2\" overlaps %3 \"%4\"").arg(QString::fromLatin1(widget->metaObject()->className()), widget->objectName(), QString::fromLatin1(other->metaObject()->className()), other->objectName());
+            placed << widget;
+        }
+    }
+    return parts;
 }
 }  // namespace testui
 
@@ -58,6 +83,8 @@ private slots:
     void filenameRecoveryWorkflow();
     void zipArchiveRecoveryWorkflow();
     void clipboardSourceWorkflow();
+    void openedDetailsAreNotSqueezed_data();
+    void openedDetailsAreNotSqueezed();
     void diagnosticReportWorkflow();
     void textStyleWorkflow();
     void textStyleVariantAndLiveConvert();

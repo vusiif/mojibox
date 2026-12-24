@@ -50,11 +50,12 @@ ClipboardSourcePage::ClipboardSourcePage(QWidget* parent) : QWidget(parent) {
     m_frame->addSplit(columns, {{plain, 1}, {html, 1}});
     m_frame->body()->addWidget(m_previews, 1);
     m_notes = new ui::MoreOptions(content);
-    auto* notes = new QVBoxLayout(m_notes->box()); notes->setContentsMargins(0, 0, 0, 0); notes->setSpacing(8);
+    auto* notes = ui::makeRows(m_notes->box()); notes->setContentsMargins(0, 0, 0, 0); notes->setSpacing(8);
     m_details = edit(m_notes->box(), "clipboardDetails", 120);
     m_formats = edit(m_notes->box(), "clipboardFormats", 80);
     m_report = new DiagnosticReportWidget(m_notes->box()); m_report->setObjectName("clipboardDiagnosticReport");
-    notes->addWidget(m_details); notes->addWidget(m_formats); notes->addWidget(m_report);
+    // Text boxes have no preferred height. Without a stretch factor they get equal shares, however small.
+    notes->addWidget(m_details, 3); notes->addWidget(m_formats, 2); notes->addWidget(m_report);
     m_frame->body()->addWidget(m_notes);
     m_frame->status()->setObjectName("clipboardStatus"); m_frame->status()->setTextFormat(Qt::PlainText);
     m_clear = ui::flatButton(this, "clipboardClear", ElaIconType::None, ui::FlatKind::Outline);

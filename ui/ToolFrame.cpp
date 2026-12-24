@@ -135,9 +135,11 @@ void ui::Segmented::setText(const int index, const QString& text) { m_group->but
 void ui::Segmented::setCurrent(const int index) { m_group->button(index)->setChecked(true); }
 int ui::Segmented::current() const { return m_group->checkedId(); }
 
+QVBoxLayout* ui::makeRows(QWidget* part) { return new PartLayout(part); }
+
 ui::MoreOptions::MoreOptions(QWidget* parent) : QWidget(parent)
 {
-    auto* layout = new QVBoxLayout(this);
+    auto* layout = new PartLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
     m_toggle = flatButton(this, "moreOptions", ElaIconType::ChevronRight);
