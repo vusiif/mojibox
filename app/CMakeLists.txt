@@ -2,6 +2,9 @@ get_property(toolbox_tool_targets GLOBAL PROPERTY TOOLBOX_TOOL_TARGETS)
 
 add_library(ToolboxShell STATIC MainWindow.h MainWindow.cpp)
 target_link_libraries(ToolboxShell PUBLIC ToolboxUI)
+if(WIN32)
+    target_link_libraries(ToolboxShell PRIVATE dwmapi)
+endif()
 target_include_directories(ToolboxShell PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_library(ToolboxAppLib STATIC Application.h Application.cpp)

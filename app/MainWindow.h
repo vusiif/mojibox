@@ -26,6 +26,7 @@ public:
     void openCommandPalette();
 protected:
     void showEvent(QShowEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
@@ -42,6 +43,7 @@ private:
     void syncChromeCurrentPage(const QString& pageId);
     void navigateToPageId(const QString& pageId);
     void retranslate();
+    void reveal();
     AppSettings& m_settings;
     const ToolRegistry& m_tools;
     NavigationManager m_defaultNavigation;
@@ -75,5 +77,7 @@ private:
     bool m_narrow = false;
     bool m_narrowExpanded = false;
     bool m_navigationReady = false;
+    bool m_shownBefore = false;
+    bool m_awaitingFirstPaint = false;
     QString m_openGroupId;
 };

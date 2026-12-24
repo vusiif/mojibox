@@ -16,8 +16,14 @@
 #include <ElaNavigationBar.h>
 #ifdef Q_OS_WIN
 #include <ElaWinShadowHelper.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <dwmapi.h>
 #endif
 #include <QCloseEvent>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QResizeEvent>
@@ -25,9 +31,21 @@
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTimer>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <algorithm>
+
+#ifdef Q_OS_WIN
+namespace {
+// A cloaked window counts as shown and paints itself, but is not on the screen.
+void setCloaked(const WId window, const bool cloaked)
+{
+    const BOOL value = cloaked;
+    DwmSetWindowAttribute(reinterpret_cast<HWND>(window), DWMWA_CLOAK, &value, sizeof(value));
+}
+}
+#endif
 
 MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig,
                        QWidget* parent, theme::ThemeManager* themeManager)
@@ -565,6 +583,30 @@ void MainWindow::showEvent(QShowEvent* event)
 #ifdef Q_OS_WIN
     if (const auto hwnd = effectiveWinId())
         ElaWinShadowHelper::getInstance()->setWindowThemeMode(hwnd, eTheme->getThemeMode() == ElaThemeType::Light);
+    // Windows shows a new window as a white area until its first picture is ready, which
+    // is a bright flash in dark mode. Keep it off the screen until then.
+    if (!m_shownBefore && QGuiApplication::platformName() == QLatin1String("windows") && !testAttribute(Qt::WA_DontShowOnScreen)) {
+        m_awaitingFirstPaint = true;
+        setCloaked(winId(), true);
+        QTimer::singleShot(2000, this, &MainWindow::reveal);  // in case nothing is ever painted
+    }
+    m_shownBefore = true;
+#endif
+}
+
+void MainWindow::paintEvent(QPaintEvent* event)
+{
+    ElaWindow::paintEvent(event);
+    // The pages still settle into the window's size right after the first picture.
+    if (m_awaitingFirstPaint) QTimer::singleShot(100, this, &MainWindow::reveal);
+}
+
+void MainWindow::reveal()
+{
+    if (!m_awaitingFirstPaint) return;
+    m_awaitingFirstPaint = false;
+#ifdef Q_OS_WIN
+    setCloaked(winId(), false);
 #endif
 }
 

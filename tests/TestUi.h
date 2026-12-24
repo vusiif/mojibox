@@ -68,4 +68,5 @@ private slots:
     void shellGeometryAndOverflowGate();
     void commandPaletteAndChromeI18nWorkflow();
     void windowWorkflow();
+    void windowAppearsPainted();
 };

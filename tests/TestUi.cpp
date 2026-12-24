@@ -51,6 +51,7 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <dwmapi.h>
 #endif
 
 void TestUi::translationsFromSeveralThreads()
@@ -375,6 +376,30 @@ void TestUi::homePageWorkflow()
     QVERIFY(!scroll->horizontalScrollBar()->isVisible());
     QVERIFY(!home->findChild<ElaPushButton*>("homeCategory_dev")->isVisibleTo(&window));
     window.close();
+}
+
+void TestUi::windowAppearsPainted()
+{
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() != "windows") QSKIP("needs a real window");
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("settings.ini"));
+    ToolRegistry tools;
+    MainWindow window(settings, tools, NavigationManager());
+    window.setAttribute(Qt::WA_ShowWithoutActivating);
+    const auto cloaked = [&window] {
+        DWORD value = 0;
+        DwmGetWindowAttribute(reinterpret_cast<HWND>(window.winId()), DWMWA_CLOAKED, &value, sizeof(value));
+        return value != 0;
+    };
+    window.show();
+    QVERIFY(cloaked());
+    QTRY_VERIFY_WITH_TIMEOUT(!cloaked(), 5000);
+    // Only the first appearance needs it.
+    window.hide();
+    window.show();
+    QVERIFY(!cloaked());
+#endif
 }
 
 void TestUi::windowWorkflow()
