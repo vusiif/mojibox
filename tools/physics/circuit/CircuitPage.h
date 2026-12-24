@@ -1,13 +1,16 @@
 #pragma once
 
 #include "tool/ToolPage.h"
-#include "CircuitCalculator.h"
+#include "ToolFrame.h"
+#include <array>
 
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPushButton;
+class QAction;
+class QFormLayout;
 class QLabel;
-class QTabWidget;
+class QPushButton;
 class QTableWidget;
 
 namespace circuit {
@@ -16,92 +19,60 @@ class CircuitPage : public ToolPage {
     Q_OBJECT
 public:
     explicit CircuitPage(QWidget* parent = nullptr);
-    ~CircuitPage() override = default;
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private slots:
-    void calculateParallel();
-    void calculateTwoResistors();
-    void calculateReactance();
-    void calculateResonance();
 
 private:
-    void setupParallelTab(QWidget* tab);
-    void setupReactanceTab(QWidget* tab);
-    void setupResonanceTab(QWidget* tab);
-    void retranslate();
+    enum Mode { Parallel, Reactance, Resonance };
+    // A named value to type in or to read.
+    struct Field { QLabel* name; ElaLineEdit* edit; };
+    struct Value { QLabel* name; QLabel* text; };
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
-    QTabWidget* m_tabWidget{nullptr};
+    void retranslate() override;
+    void setupParallel();
+    void setupReactance();
+    void setupResonance();
+    void calculateParallel();
+    void calculateReactance();
+    void calculateResonance();
+    void refreshCopy();
+    [[nodiscard]] QString resultText() const;
+    static Field addField(QFormLayout* form, QWidget* parent, const char* name, const QString& text);
+    static Value addValue(QFormLayout* form, QWidget* parent, bool main = false);
 
-    // Parallel Tab
-    QLabel* m_twoFastHeader{nullptr};
-    QLabel* m_twoR1Label{nullptr};
-    QLabel* m_twoR2Label{nullptr};
-    QLabel* m_twoEqLabel{nullptr};
-    ElaLineEdit* m_twoR1Edit{nullptr};
-    ElaLineEdit* m_twoR2Edit{nullptr};
-    QLabel* m_twoReqLabel{nullptr};
+    ui::ToolFrame* m_frame;
+    ElaPushButton* m_copy;
 
-    QLabel* m_multiHeader{nullptr};
-    ElaLineEdit* m_parallelResistorsEdit{nullptr};
-    QLabel* m_voltageLabel{nullptr};
-    ElaLineEdit* m_voltageEdit{nullptr};
-    QLabel* m_voltageUnitLabel{nullptr};
-    QLabel* m_presetsLabel{nullptr};
-    QLabel* m_resHeaderLabel{nullptr};
-    ElaPushButton* m_copyReqBtn{nullptr};
+    ui::Pane m_parallelInput;
+    ui::Pane m_parallelResult;
+    Field m_resistors;
+    Field m_voltage;
+    QPushButton* m_resistorExamples;
+    // Resistance, conductance, current, power.
+    std::array<Value, 4> m_totals{};
+    QTableWidget* m_branches;
+    bool m_parallelValid = false;
 
-    QLabel* m_reqHeaderLabel{nullptr};
-    QLabel* m_reqLabel{nullptr};
-    QLabel* m_condHeaderLabel{nullptr};
-    QLabel* m_conductanceLabel{nullptr};
-    QLabel* m_currHeaderLabel{nullptr};
-    QLabel* m_totalCurrentLabel{nullptr};
-    QLabel* m_powerHeaderLabel{nullptr};
-    QLabel* m_totalPowerLabel{nullptr};
-    QTableWidget* m_branchTable{nullptr};
+    ui::Pane m_reactanceInput;
+    ui::Pane m_reactanceResult;
+    // Frequency, capacitance, inductance.
+    std::array<Field, 3> m_reactanceFields{};
+    QPushButton* m_reactanceExamples;
+    std::array<QAction*, 3> m_reactanceActions{};
+    // Capacitive, inductive, net.
+    std::array<Value, 3> m_reactances{};
+    QLabel* m_nature;
+    bool m_reactanceValid = false;
 
-    // Reactance Tab
-    QLabel* m_reactInHeader{nullptr};
-    QLabel* m_reactFreqLabel{nullptr};
-    QLabel* m_reactCapLabel{nullptr};
-    QLabel* m_reactIndLabel{nullptr};
-    ElaLineEdit* m_reactFreqEdit{nullptr};
-    ElaLineEdit* m_reactCapEdit{nullptr};
-    ElaLineEdit* m_reactIndEdit{nullptr};
-    QLabel* m_reactPresetsLabel{nullptr};
-    ElaPushButton* m_m50Btn{nullptr};
-    ElaPushButton* m_a1kBtn{nullptr};
-    ElaPushButton* m_rfBtn{nullptr};
-    QLabel* m_reactResHeader{nullptr};
-    QLabel* m_xcHeaderLabel{nullptr};
-    QLabel* m_xlHeaderLabel{nullptr};
-    QLabel* m_netXHeaderLabel{nullptr};
-    QLabel* m_xcLabel{nullptr};
-    QLabel* m_xlLabel{nullptr};
-    QLabel* m_netXLabel{nullptr};
-    QLabel* m_natureLabel{nullptr};
-
-    // Resonance Tab
-    QLabel* m_resTargetHeader{nullptr};
-    ElaComboBox* m_resSolveTargetCombo{nullptr};
-    QLabel* m_resFreqLabel{nullptr};
-    QLabel* m_resIndLabel{nullptr};
-    QLabel* m_resCapLabel{nullptr};
-    ElaLineEdit* m_resFreqEdit{nullptr};
-    ElaLineEdit* m_resIndEdit{nullptr};
-    ElaLineEdit* m_resCapEdit{nullptr};
-    QLabel* m_resResHeader{nullptr};
-    ElaPushButton* m_copyResBtn{nullptr};
-    QLabel* m_resTargetResultLabel{nullptr};
-    QLabel* m_resZ0HeaderLabel{nullptr};
-    QLabel* m_resZ0Label{nullptr};
-    QLabel* m_resFormulaHeaderLabel{nullptr};
-    QLabel* m_resSummaryLabel{nullptr};
+    ui::Pane m_resonanceInput;
+    ui::Pane m_resonanceResult;
+    QFormLayout* m_resonanceForm;
+    QLabel* m_targetName;
+    ElaComboBox* m_target;
+    // Frequency, inductance, capacitance.
+    std::array<Field, 3> m_resonanceFields{};
+    QLabel* m_resonance;
+    Value m_impedance;
+    QLabel* m_resonanceNote;
+    bool m_resonanceValid = false;
 };
 
 } // namespace circuit

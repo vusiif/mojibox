@@ -2,13 +2,14 @@
 
 #include "tool/ToolPage.h"
 #include "DiceTypes.h"
-#include <vector>
+#include "ToolFrame.h"
 
-class ElaPushButton;
-class ElaSpinBox;
 class ElaLineEdit;
 class ElaPlainTextEdit;
+class ElaPushButton;
+class ElaSpinBox;
 class QLabel;
+class QPushButton;
 class QTableWidget;
 
 namespace dice {
@@ -20,70 +21,44 @@ class DicePage : public ToolPage {
 
 public:
     explicit DicePage(QWidget* parent = nullptr);
-    ~DicePage() override = default;
 
 protected:
-    void changeEvent(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
 
-private slots:
-    void onRollClicked();
-    void onResetClicked();
-    void onPresetClicked(int sides);
-    void onQuickCountClicked(int count);
-    void onFormulaReturnPressed();
-    void onCopyResultClicked();
-    void onClearHistoryClicked();
-
 private:
-    void retranslate();
-    void executeRoll(int count, int sides, int modifier);
-    void updateResultsView(const RollBatch& batch);
-    void addHistoryEntry(const RollBatch& batch);
+    void retranslate() override;
+    void roll();
+    void reset();
+    void setDice(int count, int sides, int modifier);
+    void execute(int count, int sides, int modifier);
+    void showResult();
+    void addHistoryEntry();
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
-    QLabel* m_presetTitle{nullptr};
-    QLabel* m_countLabel{nullptr};
-    QLabel* m_sidesLabel{nullptr};
-    QLabel* m_modLabel{nullptr};
-    QLabel* m_formulaLabel{nullptr};
-    QLabel* m_resTitle{nullptr};
-    QLabel* m_histTitle{nullptr};
+    ui::ToolFrame* m_frame;
+    QLabel* m_countLabel;
+    QLabel* m_sidesLabel;
+    QLabel* m_modifierLabel;
+    QLabel* m_formulaLabel;
+    ElaSpinBox* m_count;
+    ElaSpinBox* m_sides;
+    ElaSpinBox* m_modifier;
+    ElaLineEdit* m_formula;
+    QPushButton* m_commonDice;
+    QPushButton* m_reset;
+    ElaPushButton* m_roll;
 
-    // Quick presets
-    ElaPushButton* m_d2Btn{nullptr};
-    ElaPushButton* m_d4Btn{nullptr};
-    ElaPushButton* m_d6Btn{nullptr};
-    ElaPushButton* m_d8Btn{nullptr};
-    ElaPushButton* m_d10Btn{nullptr};
-    ElaPushButton* m_d12Btn{nullptr};
-    ElaPushButton* m_d20Btn{nullptr};
-    ElaPushButton* m_d100Btn{nullptr};
+    ui::Pane m_diceInput;
+    ui::Pane m_resultPane;
+    ui::Pane m_historyPane;
+    QLabel* m_total;
+    QLabel* m_stats;
+    ElaPlainTextEdit* m_breakdown;
+    DiceDisplayWidget* m_canvas;
+    QPushButton* m_copy;
+    QTableWidget* m_history;
+    QPushButton* m_clearHistory;
 
-    // Inputs
-    ElaSpinBox* m_countSpinBox{nullptr};
-    ElaSpinBox* m_sidesSpinBox{nullptr};
-    ElaSpinBox* m_modSpinBox{nullptr};
-    ElaLineEdit* m_formulaEdit{nullptr};
-
-    // Action buttons
-    ElaPushButton* m_rollBtn{nullptr};
-    ElaPushButton* m_resetBtn{nullptr};
-
-    // Results Display
-    QLabel* m_totalDisplayLabel{nullptr};
-    ElaPlainTextEdit* m_formulaDisplay{nullptr};
-    QLabel* m_statsDisplayLabel{nullptr};
-    ElaPushButton* m_copyResultBtn{nullptr};
-
-    DiceDisplayWidget* m_diceCanvas{nullptr};
-
-    // History
-    QTableWidget* m_historyTable{nullptr};
-    ElaPushButton* m_clearHistoryBtn{nullptr};
-
-    RollBatch m_lastBatch;
+    RollBatch m_batch;
 };
 
 } // namespace dice

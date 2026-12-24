@@ -22,4 +22,8 @@ add_library(ToolboxUI STATIC
     fun_progress/FunRenderersMeta.cpp
 )
 target_include_directories(ToolboxUI PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+qt_add_resources(ToolboxUI ui_icons PREFIX "/icons" BASE "${PROJECT_SOURCE_DIR}/resources/icons" FILES
+    "${PROJECT_SOURCE_DIR}/resources/icons/chevron-down.png"
+    "${PROJECT_SOURCE_DIR}/resources/icons/chevron-down@2x.png"
+    "${PROJECT_SOURCE_DIR}/resources/icons/chevron-down@3x.png")
 target_link_libraries(ToolboxUI PUBLIC ToolboxCore)

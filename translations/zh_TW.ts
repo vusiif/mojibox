@@ -4707,125 +4707,9 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>電路計算</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="121" />
-            <source>Calculate parallel resistance, AC reactance, or LC resonance.</source>
-            <translation>計算並聯電阻、交流電抗或 LC 諧振。</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="129" />
-            <source>R1:</source>
-            <translation>R1:</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="132" />
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="133" />
-            <source>e.g. 10k, 4k7, 100</source>
-            <translation>例如 10k, 4k7, 100</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="130" />
-            <source>∥  R2:</source>
-            <translation>∥  R2:</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="131" />
-            <source>=</source>
-            <translation>=</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="135" />
-            <source>Arbitrary Resistor Network (Separated by commas, spaces, or lines):</source>
-            <translation>任意多電阻並聯網路（逗號、空格或換行分隔）：</translation>
-        </message>
-        <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="136" />
             <source>e.g. 10k, 10k, 5k, 4k7, 100, 2R2, 1M</source>
             <translation>例如 10k, 10k, 5k, 4k7, 100, 2R2, 1M</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="137" />
-            <source>Applied DC Voltage (Optional for current/power):</source>
-            <translation>施加直流電壓（選填，用於計算分流與功率）：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="138" />
-            <source>e.g. 5, 12, 24, 220</source>
-            <translation>例如 5, 12, 24, 220</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="139" />
-            <source>V</source>
-            <translation>V</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="140" />
-            <source>Presets:</source>
-            <translation>常用預設：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="141" />
-            <source>Equivalent Results:</source>
-            <translation>等效並聯結果：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="142" />
-            <source>📋 Copy R_eq</source>
-            <translation>📋 複製等效電阻</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="144" />
-            <source>Equivalent Resistance (R_eq):</source>
-            <translation>等效並聯電阻 (R_eq)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="145" />
-            <source>Total Conductance (G):</source>
-            <translation>總電導 (G)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="146" />
-            <source>Total Current (I_total):</source>
-            <translation>總電流 (I_total)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="147" />
-            <source>Total Power (P_total):</source>
-            <translation>總功率 (P_total)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="151" />
-            <source>Branch #</source>
-            <translation>支路 #</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="151" />
-            <source>Resistor</source>
-            <translation>阻值</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="151" />
-            <source>Current (I)</source>
-            <translation>分流 (I)</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="151" />
-            <source>Power (P)</source>
-            <translation>功耗 (P)</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="151" />
-            <source>Current Ratio (%)</source>
-            <translation>分流比例 (%)</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="156" />
-            <source>AC Reactance Parameters (Supports engineering prefixes: k, M, G, m, u/μ, n, p):</source>
-            <translation>交流電參數（支援工程單位詞頭：k, M, G, m, u/μ, n, p）：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="157" />
-            <source>Frequency (f):</source>
-            <translation>工作頻率 (f)：</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="160" />
@@ -4833,31 +4717,14 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>例如 50, 1k, 13.56M</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="158" />
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="186" />
-            <source>Capacitance (C):</source>
-            <translation>電容量 (C)：</translation>
-        </message>
-        <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="161" />
             <source>e.g. 100p, 100n, 10u, 100u</source>
             <translation>例如 100p, 100n, 10u, 100u</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="159" />
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="185" />
-            <source>Inductance (L):</source>
-            <translation>電感量 (L)：</translation>
-        </message>
-        <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="162" />
             <source>e.g. 1u, 10m, 100m, 1</source>
             <translation>例如 1u, 10m, 100m, 1</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="163" />
-            <source>Quick Presets:</source>
-            <translation>快速預設：</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="164" />
@@ -4875,36 +4742,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>高頻射頻 (13.56 MHz, 100pF, 1.38μH)</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="167" />
-            <source>Reactance &amp; Impedance Analysis:</source>
-            <translation>電抗與阻抗分析結果：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="168" />
-            <source>Capacitive Reactance X_C = 1 / (2πfC):</source>
-            <translation>容抗 X_C = 1 / (2πfC)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="169" />
-            <source>Inductive Reactance X_L = 2πfL:</source>
-            <translation>感抗 X_L = 2πfL：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="170" />
-            <source>Net Reactance |X_L - X_C|:</source>
-            <translation>淨電抗 |X_L - X_C|：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="173" />
-            <source>Select Target to Solve:</source>
-            <translation>選取求解目標：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="184" />
-            <source>Frequency (f_0):</source>
-            <translation>諧振頻率 (f_0)：</translation>
-        </message>
-        <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="187" />
             <source>e.g. 100k, 13.56M, 100M</source>
             <translation>例如 100k, 13.56M, 100M</translation>
@@ -4918,26 +4755,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="189" />
             <source>e.g. 10p, 100p, 10n</source>
             <translation>例如 10p, 100p, 10n</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="190" />
-            <source>LC Resonance Results:</source>
-            <translation>LC 諧振計算結果：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="191" />
-            <source>📋 Copy Result</source>
-            <translation>📋 複製結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="192" />
-            <source>Characteristic Impedance Z_0 = √(L/C):</source>
-            <translation>特性阻抗 Z_0 = √(L/C)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="193" />
-            <source>Resonance Formula:</source>
-            <translation>諧振公式：</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="549" />
@@ -4962,27 +4779,6 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="125" />
             <source>LC Resonance</source>
             <translation>LC 諧振</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="180" />
-            <source>Capacitance (C)</source>
-            <translation>電容 (C)</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="179" />
-            <source>Inductance (L)</source>
-            <translation>電感 (L)</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="178" />
-            <source>Resonance Frequency (f_0)</source>
-            <translation>諧振頻率 (f_0)</translation>
-        </message>
-        <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="577" />
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="578" />
-            <source>N/A (Set Voltage)</source>
-            <translation>不適用 (請輸入電壓)</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="622" />
@@ -5010,23 +4806,112 @@ The voice API is not saved in Settings yet. Configure the voice API address, key
             <translation>計算結果超出範圍。</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="666" />
-            <source>Resonance frequency calculated from L and C.</source>
-            <translation>由電感 L 和電容 C 計算得到的諧振頻率。</translation>
+            <source>Calculates parallel resistance, AC reactance and LC resonance. Values take the prefixes p, n, u, m, k, M and G, and forms such as 4k7 or 2R2. Results follow the input.</source>
+            <translation>計算並聯電阻、交流電抗和 LC 諧振。數值可以帶 p、n、u、m、k、M、G 前綴，也可以寫成 4k7、2R2。結果隨輸入更新。</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="669" />
-            <source>Required inductance calculated from f_0 and C.</source>
-            <translation>根據目標頻率 f_0 與電容 C 求解所需的電感量。</translation>
+            <source>Copy Result</source>
+            <translation>複製結果</translation>
         </message>
         <message>
-            <location filename="../tools/physics/circuit/CircuitPage.cpp" line="672" />
-            <source>Required capacitance calculated from f_0 and L.</source>
-            <translation>根據目標頻率 f_0 與電感 L 求解所需的電容量。</translation>
+            <source>Values</source>
+            <translation>數值</translation>
         </message>
         <message>
-            <source>Two Resistors Quick Parallel (R1 ∥ R2):</source>
-            <translation>快速雙電阻並聯 (R1 ∥ R2)：</translation>
+            <source>Examples</source>
+            <translation>範例</translation>
+        </message>
+        <message>
+            <source>Resistors</source>
+            <translation>各電阻</translation>
+        </message>
+        <message>
+            <source>Voltage (V)</source>
+            <translation>電壓 (V)</translation>
+        </message>
+        <message>
+            <source>Optional, for current and power</source>
+            <translation>可不填；填了才算電流和功率</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>結果</translation>
+        </message>
+        <message>
+            <source>Total resistance</source>
+            <translation>並聯電阻</translation>
+        </message>
+        <message>
+            <source>Conductance</source>
+            <translation>電導</translation>
+        </message>
+        <message>
+            <source>Total current</source>
+            <translation>總電流</translation>
+        </message>
+        <message>
+            <source>Total power</source>
+            <translation>總功率</translation>
+        </message>
+        <message>
+            <source>Branch</source>
+            <translation>支路</translation>
+        </message>
+        <message>
+            <source>Resistance</source>
+            <translation>電阻</translation>
+        </message>
+        <message>
+            <source>Current</source>
+            <translation>電流</translation>
+        </message>
+        <message>
+            <source>Power</source>
+            <translation>功率</translation>
+        </message>
+        <message>
+            <source>Share</source>
+            <translation>分流比例</translation>
+        </message>
+        <message>
+            <source>Frequency f</source>
+            <translation>頻率 f</translation>
+        </message>
+        <message>
+            <source>Capacitance C</source>
+            <translation>電容 C</translation>
+        </message>
+        <message>
+            <source>Inductance L</source>
+            <translation>電感 L</translation>
+        </message>
+        <message>
+            <source>Capacitive X_C = 1 / (2πfC)</source>
+            <translation>容抗 X_C = 1 / (2πfC)</translation>
+        </message>
+        <message>
+            <source>Inductive X_L = 2πfL</source>
+            <translation>感抗 X_L = 2πfL</translation>
+        </message>
+        <message>
+            <source>Net |X_L − X_C|</source>
+            <translation>淨電抗 |X_L − X_C|</translation>
+        </message>
+        <message>
+            <source>Find</source>
+            <translation>要求的量</translation>
+        </message>
+        <message>
+            <source>Resonance frequency f₀</source>
+            <translation>諧振頻率 f₀</translation>
+        </message>
+        <message>
+            <source>Impedance Z₀ = √(L/C)</source>
+            <translation>特性阻抗 Z₀ = √(L/C)</translation>
+        </message>
+        <message>
+            <source>Needs a voltage</source>
+            <translation>需要填寫電壓</translation>
         </message>
     </context>
     <context>
@@ -5582,136 +5467,16 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>擲骰子</translation>
         </message>
         <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="52" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="415" />
-            <source>Roll dice with a formula or preset and keep a history of results.</source>
-            <translation>用公式或預設擲骰子，並查看歷史結果。</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="65" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="416" />
-            <source>Quick Die Presets (Click to set faces):</source>
-            <translation>常用骰子預設（點擊設定面數）：</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="71" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="417" />
-            <source>D2 (Coin)</source>
-            <translation>D2（硬幣）</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="72" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="418" />
-            <source>D4</source>
-            <translation>D4</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="73" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="419" />
-            <source>D6 (Standard)</source>
-            <translation>D6（標準六面骰）</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="74" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="420" />
-            <source>D8</source>
-            <translation>D8</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="75" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="421" />
-            <source>D10</source>
-            <translation>D10</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="76" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="422" />
-            <source>D12</source>
-            <translation>D12</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="77" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="423" />
-            <source>D20 (TRPG)</source>
-            <translation>D20（TRPG 跑團）</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="78" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="424" />
-            <source>D100 (%)</source>
-            <translation>D100（百分骰）</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="100" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="425" />
-            <source>Dice Count:</source>
-            <translation>骰子數量：</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="120" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="426" />
-            <source>Sides (D...):</source>
-            <translation>骰子面數 (D...)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="129" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="427" />
-            <source>Modifier (+/-):</source>
-            <translation>修正值 (+/-)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="138" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="428" />
-            <source>Or Notation Formula:</source>
-            <translation>或輸入骰子運算式：</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="142" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="435" />
-            <source>e.g. 4d6+2, 1d20-1, 2d100, or d6 (Press Enter to roll)</source>
-            <translation>例如 4d6+2、1d20-1、2d100 或 d6（按Enter擲骰）</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="151" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="429" />
-            <source>🎲 Roll Dice (Press Space)</source>
-            <translation>🎲 擲骰 (空白鍵)</translation>
-        </message>
-        <message>
             <location filename="../tools/casual/dice/DicePage.cpp" line="156" />
             <location filename="../tools/casual/dice/DicePage.cpp" line="430" />
             <source>Reset</source>
             <translation>重設</translation>
         </message>
         <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="172" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="431" />
-            <source>Roll Result:</source>
-            <translation>擲骰結果：</translation>
-        </message>
-        <message>
             <location filename="../tools/casual/dice/DicePage.cpp" line="173" />
             <location filename="../tools/casual/dice/DicePage.cpp" line="432" />
             <source>Copy Result</source>
             <translation>複製結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="195" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="441" />
-            <source>Formula: -</source>
-            <translation>運算式：-</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="189" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="440" />
-            <source>Min: - | Max: - | Avg: -</source>
-            <translation>最小值: - | 最大值: - | 理論均值: -</translation>
-        </message>
-        <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="217" />
-            <location filename="../tools/casual/dice/DicePage.cpp" line="433" />
-            <source>Roll History:</source>
-            <translation>擲骰歷史紀錄：</translation>
         </message>
         <message>
             <location filename="../tools/casual/dice/DicePage.cpp" line="218" />
@@ -5749,14 +5514,52 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>錯誤：%1</translation>
         </message>
         <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="357" />
-            <source>Formula: %1 → %2</source>
-            <translation>公式：%1 → %2</translation>
+            <source>Lowest %1  ·  Highest %2  ·  Average %3</source>
+            <translation>最低 %1  ·  最高 %2  ·  平均 %3</translation>
         </message>
         <message>
-            <location filename="../tools/casual/dice/DicePage.cpp" line="358" />
-            <source>Min: %1 | Max: %2 | Avg: %3</source>
-            <translation>最小值: %1 | 最大值: %2 | 理論均值: %3</translation>
+            <source>Rolls any number of dice and keeps a history. Set the dice here or type a formula such as 4d6+2 and press Enter. The space bar rolls again.</source>
+            <translation>擲任意數量的骰子並保留歷史。在這裡設定骰子，或輸入 4d6+2 這樣的公式後按 Enter。按空白鍵再擲一次。</translation>
+        </message>
+        <message>
+            <source>Dice</source>
+            <translation>骰子</translation>
+        </message>
+        <message>
+            <source>Roll a common die</source>
+            <translation>擲常用骰子</translation>
+        </message>
+        <message>
+            <source>Number</source>
+            <translation>數量</translation>
+        </message>
+        <message>
+            <source>Sides</source>
+            <translation>面數</translation>
+        </message>
+        <message>
+            <source>Add to total</source>
+            <translation>總和再加</translation>
+        </message>
+        <message>
+            <source>Or a formula</source>
+            <translation>或輸入公式</translation>
+        </message>
+        <message>
+            <source>e.g. 4d6+2 or 1d20-1</source>
+            <translation>例如 4d6+2 或 1d20-1</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>結果</translation>
+        </message>
+        <message>
+            <source>History</source>
+            <translation>歷史</translation>
+        </message>
+        <message>
+            <source>Roll (Space)</source>
+            <translation>擲骰子（空白鍵）</translation>
         </message>
     </context>
     <context>
@@ -6161,48 +5964,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>卡諾圖</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="51" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="437" />
-            <source>Simplify Boolean functions of 2–6 variables and inspect logic groups.</source>
-            <translation>化簡 2 至 6 變數的布林函數，並查看卡諾圈。</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="64" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="438" />
-            <source>Variable Count:</source>
-            <translation>變數個數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="70" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="441" />
-            <source>2 Variables (A, B)</source>
-            <translation>2 變數 (A, B)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="71" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="442" />
-            <source>3 Variables (A, B, C)</source>
-            <translation>3 變數 (A, B, C)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="72" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="443" />
-            <source>4 Variables (A, B, C, D)</source>
-            <translation>4 變數 (A, B, C, D)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="73" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="444" />
-            <source>5 Variables (A, B, C, D, E)</source>
-            <translation>5 變數 (A, B, C, D, E)</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="74" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="445" />
-            <source>6 Variables (A, B, C, D, E, F)</source>
-            <translation>6 變數 (A, B, C, D, E, F)</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="83" />
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="461" />
             <source>Clear (All 0)</source>
@@ -6215,22 +5976,10 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>填滿 (全 1)</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="85" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="463" />
-            <source>Corner Wrap Preset (B'D')</source>
-            <translation>四角包裹預設 (B'D')</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="86" />
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="464" />
             <source>Random Map</source>
             <translation>隨機真值</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="115" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="449" />
-            <source>Minterms (1s):</source>
-            <translation>最小項 (1s)：</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="118" />
@@ -6239,34 +5988,10 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>例如 0, 2, 8, 10 或 0 2 8 10</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="120" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="451" />
-            <source>Don't Cares (X):</source>
-            <translation>無關項 (X)：</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="123" />
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="452" />
             <source>e.g. 5, 7, 13, 15</source>
             <translation>例如 5, 7, 13, 15</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="125" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="465" />
-            <source>Apply List to Grid</source>
-            <translation>套用列表到卡諾圖</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="132" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="447" />
-            <source>Minterms</source>
-            <translation>最小項</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="140" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="453" />
-            <source>Boolean Expression:</source>
-            <translation>布林邏輯運算式：</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="143" />
@@ -6275,87 +6000,10 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>例如 A'B + B C' D + ~A * C</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="145" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="466" />
-            <source>Parse Expression</source>
-            <translation>解析運算式</translation>
-        </message>
-        <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="152" />
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="448" />
             <source>Expression</source>
-            <translation>布林運算式</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="163" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="455" />
-            <source>Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):</source>
-            <translation>互動式卡諾圖網格（點擊儲存格切換：0 → 1 → X → 0）：</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="180" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="456" />
-            <source>Simplified Boolean Equations &amp; Code Export:</source>
-            <translation>化簡後布林方程式與程式碼匯出：</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="203" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="457" />
-            <source>Minimal SOP (Sum of Products / 与或式):</source>
-            <translation>最簡積之和 (Minimal SOP / 積之和)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="203" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="467" />
-            <source>Copy SOP</source>
-            <translation>複製 SOP</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="204" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="458" />
-            <source>Minimal POS (Product of Sums / 或与式):</source>
-            <translation>最簡和之積 (Minimal POS / 和之積)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="204" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="468" />
-            <source>Copy POS</source>
-            <translation>複製 POS</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="205" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="459" />
-            <source>Verilog HDL (assign statement):</source>
-            <translation>Verilog HDL (assign 陳述式):</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="205" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="469" />
-            <source>Copy Verilog</source>
-            <translation>複製 Verilog</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="206" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="460" />
-            <source>C / C++ Expression:</source>
-            <translation>C / C++ 邏輯運算式:</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="206" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="470" />
-            <source>Copy C++</source>
-            <translation>複製 C++</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="209" />
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="264" />
-            <source>Ready.</source>
-            <translation>就緒。</translation>
-        </message>
-        <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="267" />
-            <source>Minterms (1s): %1 | Don't Cares (X): %2 | Prime Implicants: %3 | Essential: %4 | Cost (Literals): %5 | Solve Time: %6 ms</source>
-            <translation>最小項 (1s): %1 | 無關項 (X): %2 | 主蘊含項: %3 | 本質項: %4 | 文字代價: %5 | 求解耗時: %6 ms</translation>
+            <translation>運算式</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="323" />
@@ -6363,24 +6011,52 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>運算式解析錯誤：%1</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="403" />
-            <source>Minimal SOP expression copied to clipboard!</source>
-            <translation>最簡積之和已複製到剪貼簿！</translation>
+            <source>%1 ones  ·  %2 don't cares  ·  %3 prime implicants, %4 essential  ·  %5 literals</source>
+            <translation>%1 個 1  ·  %2 個無關項  ·  主蘊涵項 %3，其中必要 %4  ·  文字數 %5</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="410" />
-            <source>Minimal POS expression copied to clipboard!</source>
-            <translation>最簡和之積已複製到剪貼簿！</translation>
+            <source>Simplifies Boolean functions of 2 to 6 variables. Click a cell to change it from 0 to 1 to X (don't care), list the cells, or type an expression; the result follows.</source>
+            <translation>化簡 2 到 6 個變數的布林函數。點擊格子在 0、1、X（無關項）之間切換，也可以列出格子編號或輸入運算式，結果隨之更新。</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="417" />
-            <source>Verilog assign statement copied to clipboard!</source>
-            <translation>Verilog 陳述式已複製到剪貼簿！</translation>
+            <source>%1 variables</source>
+            <translation>%1 個變數</translation>
         </message>
         <message>
-            <location filename="../tools/dev/kmap/KMapPage.cpp" line="424" />
-            <source>C++ boolean expression copied to clipboard!</source>
-            <translation>C++ 邏輯運算式已複製到剪貼簿！</translation>
+            <source>Fill</source>
+            <translation>填充</translation>
+        </message>
+        <message>
+            <source>Example: four corners (B'D')</source>
+            <translation>範例：四角 (B'D')</translation>
+        </message>
+        <message>
+            <source>Cells with 1</source>
+            <translation>為 1 的格子</translation>
+        </message>
+        <message>
+            <source>Cells with X</source>
+            <translation>為 X 的格子</translation>
+        </message>
+        <message>
+            <source>Sum of products</source>
+            <translation>最簡積之和</translation>
+        </message>
+        <message>
+            <source>Product of sums</source>
+            <translation>最簡和之積</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>複製</translation>
+        </message>
+        <message>
+            <source>Copy Sum of Products</source>
+            <translation>複製積之和</translation>
+        </message>
+        <message>
+            <source>Cells</source>
+            <translation>格子</translation>
         </message>
     </context>
     <context>
@@ -6389,223 +6065,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="132" />
             <source>Matrix Calculator</source>
             <translation>矩陣計算</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="133" />
-            <source>Analyze matrices, perform arithmetic, or solve a linear system. Paste directly from Excel or TSV.</source>
-            <translation>分析矩陣、執行矩陣運算或求解線性方程組。支援貼上 Excel 或 TSV 資料。</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="140" />
-            <source>Matrix A (Rows separated by newlines, values by spaces/tabs/commas):</source>
-            <translation>矩陣 A（列之間換行，數值以空格/定位字元/逗號分隔）：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="141" />
-            <source>📋 Paste</source>
-            <translation>📋 貼上</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="142" />
-            <source>Presets:</source>
-            <translation>範例預設：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="144" />
-            <source>Determinant det(A):</source>
-            <translation>行列式 det(A)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="145" />
-            <source>Trace tr(A):</source>
-            <translation>跡 tr(A)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="146" />
-            <source>Rank rank(A):</source>
-            <translation>矩陣的秩 rank(A)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="147" />
-            <source>Symmetric:</source>
-            <translation>對稱性：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="148" />
-            <source>Eigenvalues λ:</source>
-            <translation>特徵值 λ：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="151" />
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="153" />
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="155" />
-            <source>📋 Copy</source>
-            <translation>📋 複製</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="150" />
-            <source>Inverse Matrix A⁻¹:</source>
-            <translation>逆矩陣 A⁻¹：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="152" />
-            <source>Reduced Row Echelon (RREF):</source>
-            <translation>最簡列階梯形 (RREF)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="154" />
-            <source>Transpose Aᵀ:</source>
-            <translation>轉置矩陣 Aᵀ：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="158" />
-            <source>Matrix A:</source>
-            <translation>矩陣 A：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="159" />
-            <source>Matrix B:</source>
-            <translation>矩陣 B：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="160" />
-            <source>Arithmetic Result Matrix:</source>
-            <translation>運算結果矩陣：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="161" />
-            <source>📋 Copy Result</source>
-            <translation>📋 複製結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="164" />
-            <source>Coefficient Matrix A (m x n):</source>
-            <translation>係數矩陣 A (m × n)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="165" />
-            <source>Vector b (m x 1):</source>
-            <translation>常數項向量 b (m × 1)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="166" />
-            <source>⚡ Solve Ax = b</source>
-            <translation>⚡ 求解 Ax = b</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="167" />
-            <source>Preset: Unique (2x2)</source>
-            <translation>預設: 唯一解 (2x2)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="168" />
-            <source>Preset: Infinite (Underdetermined)</source>
-            <translation>預設: 無窮多解 (欠定)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="169" />
-            <source>Preset: Inconsistent (No Solution)</source>
-            <translation>預設: 無解 (矛盾方程)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="170" />
-            <source>Solution Result:</source>
-            <translation>求解結論：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="171" />
-            <source>📋 Copy Solution</source>
-            <translation>📋 複製解集</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="588" />
-            <source>Singular matrix: No inverse exists (det = 0)</source>
-            <translation>奇異矩陣：行列式為 0，不存在反矩陣</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="588" />
-            <source>Non-square matrix: No inverse</source>
-            <translation>非方陣：無反矩陣</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="605" />
-            <source>Error: Dimensions must match for addition</source>
-            <translation>錯誤：兩矩陣維度不一致，無法執行加法</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="610" />
-            <source>Computed A + B</source>
-            <translation>已計算 A + B</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="613" />
-            <source>Error: Dimensions must match for subtraction</source>
-            <translation>錯誤：兩矩陣維度不一致，無法執行減法</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="618" />
-            <source>Computed A - B</source>
-            <translation>已計算 A - B</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="621" />
-            <source>Error: A.cols must equal B.rows for multiplication</source>
-            <translation>錯誤：矩陣乘法要求 A 的行數等於 B 的列數</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="626" />
-            <source>Computed A × B</source>
-            <translation>已計算 A × B</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="629" />
-            <source>Error: A must be square to square</source>
-            <translation>錯誤：僅方陣可計算平方 A²</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="634" />
-            <source>Computed A²</source>
-            <translation>已計算 A²</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="637" />
-            <source>Error: B must be square to square</source>
-            <translation>錯誤：僅方陣可計算平方 B²</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="642" />
-            <source>Computed B²</source>
-            <translation>已計算 B²</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="662" />
-            <source>✔ Unique Solution</source>
-            <translation>✔ 唯一解</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="665" />
-            <source>♾ Infinitely Many Solutions</source>
-            <translation>♾ 無窮多解</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="668" />
-            <source>✖ Inconsistent: No Solution</source>
-            <translation>✖ 無解（方程組矛盾）</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="135" />
-            <source>Single Matrix Analysis</source>
-            <translation>單矩陣分析與特徵值</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="136" />
-            <source>Matrix Arithmetic</source>
-            <translation>矩陣代數運算</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/matrix/MatrixPage.cpp" line="137" />
-            <source>Linear System Solver</source>
-            <translation>線性方程組求解</translation>
         </message>
         <message>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="551" />
@@ -6621,6 +6080,158 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="568" />
             <source>No</source>
             <translation>否</translation>
+        </message>
+        <message>
+            <source>Analyze a matrix, combine two matrices or solve linear equations. Write one row per line with spaces, tabs or commas between the numbers; cells copied from Excel work too. Results follow the input.</source>
+            <translation>分析一個矩陣、計算兩個矩陣或求解線性方程組。每行寫矩陣的一列，數字之間用空格、定位字元或逗號隔開，也可以直接貼上 Excel 儲存格。結果隨輸入更新。</translation>
+        </message>
+        <message>
+            <source>Analysis</source>
+            <translation>分析</translation>
+        </message>
+        <message>
+            <source>Arithmetic</source>
+            <translation>運算</translation>
+        </message>
+        <message>
+            <source>Equations</source>
+            <translation>方程組</translation>
+        </message>
+        <message>
+            <source>Copy Result</source>
+            <translation>複製結果</translation>
+        </message>
+        <message>
+            <source>Matrix A</source>
+            <translation>矩陣 A</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>範例</translation>
+        </message>
+        <message>
+            <source>Identity matrix</source>
+            <translation>單位矩陣</translation>
+        </message>
+        <message>
+            <source>Symmetric matrix</source>
+            <translation>對稱矩陣</translation>
+        </message>
+        <message>
+            <source>Hilbert matrix</source>
+            <translation>希爾伯特矩陣</translation>
+        </message>
+        <message>
+            <source>Singular matrix</source>
+            <translation>奇異矩陣</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>貼上</translation>
+        </message>
+        <message>
+            <source>Properties</source>
+            <translation>性質</translation>
+        </message>
+        <message>
+            <source>Determinant det(A)</source>
+            <translation>行列式 det(A)</translation>
+        </message>
+        <message>
+            <source>Trace tr(A)</source>
+            <translation>跡 tr(A)</translation>
+        </message>
+        <message>
+            <source>Rank rank(A)</source>
+            <translation>秩 rank(A)</translation>
+        </message>
+        <message>
+            <source>Symmetric</source>
+            <translation>對稱</translation>
+        </message>
+        <message>
+            <source>Eigenvalues λ</source>
+            <translation>特徵值 λ</translation>
+        </message>
+        <message>
+            <source>Inverse A⁻¹</source>
+            <translation>反矩陣 A⁻¹</translation>
+        </message>
+        <message>
+            <source>Reduced row echelon</source>
+            <translation>最簡列梯形</translation>
+        </message>
+        <message>
+            <source>Transpose Aᵀ</source>
+            <translation>轉置 Aᵀ</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>複製</translation>
+        </message>
+        <message>
+            <source>Matrix B</source>
+            <translation>矩陣 B</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>結果</translation>
+        </message>
+        <message>
+            <source>Coefficients A</source>
+            <translation>係數矩陣 A</translation>
+        </message>
+        <message>
+            <source>Constants b</source>
+            <translation>常數項 b</translation>
+        </message>
+        <message>
+            <source>One solution</source>
+            <translation>唯一解</translation>
+        </message>
+        <message>
+            <source>Infinitely many solutions</source>
+            <translation>無窮多解</translation>
+        </message>
+        <message>
+            <source>No solution</source>
+            <translation>無解</translation>
+        </message>
+        <message>
+            <source>Solution of Ax = b</source>
+            <translation>Ax = b 的解</translation>
+        </message>
+        <message>
+            <source>Only for square matrices</source>
+            <translation>僅方陣有此項</translation>
+        </message>
+        <message>
+            <source>The determinant is 0, so there is no inverse.</source>
+            <translation>行列式為 0，沒有反矩陣。</translation>
+        </message>
+        <message>
+            <source>A and B must have the same size.</source>
+            <translation>A 和 B 的列數、行數必須相同。</translation>
+        </message>
+        <message>
+            <source>A must have as many columns as B has rows.</source>
+            <translation>A 的行數必須等於 B 的列數。</translation>
+        </message>
+        <message>
+            <source>Only a square matrix can be squared.</source>
+            <translation>只有方陣才能平方。</translation>
+        </message>
+        <message>
+            <source>b needs one number for every row of A.</source>
+            <translation>A 有幾列，b 就要有幾個數。</translation>
+        </message>
+        <message>
+            <source>The rank of A is %1, less than the %2 unknowns.</source>
+            <translation>A 的秩為 %1，少於 %2 個未知數。</translation>
+        </message>
+        <message>
+            <source>The equations contradict each other or contain a number that is not finite.</source>
+            <translation>方程式互相矛盾，或含有非有限的數。</translation>
         </message>
     </context>
     <context>
@@ -7599,61 +7210,6 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>多項式求解</translation>
         </message>
         <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="54" />
-            <source>Find real and complex roots of equations of degree 1–4.</source>
-            <translation>求解一到四次多項式的實根與複根。</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="56" />
-            <source>Equation Degree:</source>
-            <translation>方程階數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="61" />
-            <source>Degree 1: Linear (ax + b = 0)</source>
-            <translation>一階：一元一次方程 (ax + b = 0)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="62" />
-            <source>Degree 2: Quadratic (ax² + bx + c = 0)</source>
-            <translation>二階：一元二次方程 (ax² + bx + c = 0)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="63" />
-            <source>Degree 3: Cubic (ax³ + bx² + cx + d = 0)</source>
-            <translation>三階：一元三次方程 (ax³ + bx² + cx + d = 0)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="64" />
-            <source>Degree 4: Quartic (ax⁴ + bx³ + cx² + dx + e = 0)</source>
-            <translation>四階：一元四次方程 (ax⁴ + bx³ + cx² + dx + e = 0)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="73" />
-            <source>Presets:</source>
-            <translation>典型方程預設：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="74" />
-            <source>Solutions &amp; Analysis:</source>
-            <translation>根的解析與數值解：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="75" />
-            <source>📋 Copy All Roots</source>
-            <translation>📋 複製全部根</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="79" />
-            <source>Root #</source>
-            <translation>根 #</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="79" />
-            <source>Value (x)</source>
-            <translation>根的取值 (x)</translation>
-        </message>
-        <message>
             <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="79" />
             <source>Type</source>
             <translation>類型</translation>
@@ -7661,22 +7217,7 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="79" />
             <source>Multiplicity</source>
-            <translation>重數 (重根)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="345" />
-            <source>Real roots:</source>
-            <translation>實根數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="346" />
-            <source>Complex pairs:</source>
-            <translation>共軛虛根對：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="349" />
-            <source>Discriminant Δ</source>
-            <translation>判別式 Δ</translation>
+            <translation>重數</translation>
         </message>
         <message>
             <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="362" />
@@ -7693,6 +7234,70 @@ Notice the opening double quote in this sentence is not closed.</source>
             <source>Complex Conjugate</source>
             <translation>共軛複根</translation>
         </message>
+        <message>
+            <source>Finds the real and complex roots of equations of degree 1 to 4. The roots follow the coefficients as you type.</source>
+            <translation>求一到四次方程式的實根和複根，結果隨係數更新。</translation>
+        </message>
+        <message>
+            <source>Linear: ax + b = 0</source>
+            <translation>一次：ax + b = 0</translation>
+        </message>
+        <message>
+            <source>Quadratic: ax² + bx + c = 0</source>
+            <translation>二次：ax² + bx + c = 0</translation>
+        </message>
+        <message>
+            <source>Cubic: ax³ + bx² + cx + d = 0</source>
+            <translation>三次：ax³ + bx² + cx + d = 0</translation>
+        </message>
+        <message>
+            <source>Quartic: ax⁴ + bx³ + cx² + dx + e = 0</source>
+            <translation>四次：ax⁴ + bx³ + cx² + dx + e = 0</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>範例</translation>
+        </message>
+        <message>
+            <source>Roots</source>
+            <translation>根</translation>
+        </message>
+        <message>
+            <source>Root</source>
+            <translation>序號</translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation>值</translation>
+        </message>
+        <message>
+            <source>Copy All Roots</source>
+            <translation>複製全部根</translation>
+        </message>
+        <message>
+            <source>Real roots: %1</source>
+            <translation>實根 %1 個</translation>
+        </message>
+        <message>
+            <source>Complex pairs: %1</source>
+            <translation>共軛複根 %1 對</translation>
+        </message>
+        <message>
+            <source>Discriminant Δ = %1</source>
+            <translation>判別式 Δ = %1</translation>
+        </message>
+        <message>
+            <source>The coefficients must be ordinary numbers.</source>
+            <translation>係數必須是普通的數。</translation>
+        </message>
+        <message>
+            <source>Every x is a solution.</source>
+            <translation>任意 x 都是解。</translation>
+        </message>
+        <message>
+            <source>There is no solution.</source>
+            <translation>方程式無解。</translation>
+        </message>
     </context>
     <context>
         <name>prime::PrimePage</name>
@@ -7703,58 +7308,10 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>質數與分解</translation>
         </message>
         <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="47" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="332" />
-            <source>Test primality, factor an integer, and find nearby primes.</source>
-            <translation>判斷質數、分解質因數並尋找相鄰質數。</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="60" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="333" />
-            <source>Enter positive integer (up to 2^64 - 1):</source>
-            <translation>輸入正整數（最大支援 2^64 - 1）：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="71" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="334" />
-            <source>e.g. 75600, 2147483647, 1000000007, or 1234567890123456789</source>
-            <translation>例如 75600, 2147483647, 1000000007, 或 1234567890123456789</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="84" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="335" />
-            <source>Presets:</source>
-            <translation>典型預設：</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="123" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="337" />
-            <source>← Prev Prime</source>
-            <translation>← 前一個質數</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="124" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="338" />
-            <source>Next Prime →</source>
-            <translation>後一個質數 →</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="139" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="339" />
-            <source>Prime Factorization Expression (标准分解式):</source>
-            <translation>標準質因數分解式：</translation>
-        </message>
-        <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="141" />
             <location filename="../tools/math/prime/PrimePage.cpp" line="341" />
             <source>Copy Expression</source>
             <translation>複製分解式</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="166" />
-            <location filename="../tools/math/prime/PrimePage.cpp" line="340" />
-            <source>Divisor Properties &amp; Enumeration (因数列表):</source>
-            <translation>因數屬性與完整清單：</translation>
         </message>
         <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="168" />
@@ -7763,54 +7320,9 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>複製全部因數</translation>
         </message>
         <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="174" />
-            <source>Number of Divisors: - | Sum of Divisors: -</source>
-            <translation>因數個數: - | 因數總和: -</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="187" />
-            <source>Ready.</source>
-            <translation>就緒。</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="226" />
-            <source>INVALID NUMBER</source>
-            <translation>無效數值</translation>
-        </message>
-        <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="228" />
             <source>Please enter a valid 64-bit unsigned integer (0 ~ 18,446,744,073,709,551,615).</source>
             <translation>請輸入有效的 64 位元無符號正整數 (0 ~ 18,446,744,073,709,551,615)。</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="263" />
-            <source>SPECIAL</source>
-            <translation>特殊數（非質非合）</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="266" />
-            <source>PRIME (素数 / 质数)</source>
-            <translation>質數 / 質數 (PRIME)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="269" />
-            <source>COMPOSITE (合数)</source>
-            <translation>合數 (COMPOSITE)</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="281" />
-            <source>Number of Divisors τ(n): %1 | Sum of Divisors σ(n): %2 | Prev Prime: %3 | Next Prime: %4</source>
-            <translation>因數個數 τ(n): %1 | 因數之和 σ(n): %2 | 前一質數: %3 | 後一質數: %4</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="284" />
-            <source>None</source>
-            <translation>無</translation>
-        </message>
-        <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="285" />
-            <source>Overflow</source>
-            <translation>數值溢位</translation>
         </message>
         <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="296" />
@@ -7820,19 +7332,52 @@ Notice the opening double quote in this sentence is not closed.</source>
 ...（因數過多，僅截取顯示前 2,000 個）</translation>
         </message>
         <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="300" />
-            <source>Solved in %1 ms | Status: %2</source>
-            <translation>計算耗時: %1 ms | 判定: %2</translation>
+            <source>Not a valid number</source>
+            <translation>不是有效的整數</translation>
         </message>
         <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="312" />
-            <source>Factorization expression copied to clipboard!</source>
-            <translation>質因數分解式已複製到剪貼簿！</translation>
+            <source>Neither prime nor composite</source>
+            <translation>既不是質數也不是合數</translation>
         </message>
         <message>
-            <location filename="../tools/math/prime/PrimePage.cpp" line="319" />
-            <source>Divisors list copied to clipboard!</source>
-            <translation>因數列表已複製到剪貼簿！</translation>
+            <source>Prime</source>
+            <translation>質數</translation>
+        </message>
+        <message>
+            <source>Composite</source>
+            <translation>合數</translation>
+        </message>
+        <message>
+            <source>Count τ(n) = %1  ·  Sum σ(n) = %2</source>
+            <translation>個數 τ(n) = %1  ·  總和 σ(n) = %2</translation>
+        </message>
+        <message>
+            <source>Tells whether an integer up to 2^64 − 1 is prime, splits it into prime factors and lists its divisors. The result follows the input; spaces, commas and underscores between digits are ignored.</source>
+            <translation>判斷不超過 2^64 − 1 的整數是不是質數，分解質因數並列出全部因數。結果隨輸入更新；數字間的空格、逗號和底線會被忽略。</translation>
+        </message>
+        <message>
+            <source>Enter a positive integer, e.g. 75600</source>
+            <translation>輸入正整數，例如 75600</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>範例</translation>
+        </message>
+        <message>
+            <source>Previous prime</source>
+            <translation>前一個質數</translation>
+        </message>
+        <message>
+            <source>Next prime</source>
+            <translation>後一個質數</translation>
+        </message>
+        <message>
+            <source>Prime factorization</source>
+            <translation>質因數分解</translation>
+        </message>
+        <message>
+            <source>Divisors</source>
+            <translation>因數</translation>
         </message>
     </context>
     <context>
@@ -9365,111 +8910,11 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>時間與日期</translation>
         </message>
         <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="113" />
-            <source>Time span &amp; business days calculation, global time zone conversion, and date arithmetic offset.</source>
-            <translation>精確自然日與工作日計算、全球跨時區時鐘換算及日期加減偏移推算。</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="127" />
-            <source>Start Date &amp; Time:</source>
-            <translation>起始日期與時間：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="131" />
-            <source>⇅ Swap Dates</source>
-            <translation>⇅ 對調前後時間</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="132" />
-            <source>Include end date (+1 inclusive day)</source>
-            <translation>包含結束當天 (+1 閉區間)</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="133" />
-            <source>Quick add to start:</source>
-            <translation>快捷推移截止時間：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="139" />
-            <source>Duration &amp; Workday Summary:</source>
-            <translation>時間跨度與工作日彙總：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="140" />
-            <source>📋 Copy Summary</source>
-            <translation>📋 複製彙總結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="142" />
-            <source>Natural Days:</source>
-            <translation>自然天數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="143" />
-            <source>Business Days (Mon-Fri):</source>
-            <translation>工作日天數 (週一至週五)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="144" />
-            <source>Weekend Days (Sat-Sun):</source>
-            <translation>週末天數 (週六週日)：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="145" />
-            <source>Total Hours:</source>
-            <translation>總小時數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="146" />
-            <source>Total Minutes:</source>
-            <translation>總分鐘數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="147" />
-            <source>Total Seconds:</source>
-            <translation>總秒數：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="150" />
-            <source>Source Timezone:</source>
-            <translation>源時區：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="151" />
-            <source>Source Time:</source>
-            <translation>來源時刻：</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="128" />
             <location filename="../tools/utility/time/TimePage.cpp" line="130" />
             <location filename="../tools/utility/time/TimePage.cpp" line="152" />
             <source>Now</source>
-            <translation>目前時間</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="153" />
-            <source>Target Timezone:</source>
-            <translation>目標時區：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="154" />
-            <source>⇄ Swap Zones</source>
-            <translation>⇄ 對調時區</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="155" />
-            <source>📋 Copy Time</source>
-            <translation>📋 複製換算時間</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="157" />
-            <source>Major World Cities Current Time:</source>
-            <translation>全球主要城市即時時間：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="158" />
-            <source>🔄 Refresh</source>
-            <translation>🔄 重新整理</translation>
+            <translation>現在</translation>
         </message>
         <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="162" />
@@ -9492,64 +8937,9 @@ Notice the opening double quote in this sentence is not closed.</source>
             <translation>夏令時間 (DST)</translation>
         </message>
         <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="167" />
-            <source>Base Date:</source>
-            <translation>基準日期：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="169" />
-            <source>Offset:</source>
-            <translation>偏移增減量：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="182" />
-            <source>Calculate</source>
-            <translation>計算推算結果</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="183" />
-            <source>Calculated Target Date:</source>
-            <translation>推算得到的最終日期：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="184" />
-            <source>📋 Copy Date</source>
-            <translation>📋 複製日期</translation>
-        </message>
-        <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="168" />
             <source>Today</source>
             <translation>今天</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="115" />
-            <source>Duration &amp; Business Days</source>
-            <translation>時間跨度與工作日</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="116" />
-            <source>Timezone &amp; World Clock</source>
-            <translation>時區轉換與世界時鐘</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="117" />
-            <source>Date Offset &amp; Arithmetic</source>
-            <translation>日期推移推算</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="129" />
-            <source>End Date &amp; Time:</source>
-            <translation>結束日期時間：</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="174" />
-            <source>Natural Days</source>
-            <translation>自然日</translation>
-        </message>
-        <message>
-            <location filename="../tools/utility/time/TimePage.cpp" line="175" />
-            <source>Business Days (Skip Weekends)</source>
-            <translation>工作日（自動跳過週末）</translation>
         </message>
         <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="176" />
@@ -9575,6 +8965,126 @@ Notice the opening double quote in this sentence is not closed.</source>
             <location filename="../tools/utility/time/TimePage.cpp" line="642" />
             <source>Yes (DST)</source>
             <translation>夏令時 (DST)</translation>
+        </message>
+        <message>
+            <source>Measures the time between two dates with workdays, converts a time between time zones, and adds or subtracts days, weeks, months or years. Workdays are Monday to Friday; public holidays are not considered.</source>
+            <translation>計算兩個日期相隔多久和其中的工作日、換算時區、加減天數、週數、月數或年數。工作日指週一到週五，不考慮節假日。</translation>
+        </message>
+        <message>
+            <source>Duration</source>
+            <translation>時間跨度</translation>
+        </message>
+        <message>
+            <source>Time zones</source>
+            <translation>時區換算</translation>
+        </message>
+        <message>
+            <source>Copy Result</source>
+            <translation>複製結果</translation>
+        </message>
+        <message>
+            <source>From and to</source>
+            <translation>起止時間</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>開始</translation>
+        </message>
+        <message>
+            <source>End</source>
+            <translation>結束</translation>
+        </message>
+        <message>
+            <source>Set end</source>
+            <translation>結束設為</translation>
+        </message>
+        <message>
+            <source>Swap</source>
+            <translation>對調</translation>
+        </message>
+        <message>
+            <source>Count the last day too</source>
+            <translation>把最後一天也算進去</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>結果</translation>
+        </message>
+        <message>
+            <source>Days</source>
+            <translation>天數</translation>
+        </message>
+        <message>
+            <source>Workdays (Mon–Fri)</source>
+            <translation>工作日（週一至週五）</translation>
+        </message>
+        <message>
+            <source>Weekend days</source>
+            <translation>週末天數</translation>
+        </message>
+        <message>
+            <source>Total hours</source>
+            <translation>合計小時</translation>
+        </message>
+        <message>
+            <source>Total minutes</source>
+            <translation>合計分鐘</translation>
+        </message>
+        <message>
+            <source>Total seconds</source>
+            <translation>合計秒</translation>
+        </message>
+        <message>
+            <source>Convert</source>
+            <translation>換算</translation>
+        </message>
+        <message>
+            <source>From</source>
+            <translation>從</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>時間</translation>
+        </message>
+        <message>
+            <source>To</source>
+            <translation>到</translation>
+        </message>
+        <message>
+            <source>World clock</source>
+            <translation>世界時鐘</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation>重新整理</translation>
+        </message>
+        <message>
+            <source>Date and change</source>
+            <translation>日期與增減</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>日期</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>增加</translation>
+        </message>
+        <message>
+            <source>Use a negative number to go back in time.</source>
+            <translation>填負數就是往前推。</translation>
+        </message>
+        <message>
+            <source>Workdays (skip weekends)</source>
+            <translation>工作日（跳過週末）</translation>
+        </message>
+        <message>
+            <source>%1 h difference</source>
+            <translation>相差 %1 小時</translation>
+        </message>
+        <message>
+            <source>Date offset</source>
+            <translation>日期推算</translation>
         </message>
     </context>
     <context>
@@ -13424,6 +12934,17 @@ Unavailable</source>
         <message>
             <source>Fetch 160+ live exchange rates on demand (offline unless clicked)</source>
             <translation>按需連線取得 160+ 即時匯率（未點擊時不連線）</translation>
+        </message>
+    </context>
+    <context>
+        <name>ui::ToolFrame</name>
+        <message>
+            <source>Copied to clipboard</source>
+            <translation>已複製到剪貼簿</translation>
+        </message>
+        <message>
+            <source>Another program is using the clipboard. Try again.</source>
+            <translation>剪貼簿正被其他程式占用，請重試。</translation>
         </message>
     </context>
 </TS>

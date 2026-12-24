@@ -1,26 +1,19 @@
 #include "KMapPage.h"
 #include "KMapSolver.h"
 #include "KMapView.h"
-#include "UiTheme.h"
 
 #include <ElaComboBox.h>
-#include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
-#include <ElaScrollArea.h>
-
-#include <QApplication>
-#include <QClipboard>
-#include <QEvent>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
+#include <QPushButton>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSignalBlocker>
-#include <QTabWidget>
 #include <QTextOption>
 #include <QVBoxLayout>
 
@@ -28,447 +21,204 @@ namespace kmap {
 
 KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     setObjectName("kmapPage");
+    m_frame = new ui::ToolFrame(this);
 
-    auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
+    m_mapPane = ui::makePane(m_frame->content());
+    auto* input = m_mapPane.widget;
+    m_variables = new ElaComboBox(input);
+    m_variables->setObjectName("kmapVariables");
+    m_variables->addItems({{}, {}, {}, {}, {}});
+    m_variables->setCurrentIndex(2);
+    m_fill = ui::menuButton(input, "kmapFill");
+    m_fillActions[0] = m_fill->menu()->addAction({}, this, [this] { setCells(std::vector(m_map->cellStates().size(), CellState::Zero)); });
+    m_fillActions[1] = m_fill->menu()->addAction({}, this, [this] { setCells(std::vector(m_map->cellStates().size(), CellState::One)); });
+    m_fillActions[2] = m_fill->menu()->addAction({}, this, &KMapPage::showCorners);
+    m_fillActions[3] = m_fill->menu()->addAction({}, this, &KMapPage::fillRandom);
+    m_mapPane.header->addWidget(m_variables);
+    m_mapPane.header->addWidget(m_fill);
 
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setObjectName("kmapScroll");
-    ui::styleToolScrollArea(scroll);
-    outerLayout->addWidget(scroll);
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-
-    auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 20, 20, 20);
-    contentLayout->setSpacing(16);
-
-    // Title & Hint
-    m_title = ui::label(tr("Karnaugh Map"), 18, ui::Tone::Primary, content);
-    m_hint = ui::label(tr("Simplify Boolean functions of 2–6 variables and inspect logic groups."),
-                       10, ui::Tone::Secondary, content);
-    m_hint->setWordWrap(true);
-    contentLayout->addWidget(m_title);
-    contentLayout->addWidget(m_hint);
-
-    // Controls Card: Variable count & Quick Presets
-    auto* ctrlCard = new QFrame(content);
-    ui::styleCard(ctrlCard);
-    auto* ctrlCardLayout = new QVBoxLayout(ctrlCard);
-    ctrlCardLayout->setContentsMargins(14, 12, 14, 12);
-    ctrlCardLayout->setSpacing(10);
-
-    m_varLabel = ui::label(tr("Variable Count:"), 10, ui::Tone::Primary, ctrlCard);
-
-    m_varCountCombo = new ElaComboBox(ctrlCard);
-    m_varCountCombo->setObjectName("kmapVariables");
-    m_varCountCombo->setMinimumContentsLength(14);
-    m_varCountCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_varCountCombo->addItem(tr("2 Variables (A, B)"));
-    m_varCountCombo->addItem(tr("3 Variables (A, B, C)"));
-    m_varCountCombo->addItem(tr("4 Variables (A, B, C, D)"));
-    m_varCountCombo->addItem(tr("5 Variables (A, B, C, D, E)"));
-    m_varCountCombo->addItem(tr("6 Variables (A, B, C, D, E, F)"));
-    m_varCountCombo->setCurrentIndex(2); // Default to 4 variables
-    auto* variables = new QFormLayout;
-    variables->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    variables->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    m_varLabel->setBuddy(m_varCountCombo);
-    variables->addRow(m_varLabel, m_varCountCombo);
-    ctrlCardLayout->addLayout(variables);
-
-    m_clearBtn = new ElaPushButton(tr("Clear (All 0)"), ctrlCard);
-    m_fillOnesBtn = new ElaPushButton(tr("Fill All 1s"), ctrlCard);
-    m_cornerExampleBtn = new ElaPushButton(tr("Corner Wrap Preset (B'D')"), ctrlCard);
-    m_randomBtn = new ElaPushButton(tr("Random Map"), ctrlCard);
-
-    auto* actions = new ElaFlowLayout(0, 8, 6);
-    actions->setIsAnimation(false);
-    for (auto* button : {m_clearBtn, m_fillOnesBtn, m_cornerExampleBtn, m_randomBtn}) actions->addWidget(button);
-    ctrlCardLayout->addLayout(actions);
-
-    contentLayout->addWidget(ctrlCard);
-
-    // Input Tabs Card: Minterm list & Boolean Expression
-    auto* inputCard = new QFrame(content);
-    ui::styleCard(inputCard);
-    auto* inputCardLayout = new QVBoxLayout(inputCard);
-    inputCardLayout->setContentsMargins(14, 12, 14, 12);
-    inputCardLayout->setSpacing(10);
-
-    m_inputTabs = new QTabWidget(inputCard);
-    m_inputTabs->setObjectName("kmapInputTabs");
-    ui::styleTabWidget(m_inputTabs);
-
-    // Tab 1: Minterm & Don't care lists
-    auto* mintermTab = new QWidget(m_inputTabs);
-    auto* mintermTabLayout = new QFormLayout(mintermTab);
-    mintermTabLayout->setContentsMargins(8, 8, 8, 8);
-    mintermTabLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    mintermTabLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    mintermTabLayout->setHorizontalSpacing(10);
-    mintermTabLayout->setVerticalSpacing(8);
-
-    m_mintermsLabel = ui::label(tr("Minterms (1s):"), 9, ui::Tone::Primary, mintermTab);
-    m_mintermsEdit = new ElaLineEdit(mintermTab);
-    m_mintermsLabel->setBuddy(m_mintermsEdit);
-    m_mintermsEdit->setPlaceholderText(tr("e.g. 0, 2, 8, 10 or 0 2 8 10"));
-
-    m_dontCaresLabel = ui::label(tr("Don't Cares (X):"), 9, ui::Tone::Secondary, mintermTab);
-    m_dontCaresEdit = new ElaLineEdit(mintermTab);
-    m_dontCaresLabel->setBuddy(m_dontCaresEdit);
-    m_dontCaresEdit->setPlaceholderText(tr("e.g. 5, 7, 13, 15"));
-
-    m_applyMintermsBtn = new ElaPushButton(tr("Apply List to Grid"), mintermTab);
-    ui::primaryButton(m_applyMintermsBtn);
-
-    mintermTabLayout->addRow(m_mintermsLabel, m_mintermsEdit);
-    mintermTabLayout->addRow(m_dontCaresLabel, m_dontCaresEdit);
-    mintermTabLayout->addRow(m_applyMintermsBtn);
-
-    m_inputTabs->addTab(mintermTab, tr("Minterms"));
-
-    // Tab 2: Boolean Expression Parser
-    auto* exprTab = new QWidget(m_inputTabs);
-    auto* exprTabLayout = new QVBoxLayout(exprTab);
-    exprTabLayout->setContentsMargins(8, 8, 8, 8);
-    exprTabLayout->setSpacing(10);
-
-    m_exprLabel = ui::label(tr("Boolean Expression:"), 9, ui::Tone::Primary, exprTab);
-    m_exprEdit = new ElaLineEdit(exprTab);
-    m_exprLabel->setBuddy(m_exprEdit);
-    m_exprEdit->setPlaceholderText(tr("e.g. A'B + B C' D + ~A * C"));
-
-    m_applyExprBtn = new ElaPushButton(tr("Parse Expression"), exprTab);
-    ui::primaryButton(m_applyExprBtn);
-
-    exprTabLayout->addWidget(m_exprLabel);
-    exprTabLayout->addWidget(m_exprEdit);
-    exprTabLayout->addWidget(m_applyExprBtn, 0, Qt::AlignLeft);
-
-    m_inputTabs->addTab(exprTab, tr("Expression"));
-
-    inputCardLayout->addWidget(m_inputTabs);
-
-    // K-Map Interactive Grid Card
-    auto* gridCard = new QFrame(content);
-    ui::styleCard(gridCard);
-    auto* gridCardLayout = new QVBoxLayout(gridCard);
-    gridCardLayout->setContentsMargins(14, 14, 14, 14);
-    gridCardLayout->setSpacing(10);
-
-    m_gridHeader = ui::label(tr("Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):"), 10, ui::Tone::Primary, gridCard);
-    gridCardLayout->addWidget(m_gridHeader);
-
-    m_kmapView = new KMapView(gridCard);
-    m_kmapView->setObjectName("kmapBoard");
-    gridCardLayout->addWidget(m_kmapView, 1);
-
-    contentLayout->addWidget(gridCard);
-    contentLayout->addWidget(inputCard);
-
-    // Results & Export Card
-    auto* resultCard = new QFrame(content);
-    ui::styleCard(resultCard);
-    auto* resultCardLayout = new QVBoxLayout(resultCard);
-    resultCardLayout->setContentsMargins(14, 14, 14, 14);
-    resultCardLayout->setSpacing(12);
-
-    m_resHeader = ui::label(tr("Simplified Boolean Equations & Code Export:"), 11, ui::Tone::Primary, resultCard);
-    resultCardLayout->addWidget(m_resHeader);
-
-    const auto addResult = [resultCard, resultCardLayout](const QString& title, const QString& copyText,
-                                                        const QString& name, QLabel*& headingLabel,
-                                                        ElaPushButton*& copyButton) {
-        auto* heading = new QHBoxLayout;
-        headingLabel = ui::label(title, 9, ui::Tone::Secondary, resultCard);
-        heading->addWidget(headingLabel, 1);
-        copyButton = new ElaPushButton(copyText, resultCard);
-        heading->addWidget(copyButton);
-        resultCardLayout->addLayout(heading);
-
-        auto* value = new ElaPlainTextEdit(resultCard);
-        value->setObjectName(name);
-        value->setFont(ui::monoFont(10));
-        value->setReadOnly(true);
-        value->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        value->setMinimumHeight(54);
-        value->setMaximumHeight(98);
-        resultCardLayout->addWidget(value);
-        return value;
+    m_map = new KMapView(input);
+    m_map->setObjectName("kmapBoard");
+    m_mapPane.body->addWidget(m_map);
+    const auto field = [input](QLabel*& label, const char* name) {
+        auto* edit = new ElaLineEdit(input);
+        edit->setObjectName(name);
+        label = ui::label({}, ui::kBodySize, ui::Tone::Primary, input);
+        label->setBuddy(edit);
+        return edit;
     };
-    m_sopResult = addResult(tr("Minimal SOP (Sum of Products / 与或式):"), tr("Copy SOP"), "kmapSop", m_sopHeading, m_copySopBtn);
-    m_posResult = addResult(tr("Minimal POS (Product of Sums / 或与式):"), tr("Copy POS"), "kmapPos", m_posHeading, m_copyPosBtn);
-    m_verilogResult = addResult(tr("Verilog HDL (assign statement):"), tr("Copy Verilog"), "kmapVerilog", m_verilogHeading, m_copyVerilogBtn);
-    m_cResult = addResult(tr("C / C++ Expression:"), tr("Copy C++"), "kmapCpp", m_cHeading, m_copyCBtn);
+    m_ones = field(m_onesLabel, "kmapOnes");
+    m_free = field(m_freeLabel, "kmapDontCares");
+    m_expression = field(m_expressionLabel, "kmapExpression");
+    auto* form = ui::makeForm();
+    form->addRow(m_onesLabel, m_ones);
+    form->addRow(m_freeLabel, m_free);
+    form->addRow(m_expressionLabel, m_expression);
+    m_mapPane.body->addLayout(form);
+    m_mapPane.body->addStretch();
 
-    // Stats bar
-    m_statsLabel = ui::label(tr("Ready."), 9, ui::Tone::Secondary, resultCard);
-    resultCardLayout->addWidget(m_statsLabel);
-
-    contentLayout->addWidget(resultCard);
-
-    // Signal connections
-    connect(m_varCountCombo, QOverload<int>::of(&ElaComboBox::currentIndexChanged), this, &KMapPage::onVarCountChanged);
-    connect(m_kmapView, &KMapView::cellStateChanged, this, &KMapPage::onCellChanged);
-    connect(m_clearBtn, &ElaPushButton::clicked, this, &KMapPage::clearAllCells);
-    connect(m_fillOnesBtn, &ElaPushButton::clicked, this, &KMapPage::fillAllOnes);
-    connect(m_cornerExampleBtn, &ElaPushButton::clicked, this, &KMapPage::loadCornerWrapExample);
-    connect(m_randomBtn, &ElaPushButton::clicked, this, &KMapPage::loadRandomExample);
-    connect(m_applyMintermsBtn, &ElaPushButton::clicked, this, &KMapPage::applyMintermList);
-    connect(m_applyExprBtn, &ElaPushButton::clicked, this, &KMapPage::applyExpression);
-    connect(m_mintermsEdit, &ElaLineEdit::returnPressed, this, &KMapPage::applyMintermList);
-    connect(m_exprEdit, &ElaLineEdit::returnPressed, this, &KMapPage::applyExpression);
-
-    connect(m_copySopBtn, &ElaPushButton::clicked, this, &KMapPage::copySop);
-    connect(m_copyPosBtn, &ElaPushButton::clicked, this, &KMapPage::copyPos);
-    connect(m_copyVerilogBtn, &ElaPushButton::clicked, this, &KMapPage::copyVerilog);
-    connect(m_copyCBtn, &ElaPushButton::clicked, this, &KMapPage::copyC);
-
-    // Load initial 4-variable corner example
-    loadCornerWrapExample();
-}
-
-void KMapPage::onVarCountChanged(int index) {
-    const int varCount = index + 2;
-    m_kmapView->setVariableCount(varCount);
-    solveKMap();
-    updateMintermInputsFromGrid();
-}
-
-void KMapPage::onCellChanged(int, CellState) {
-    solveKMap();
-    updateMintermInputsFromGrid();
-}
-
-void KMapPage::solveKMap() {
-    const int varCount = m_kmapView->variableCount();
-    const auto& states = m_kmapView->cellStates();
-
-    m_solution = KMapSolver::solve(varCount, states);
-    m_kmapView->setSolution(m_solution);
-
-    m_sopResult->setPlainText(m_solution.sopExpression.isEmpty() ? "0" : m_solution.sopExpression);
-    m_posResult->setPlainText(m_solution.posExpression.isEmpty() ? "1" : m_solution.posExpression);
-    m_verilogResult->setPlainText(m_solution.verilogCode);
-    m_cResult->setPlainText(m_solution.cCode);
-
-    updateStatsLabel();
-}
-
-void KMapPage::updateStatsLabel() {
-    if (!m_solution.valid) {
-        m_statsLabel->setText(tr("Ready."));
-        return;
+    auto* results = new QWidget(m_frame->content());
+    auto* resultRows = new QVBoxLayout(results);
+    resultRows->setContentsMargins(0, 0, 0, 0);
+    resultRows->setSpacing(8);
+    constexpr std::array names{"kmapSop", "kmapPos", "kmapVerilog", "kmapCpp"};
+    for (std::size_t i = 0; i < m_results.size(); ++i) {
+        m_resultPanes[i] = ui::makePane(results);
+        m_copies[i] = ui::flatButton(m_resultPanes[i].widget, "kmapCopy", ElaIconType::Copy);
+        m_resultPanes[i].header->addWidget(m_copies[i]);
+        m_results[i] = new ElaPlainTextEdit(m_resultPanes[i].widget);
+        m_results[i]->setObjectName(names[i]);
+        m_results[i]->setFont(ui::monoFont(ui::kBodySize));
+        m_results[i]->setReadOnly(true);
+        m_results[i]->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        m_results[i]->setMinimumHeight(54);
+        m_resultPanes[i].body->addWidget(m_results[i], 1);
+        resultRows->addWidget(m_resultPanes[i].widget, 1);
+        connect(m_copies[i], &QPushButton::clicked, this, [this, i] { m_frame->copy(m_results[i]->toPlainText()); });
     }
-    m_statsLabel->setText(tr("Minterms (1s): %1 | Don't Cares (X): %2 | Prime Implicants: %3 | Essential: %4 | Cost (Literals): %5 | Solve Time: %6 ms")
-                              .arg(m_solution.mintermCount)
-                              .arg(m_solution.dontCareCount)
-                              .arg(m_solution.primeImplicants.size())
-                              .arg(m_solution.essentialPrimeImplicants.size())
-                              .arg(m_solution.totalLiterals)
-                              .arg(QString::number(m_solution.solveTimeMs, 'f', 2)));
+    m_frame->addSplit(input, results, 1, 1);
+
+    m_copy = new ElaPushButton(this);
+    m_copy->setObjectName("kmapCopySop");
+    ui::primaryButton(m_copy);
+    m_frame->addFooterButton(m_copy);
+    connect(m_copy, &ElaPushButton::clicked, this, [this] { m_frame->copy(m_results[0]->toPlainText()); });
+
+    connect(m_variables, &ElaComboBox::currentIndexChanged, this, [this](const int index) {
+        m_map->setVariableCount(index + 2);
+        onMapChanged();
+    });
+    connect(m_map, &KMapView::cellStateChanged, this, &KMapPage::onMapChanged);
+    connect(m_ones, &ElaLineEdit::textEdited, this, &KMapPage::applyLists);
+    connect(m_free, &ElaLineEdit::textEdited, this, &KMapPage::applyLists);
+    connect(m_expression, &ElaLineEdit::textEdited, this, &KMapPage::applyExpression);
+    showCorners();
+    retranslate();
 }
 
-void KMapPage::applyMintermList() {
-    const int varCount = m_kmapView->variableCount();
-    const int total = 1 << varCount;
+void KMapPage::solve() {
+    m_solution = KMapSolver::solve(m_map->variableCount(), m_map->cellStates());
+    m_map->setSolution(m_solution);
+    m_results[0]->setPlainText(m_solution.sopExpression.isEmpty() ? "0" : m_solution.sopExpression);
+    m_results[1]->setPlainText(m_solution.posExpression.isEmpty() ? "1" : m_solution.posExpression);
+    m_results[2]->setPlainText(m_solution.verilogCode);
+    m_results[3]->setPlainText(m_solution.cCode);
+    showSummary();
+}
+
+void KMapPage::showSummary() {
+    m_frame->setStatus(m_solution.valid
+        ? tr("%1 ones  ·  %2 don't cares  ·  %3 prime implicants, %4 essential  ·  %5 literals")
+              .arg(m_solution.mintermCount).arg(m_solution.dontCareCount).arg(m_solution.primeImplicants.size())
+              .arg(m_solution.essentialPrimeImplicants.size()).arg(m_solution.totalLiterals)
+        : QString());
+}
+
+// The lists always describe the map; an expression only does until the map changes.
+void KMapPage::onMapChanged() {
+    QStringList ones;
+    QStringList free;
+    const auto& states = m_map->cellStates();
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        if (states[i] == CellState::One) ones << QString::number(i);
+        else if (states[i] == CellState::DontCare) free << QString::number(i);
+    }
+    m_ones->setText(ones.join(", "));
+    m_free->setText(free.join(", "));
+    m_expression->clear();
+    solve();
+}
+
+void KMapPage::setCells(const std::vector<CellState>& states) {
+    m_map->setCellStates(states);
+    onMapChanged();
+}
+
+void KMapPage::applyLists() {
+    const int total = 1 << m_map->variableCount();
     std::vector<CellState> states(total, CellState::Zero);
-
-    auto parseIndices = [](const QString& text) {
-        std::vector<int> res;
-        const QStringList parts = text.split(QRegularExpression("[,\\s]+"), Qt::SkipEmptyParts);
-        for (const auto& p : parts) {
+    const auto mark = [&states, total](const QString& text, const CellState state) {
+        static const QRegularExpression separators("[,\\s]+");
+        for (const auto& part : text.split(separators, Qt::SkipEmptyParts)) {
             bool ok = false;
-            int v = p.toInt(&ok);
-            if (ok) res.push_back(v);
+            if (const int cell = part.toInt(&ok); ok && cell >= 0 && cell < total) states[cell] = state;
         }
-        return res;
     };
-
-    const auto minterms = parseIndices(m_mintermsEdit->text());
-    const auto dontCares = parseIndices(m_dontCaresEdit->text());
-
-    for (int m : minterms) {
-        if (m >= 0 && m < total) {
-            states[m] = CellState::One;
-        }
-    }
-
-    for (int d : dontCares) {
-        if (d >= 0 && d < total) {
-            states[d] = CellState::DontCare;
-        }
-    }
-
-    m_kmapView->setCellStates(states);
-    solveKMap();
+    mark(m_ones->text(), CellState::One);
+    mark(m_free->text(), CellState::DontCare);
+    m_expression->clear();
+    m_map->setCellStates(states);
+    solve();
 }
 
 void KMapPage::applyExpression() {
-    const int varCount = m_kmapView->variableCount();
-    const int total = 1 << varCount;
-    std::vector<CellState> states(total, CellState::Zero);
+    if (m_expression->text().trimmed().isEmpty()) {
+        showSummary();
+        return;
+    }
+    std::vector<CellState> states(1 << m_map->variableCount(), CellState::Zero);
     QString error;
-
-    const std::vector<QString> varNames = {"A", "B", "C", "D", "E", "F"};
-    if (KMapSolver::parseExpression(varCount, m_exprEdit->text(), varNames, states, error)) {
-        m_kmapView->setCellStates(states);
-        solveKMap();
-        updateMintermInputsFromGrid();
-    } else {
-        m_statsLabel->setText(tr("Expression parse error: %1").arg(error));
+    if (!KMapSolver::parseExpression(m_map->variableCount(), m_expression->text(), {"A", "B", "C", "D", "E", "F"}, states, error)) {
+        m_frame->setStatus(tr("Expression parse error: %1").arg(error), ui::Tone::Danger);
+        return;
     }
+    const auto typed = m_expression->text();
+    const int cursor = m_expression->cursorPosition();
+    setCells(states);
+    m_expression->setText(typed);
+    m_expression->setCursorPosition(cursor);
 }
 
-void KMapPage::clearAllCells() {
-    const int varCount = m_kmapView->variableCount();
-    const int total = 1 << varCount;
-    m_kmapView->setCellStates(std::vector<CellState>(total, CellState::Zero));
-    solveKMap();
-    updateMintermInputsFromGrid();
-}
-
-void KMapPage::fillAllOnes() {
-    const int varCount = m_kmapView->variableCount();
-    const int total = 1 << varCount;
-    m_kmapView->setCellStates(std::vector<CellState>(total, CellState::One));
-    solveKMap();
-    updateMintermInputsFromGrid();
-}
-
-void KMapPage::loadCornerWrapExample() {
-    m_varCountCombo->blockSignals(true);
-    m_varCountCombo->setCurrentIndex(2); // 4 variables
-    m_varCountCombo->blockSignals(false);
-
-    m_kmapView->setVariableCount(4);
+void KMapPage::showCorners() {
+    {
+        const QSignalBlocker blocker(m_variables);
+        m_variables->setCurrentIndex(2);
+    }
+    m_map->setVariableCount(4);
     std::vector<CellState> states(16, CellState::Zero);
-    // Four corners: m0, m2, m8, m10 -> B'D'
-    states[0] = CellState::One;
-    states[2] = CellState::One;
-    states[8] = CellState::One;
-    states[10] = CellState::One;
-
-    m_kmapView->setCellStates(states);
-    solveKMap();
-    updateMintermInputsFromGrid();
+    for (const int corner : {0, 2, 8, 10}) states[corner] = CellState::One;
+    setCells(states);
 }
 
-void KMapPage::loadRandomExample() {
-    const int varCount = m_kmapView->variableCount();
-    const int total = 1 << varCount;
-    std::vector<CellState> states(total, CellState::Zero);
-
-    auto* rng = QRandomGenerator::global();
-    for (int i = 0; i < total; ++i) {
-        const quint32 r = rng->bounded(100);
-        if (r < 40) {
-            states[i] = CellState::One;
-        } else if (r < 55) {
-            states[i] = CellState::DontCare;
-        } else {
-            states[i] = CellState::Zero;
-        }
+void KMapPage::fillRandom() {
+    std::vector<CellState> states(1 << m_map->variableCount(), CellState::Zero);
+    for (auto& state : states) {
+        const auto value = QRandomGenerator::global()->bounded(100);
+        state = value < 40 ? CellState::One : value < 55 ? CellState::DontCare : CellState::Zero;
     }
-
-    m_kmapView->setCellStates(states);
-    solveKMap();
-    updateMintermInputsFromGrid();
-}
-
-void KMapPage::updateMintermInputsFromGrid() {
-    const auto& states = m_kmapView->cellStates();
-    QStringList ones;
-    QStringList dcs;
-
-    for (size_t i = 0; i < states.size(); ++i) {
-        if (states[i] == CellState::One) {
-            ones << QString::number(i);
-        } else if (states[i] == CellState::DontCare) {
-            dcs << QString::number(i);
-        }
-    }
-
-    m_mintermsEdit->setText(ones.join(", "));
-    m_dontCaresEdit->setText(dcs.join(", "));
-}
-
-void KMapPage::copySop() {
-    if (!m_solution.sopExpression.isEmpty()) {
-        QApplication::clipboard()->setText(m_solution.sopExpression);
-        m_statsLabel->setText(tr("Minimal SOP expression copied to clipboard!"));
-    }
-}
-
-void KMapPage::copyPos() {
-    if (!m_solution.posExpression.isEmpty()) {
-        QApplication::clipboard()->setText(m_solution.posExpression);
-        m_statsLabel->setText(tr("Minimal POS expression copied to clipboard!"));
-    }
-}
-
-void KMapPage::copyVerilog() {
-    if (!m_solution.verilogCode.isEmpty()) {
-        QApplication::clipboard()->setText(m_solution.verilogCode);
-        m_statsLabel->setText(tr("Verilog assign statement copied to clipboard!"));
-    }
-}
-
-void KMapPage::copyC() {
-    if (!m_solution.cCode.isEmpty()) {
-        QApplication::clipboard()->setText(m_solution.cCode);
-        m_statsLabel->setText(tr("C++ boolean expression copied to clipboard!"));
-    }
-}
-
-void KMapPage::changeEvent(QEvent* event) {
-    if (event->type() == QEvent::LanguageChange) {
-        retranslate();
-    }
-    ToolPage::changeEvent(event);
+    setCells(states);
 }
 
 void KMapPage::retranslate() {
-    m_title->setText(tr("Karnaugh Map"));
-    m_hint->setText(tr("Simplify Boolean functions of 2–6 variables and inspect logic groups."));
-    if (m_varLabel) m_varLabel->setText(tr("Variable Count:"));
+    m_frame->setTitle(tr("Karnaugh Map"), tr("Simplifies Boolean functions of 2 to 6 variables. Click a cell to change it from 0 to 1 to X (don't care), list the cells, or type an expression; the result follows."));
+    m_mapPane.title->setText(tr("Cells"));
     {
-        const QSignalBlocker blocker(m_varCountCombo);
-        m_varCountCombo->setItemText(0, tr("2 Variables (A, B)"));
-        m_varCountCombo->setItemText(1, tr("3 Variables (A, B, C)"));
-        m_varCountCombo->setItemText(2, tr("4 Variables (A, B, C, D)"));
-        m_varCountCombo->setItemText(3, tr("5 Variables (A, B, C, D, E)"));
-        m_varCountCombo->setItemText(4, tr("6 Variables (A, B, C, D, E, F)"));
+        const QSignalBlocker blocker(m_variables);
+        for (int i = 0; i < m_variables->count(); ++i) m_variables->setItemText(i, tr("%1 variables").arg(i + 2));
     }
-    m_inputTabs->setTabText(0, tr("Minterms"));
-    m_inputTabs->setTabText(1, tr("Expression"));
-    if (m_mintermsLabel) m_mintermsLabel->setText(tr("Minterms (1s):"));
-    m_mintermsEdit->setPlaceholderText(tr("e.g. 0, 2, 8, 10 or 0 2 8 10"));
-    if (m_dontCaresLabel) m_dontCaresLabel->setText(tr("Don't Cares (X):"));
-    m_dontCaresEdit->setPlaceholderText(tr("e.g. 5, 7, 13, 15"));
-    if (m_exprLabel) m_exprLabel->setText(tr("Boolean Expression:"));
-    m_exprEdit->setPlaceholderText(tr("e.g. A'B + B C' D + ~A * C"));
-    if (m_gridHeader) m_gridHeader->setText(tr("Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):"));
-    if (m_resHeader) m_resHeader->setText(tr("Simplified Boolean Equations & Code Export:"));
-    if (m_sopHeading) m_sopHeading->setText(tr("Minimal SOP (Sum of Products / 与或式):"));
-    if (m_posHeading) m_posHeading->setText(tr("Minimal POS (Product of Sums / 或与式):"));
-    if (m_verilogHeading) m_verilogHeading->setText(tr("Verilog HDL (assign statement):"));
-    if (m_cHeading) m_cHeading->setText(tr("C / C++ Expression:"));
-    m_clearBtn->setText(tr("Clear (All 0)"));
-    m_fillOnesBtn->setText(tr("Fill All 1s"));
-    m_cornerExampleBtn->setText(tr("Corner Wrap Preset (B'D')"));
-    m_randomBtn->setText(tr("Random Map"));
-    m_applyMintermsBtn->setText(tr("Apply List to Grid"));
-    m_applyExprBtn->setText(tr("Parse Expression"));
-    m_copySopBtn->setText(tr("Copy SOP"));
-    m_copyPosBtn->setText(tr("Copy POS"));
-    m_copyVerilogBtn->setText(tr("Copy Verilog"));
-    m_copyCBtn->setText(tr("Copy C++"));
-    updateStatsLabel();
+    m_fill->setText(tr("Fill"));
+    m_fillActions[0]->setText(tr("Clear (All 0)"));
+    m_fillActions[1]->setText(tr("Fill All 1s"));
+    m_fillActions[2]->setText(tr("Example: four corners (B'D')"));
+    m_fillActions[3]->setText(tr("Random Map"));
+    m_onesLabel->setText(tr("Cells with 1"));
+    m_ones->setPlaceholderText(tr("e.g. 0, 2, 8, 10 or 0 2 8 10"));
+    m_freeLabel->setText(tr("Cells with X"));
+    m_free->setPlaceholderText(tr("e.g. 5, 7, 13, 15"));
+    m_expressionLabel->setText(tr("Expression"));
+    m_expression->setPlaceholderText(tr("e.g. A'B + B C' D + ~A * C"));
+    m_resultPanes[0].title->setText(tr("Sum of products"));
+    m_resultPanes[1].title->setText(tr("Product of sums"));
+    m_resultPanes[2].title->setText("Verilog");
+    m_resultPanes[3].title->setText("C / C++");
+    for (auto* button : m_copies) {
+        button->setToolTip(tr("Copy"));
+        button->setAccessibleName(tr("Copy"));
+    }
+    // The main button below copies the first result.
+    m_copies[0]->hide();
+    ui::setButtonText(m_copy, tr("Copy Sum of Products"));
+    showSummary();
 }
 
 } // namespace kmap

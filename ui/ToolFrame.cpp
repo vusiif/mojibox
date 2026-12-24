@@ -7,7 +7,12 @@
 #include <ElaSpinBox.h>
 #include <QBoxLayout>
 #include <QButtonGroup>
+#include <QClipboard>
+#include <QAbstractScrollArea>
+#include <QDateTimeEdit>
 #include <QEvent>
+#include <QFormLayout>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
@@ -57,6 +62,13 @@ QPushButton* ui::flatButton(QWidget* parent, const char* name, const ElaIconType
     button->setFocusPolicy(Qt::TabFocus);
     button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     bindIcon(button, icon);
+    return button;
+}
+
+QPushButton* ui::menuButton(QWidget* parent, const char* name, const ElaIconType::IconName icon)
+{
+    auto* button = flatButton(parent, name, icon);
+    button->setMenu(themedMenu(button));
     return button;
 }
 
@@ -158,6 +170,31 @@ ui::Pane ui::makePane(QWidget* parent)
     return pane;
 }
 
+QFormLayout* ui::makeForm()
+{
+    auto* form = new QFormLayout;
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(8);
+    return form;
+}
+
+QLabel* ui::valueLabel(QWidget* parent, const int pointSize, const bool bold)
+{
+    auto* value = label({}, pointSize, Tone::Primary, parent);
+    if (bold) {
+        auto font = value->font();
+        font.setBold(true);
+        value->setFont(font);
+    }
+    value->setTextFormat(Qt::PlainText);
+    value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    return value;
+}
+
 ui::ToolFrame::ToolFrame(QWidget* page) : QObject(page), m_page(page)
 {
     auto* outer = new QVBoxLayout(page);
@@ -215,6 +252,7 @@ ui::ToolFrame::ToolFrame(QWidget* page) : QObject(page), m_page(page)
     m_footerRow->addWidget(m_status, 1);
     m_footerRows->addLayout(m_footerRow);
     outer->addWidget(m_footer);
+    m_footer->hide();
 
     page->installEventFilter(this);
     m_content->installEventFilter(this);
@@ -239,25 +277,70 @@ void ui::ToolFrame::setMode(QWidget* mode)
     m_modeRow->addStretch(1);
 }
 
+QVBoxLayout* ui::ToolFrame::addMode(const char* name)
+{
+    if (!m_modes) {
+        m_modes = new Segmented(m_header);
+        m_modes->setObjectName("toolModes");
+        setMode(m_modes);
+        m_modes->onChanged = [this](const int mode) {
+            for (int i = 0; i < m_modeParts.size(); ++i) if (i != mode) m_modeParts[i]->hide();
+            if (mode < m_modeParts.size()) setVisibleInPage(m_modeParts[mode], true);
+            if (onModeChanged) onModeChanged(mode);
+        };
+    }
+    m_modes->add(name);
+    auto* part = new QWidget(m_content);
+    part->setVisible(m_modeParts.isEmpty());
+    m_modeParts << part;
+    m_body->addWidget(part, 1);
+    auto* layout = new QVBoxLayout(part);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(activeDensity().gap);
+    return layout;
+}
+
 void ui::ToolFrame::addAction(QWidget* action) { m_actions->addWidget(action); }
 
 QBoxLayout* ui::ToolFrame::addSplit(QWidget* first, QWidget* second, const int firstStretch, const int secondStretch)
 {
-    m_split = new QBoxLayout(QBoxLayout::TopToBottom);
-    m_split->addWidget(first, firstStretch);
-    m_split->addWidget(second, secondStretch);
-    m_split->setSpacing(activeDensity().gap);
-    m_body->addLayout(m_split, 1);
-    return m_split;
+    return addSplit(m_body, {{first, firstStretch}, {second, secondStretch}});
+}
+
+QBoxLayout* ui::ToolFrame::addSplit(QVBoxLayout* into, const std::initializer_list<std::pair<QWidget*, int>> parts, const int stretch)
+{
+    auto* split = new QBoxLayout(QBoxLayout::TopToBottom);
+    for (const auto& [part, width] : parts) split->addWidget(part, width);
+    split->setSpacing(activeDensity().gap);
+    into->addLayout(split, stretch);
+    m_splits << split;
+    return split;
 }
 
 void ui::ToolFrame::setStatus(const QString& text, const Tone tone)
 {
     m_status->setText(text);
     setTone(m_status, tone);
+    m_footer->setVisible(m_hasFooterButton || !text.isEmpty());
 }
 
-void ui::ToolFrame::addFooterButton(QWidget* button) { m_footerRow->addWidget(button); }
+void ui::ToolFrame::copy(const QString& text)
+{
+    if (text.isEmpty()) return;
+    auto* clipboard = QGuiApplication::clipboard();
+    clipboard->setText(text);
+    // Windows refuses the text while another program holds the clipboard.
+    if (clipboard->ownsClipboard()) setStatus(tr("Copied to clipboard"), Tone::Success);
+    else setStatus(tr("Another program is using the clipboard. Try again."), Tone::Danger);
+}
+
+void ui::ToolFrame::addFooterButton(QWidget* button)
+{
+    m_footerRow->addWidget(button);
+    m_hasFooterButton = true;
+    m_footer->show();
+}
+
 void ui::ToolFrame::addProgress(QWidget* progress) { m_footerRows->insertWidget(0, progress); }
 
 void ui::ToolFrame::applyDensity()
@@ -268,7 +351,8 @@ void ui::ToolFrame::applyDensity()
     m_body->setContentsMargins(density.margin, density.gap, density.margin, density.margin);
     m_body->setSpacing(density.gap);
     m_footerRows->setContentsMargins(density.margin, 6, density.margin, 6);
-    if (m_split) m_split->setSpacing(density.gap);
+    for (auto* split : m_splits) split->setSpacing(density.gap);
+    for (auto* part : m_modeParts) part->layout()->setSpacing(density.gap);
     for (auto* child : m_page->findChildren<QWidget*>()) {
         const auto kind = child->property("tbKind").toString();
         if (auto* button = qobject_cast<QAbstractButton*>(child); button && child->property("tbIcon").isValid()) paintIcon(button);
@@ -279,6 +363,10 @@ void ui::ToolFrame::applyDensity()
         else if (qobject_cast<ElaPushButton*>(child) || qobject_cast<ElaLineEdit*>(child)
                  || qobject_cast<ElaComboBox*>(child) || qobject_cast<ElaSpinBox*>(child))
             child->setFixedHeight(density.control + 4);
+        else if (qobject_cast<QDateTimeEdit*>(child)) child->setFixedHeight(density.control);
+        // A text box or table takes the room there is. Its size hint would make the page scroll instead.
+        else if (qobject_cast<QAbstractScrollArea*>(child) && child->minimumHeight() > 0 && child->maximumHeight() == QWIDGETSIZE_MAX)
+            child->setSizePolicy(child->sizePolicy().horizontalPolicy(), QSizePolicy::Ignored);
     }
     arrange();
 }
@@ -295,11 +383,9 @@ void ui::ToolFrame::arrange()
             else { m_modeRow->removeWidget(m_mode); m_titleRow->insertWidget(3, m_mode); }
         }
     }
-    if (m_split) {
-        const auto margins = m_body->contentsMargins();
-        const bool wide = m_content->width() - margins.left() - margins.right() >= kSplitWidth;
-        m_split->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-    }
+    const auto margins = m_body->contentsMargins();
+    const bool wide = m_content->width() - margins.left() - margins.right() >= kSplitWidth;
+    for (auto* split : m_splits) split->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
 }
 
 bool ui::ToolFrame::eventFilter(QObject* watched, QEvent* event)

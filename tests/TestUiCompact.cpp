@@ -12,11 +12,13 @@
 #include <QCalendarWidget>
 #include <QCheckBox>
 #include <QCoreApplication>
+#include <QDateTimeEdit>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QPdfWriter>
@@ -77,6 +79,13 @@ ToolPage* createToolPage(QWidget* parent)
     return new Page(parent);
 }
 
+// The choices in the title line of a page that has several modes.
+QList<QPushButton*> modeButtons(const QWidget* page)
+{
+    const auto* modes = page->findChild<QWidget*>("toolModes");
+    return modes ? modes->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly) : QList<QPushButton*>();
+}
+
 constexpr struct {
     const char* id;
     ToolPage* (*factory)(QWidget*);
@@ -100,7 +109,7 @@ constexpr struct {
     {"prime", createToolPage<prime::PrimePage>, 0},
     {"polynomial", createToolPage<poly::PolynomialPage>, 0},
     {"circuit", createToolPage<circuit::CircuitPage>, 3},
-    {"kmap", createToolPage<kmap::KMapPage>, 2},
+    {"kmap", createToolPage<kmap::KMapPage>, 0},
     {"dice", createToolPage<dice::DicePage>, 0},
     {"progress_gallery", createToolPage<progress_gallery::ProgressGalleryPage>, 0},
     {"obfuscation", createToolPage<obfuscation::ObfuscationPage>, 0, true},
@@ -377,6 +386,20 @@ void TestUi::compactToolPages()
         return;
     }
 
+    if (const auto modes = modeButtons(page); !modes.isEmpty()) {
+        QCOMPARE(modes.size(), spec.tabs);
+        for (auto* mode : modes) {
+            mode->click();
+            QVERIFY(mode->isChecked());
+            QVERIFY(!mode->text().isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(scroll->horizontalScrollBar()->maximum(), 0, 800);
+            for (auto* button : modes) {
+                QVERIFY2(page->rect().contains(QRect(button->mapTo(page, QPoint()), button->size())), qPrintable(button->text()));
+                QVERIFY2(button->width() >= button->fontMetrics().horizontalAdvance(button->text()), qPrintable(button->text()));
+            }
+        }
+        return;
+    }
     auto* tabs = page->findChild<QTabWidget*>();
     QVERIFY(tabs);
     QCOMPARE(tabs->count(), spec.tabs);
@@ -422,20 +445,23 @@ void TestUi::timeCalendarDisplay()
     page.setAttribute(Qt::WA_DontShowOnScreen);
     page.resize(640, 480);
     page.show();
-    auto* tabs = page.findChild<QTabWidget*>("timeTabs");
+    const auto modes = modeButtons(&page);
+    QCOMPARE(modes.size(), 3);
     auto* scroll = page.findChild<ElaScrollArea*>();
     auto* start = page.findChild<QDateTimeEdit*>("timeStartDateTime");
     auto* end = page.findChild<QDateTimeEdit*>("timeEndDateTime");
     auto* summary = page.findChild<QLabel*>("timeDurationSummary");
     auto* workdays = page.findChild<QLabel*>("timeBusinessDays");
-    QVERIFY(tabs && scroll && start && end && summary && workdays);
+    QVERIFY(scroll && start && end && summary && workdays);
     start->setDateTime(QDateTime(QDate(2026, 11, 26), QTime(12, 0)));
     end->setDateTime(start->dateTime().addDays(7));
     const QString expected = locale == "en" ? QStringLiteral("1 week")
         : locale == "zh_CN" ? QStringLiteral("1 周") : QStringLiteral("1 週");
     QCOMPARE(summary->text(), expected);
     QVERIFY(workdays->text().startsWith(locale == "en" ? QStringLiteral("5 days") : QStringLiteral("5 天")));
-    const auto quickAdd = page.findChildren<ElaPushButton*>("timeQuickAdd");
+    auto* quickAddMenu = page.findChild<QPushButton*>("timeQuickAdd");
+    QVERIFY(quickAddMenu && quickAddMenu->menu());
+    const auto quickAdd = quickAddMenu->menu()->actions();
     QCOMPARE(quickAdd.size(), 5);
     QCOMPARE(quickAdd.first()->text(), locale == "en" ? QStringLiteral("+1 Day") : QStringLiteral("+1 天"));
 
@@ -444,7 +470,7 @@ void TestUi::timeCalendarDisplay()
         {1, "timeSourceDateTime"}, {2, "timeOffsetDate"}
     };
     for (const auto& [tab, name] : editors) {
-        tabs->setCurrentIndex(tab);
+        modes[tab]->click();
         auto* edit = page.findChild<QDateTimeEdit*>(name);
         QVERIFY2(edit && edit->calendarPopup(), name);
         scroll->ensureWidgetVisible(edit);

@@ -2,11 +2,13 @@
 
 #include "tool/ToolPage.h"
 #include "PrimeTypes.h"
+#include "ToolFrame.h"
 
-class ElaPushButton;
 class ElaLineEdit;
 class ElaPlainTextEdit;
+class ElaPushButton;
 class QLabel;
+class QPushButton;
 
 namespace prime {
 
@@ -15,55 +17,28 @@ class PrimePage : public ToolPage {
 
 public:
     explicit PrimePage(QWidget* parent = nullptr);
-    ~PrimePage() override = default;
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private slots:
-    void onInputChanged();
-    void onPrevPrimeClicked();
-    void onNextPrimeClicked();
-    void onCopyFactorsClicked();
-    void onCopyDivisorsClicked();
 
 private:
-    void retranslate();
-    void runAnalysis(uint64_t n);
-    void showNoResult(const QString& status, const QString& explanation);
+    void retranslate() override;
+    void onInputChanged();
+    void showResult();
+    void showNoResult(const QString& kind, const QString& explanation);
 
-    QLabel* m_title{nullptr};
-    QLabel* m_hint{nullptr};
-
-    // Inputs
-    QLabel* m_inputHeader{nullptr};
-    ElaLineEdit* m_inputEdit{nullptr};
-
-    // Presets
-    QLabel* m_presetsLabel{nullptr};
-    ElaPushButton* m_preset1Btn{nullptr};
-    ElaPushButton* m_preset2Btn{nullptr};
-    ElaPushButton* m_preset3Btn{nullptr};
-    ElaPushButton* m_preset4Btn{nullptr};
-
-    // Adjacent primes
-    ElaPushButton* m_prevPrimeBtn{nullptr};
-    ElaPushButton* m_nextPrimeBtn{nullptr};
-
-    // Results
-    QLabel* m_statusBadge{nullptr};
-    QLabel* m_formattedNumberLabel{nullptr};
-    QLabel* m_factorTitle{nullptr};
-    ElaPlainTextEdit* m_factorsView{nullptr};
-    QLabel* m_divisorTitle{nullptr};
-    QLabel* m_statsLabel{nullptr};
-    ElaPlainTextEdit* m_divisorsView{nullptr};
-    QLabel* m_timeLabel{nullptr};
-
-    ElaPushButton* m_copyFactorsBtn{nullptr};
-    ElaPushButton* m_copyDivisorsBtn{nullptr};
-
-    PrimeAnalysisResult m_lastResult;
+    ui::ToolFrame* m_frame;
+    ElaLineEdit* m_input;
+    QPushButton* m_examples;
+    QPushButton* m_previous;
+    QPushButton* m_next;
+    QLabel* m_number;
+    QLabel* m_kind;
+    ui::Pane m_factorsPane;
+    ui::Pane m_divisorsPane;
+    ElaPlainTextEdit* m_factors;
+    ElaPlainTextEdit* m_divisors;
+    QLabel* m_divisorFacts;
+    QPushButton* m_copyDivisors;
+    ElaPushButton* m_copy;
+    PrimeAnalysisResult m_result;
 };
 
 } // namespace prime

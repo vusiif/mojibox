@@ -307,6 +307,15 @@ void applyGlobalStyleSheet()
         QDateTimeEdit:focus {
             border-color: %7;
         }
+        QDateTimeEdit::drop-down {
+            border: none;
+            width: 26px;
+        }
+        QDateTimeEdit::down-arrow {
+            image: url(:/icons/chevron-down.png);
+            width: 14px;
+            height: 14px;
+        }
         QDateTimeEdit QLineEdit {
             background-color: transparent;
             color: %5;

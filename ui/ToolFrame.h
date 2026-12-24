@@ -5,8 +5,11 @@
 #include <QFrame>
 #include <QObject>
 #include <functional>
+#include <initializer_list>
+#include <utility>
 class QBoxLayout;
 class QButtonGroup;
+class QFormLayout;
 class QHBoxLayout;
 class QMenu;
 class QPushButton;
@@ -17,6 +20,8 @@ enum class FlatKind { Quiet, Outline };
 // border until hovered. Colours come from the app style sheet, so themes apply.
 QPushButton* flatButton(QWidget* parent, const char* name, ElaIconType::IconName icon = ElaIconType::None,
                         FlatKind kind = FlatKind::Quiet);
+// A quiet button that opens a menu, such as the examples of a page.
+QPushButton* menuButton(QWidget* parent, const char* name, ElaIconType::IconName icon = ElaIconType::ChevronDown);
 void setFlatIcon(QPushButton* button, ElaIconType::IconName icon);
 QMenu* themedMenu(QWidget* parent);
 
@@ -64,23 +69,38 @@ struct Pane {
     QVBoxLayout* body = nullptr;
 };
 Pane makePane(QWidget* parent);
+// Names on the left, fields or values on the right; long names go above their field.
+QFormLayout* makeForm();
+// A value the user may select, such as a computed number.
+QLabel* valueLabel(QWidget* parent, int pointSize = kBodySize, bool bold = false);
 
 // Lays out a tool page: a title line, a scrolling middle and a bar at the bottom
 // that never scrolls and holds the status and the main button. Margins, gaps and
 // control heights follow the theme's density. Place widgets only; colours, fonts
 // and corners stay with the theme.
 class ToolFrame final : public QObject {
+    Q_DECLARE_TR_FUNCTIONS(ui::ToolFrame)
 public:
     explicit ToolFrame(QWidget* page);
     void setTitle(const QString& title, const QString& help);
     void setMode(QWidget* mode);
+    // Adds a choice to the switch in the title line and returns the part of the page it shows.
+    QVBoxLayout* addMode(const char* name);
+    void setModeText(int mode, const QString& text) { m_modes->setText(mode, text); }
+    void setCurrentMode(int mode) { m_modes->setCurrent(mode); }
+    [[nodiscard]] int currentMode() const { return m_modes->current(); }
+    std::function<void(int)> onModeChanged;
     void addAction(QWidget* action);
     [[nodiscard]] QWidget* content() const { return m_content; }
     [[nodiscard]] QVBoxLayout* body() const { return m_body; }
     // Two parts side by side when there is room, otherwise one above the other.
     QBoxLayout* addSplit(QWidget* first, QWidget* second, int firstStretch, int secondStretch);
+    // The same for any number of parts with their widths, inside one mode of the page.
+    QBoxLayout* addSplit(QVBoxLayout* into, std::initializer_list<std::pair<QWidget*, int>> parts, int stretch = 1);
     [[nodiscard]] QLabel* status() const { return m_status; }
     void setStatus(const QString& text, Tone tone = Tone::Secondary);
+    // Puts text on the clipboard and says so in the status line.
+    void copy(const QString& text);
     void addFooterButton(QWidget* button);
     void addProgress(QWidget* progress);
 
@@ -102,7 +122,10 @@ private:
     bool m_modeBelow = false;
     QWidget* m_content;
     QVBoxLayout* m_body;
-    QBoxLayout* m_split = nullptr;
+    QList<QBoxLayout*> m_splits;
+    Segmented* m_modes = nullptr;
+    QList<QWidget*> m_modeParts;
+    bool m_hasFooterButton = false;
     QFrame* m_footer;
     QVBoxLayout* m_footerRows;
     QHBoxLayout* m_footerRow;

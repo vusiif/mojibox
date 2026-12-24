@@ -1,683 +1,315 @@
 #include "MatrixPage.h"
-#include "UiTheme.h"
 
-#include <ElaComboBox.h>
-#include <ElaPushButton.h>
 #include <ElaPlainTextEdit.h>
-#include <ElaScrollArea.h>
-#include <ElaFlowLayout.h>
-#include <ElaTheme.h>
-
-#include <QApplication>
+#include <ElaPushButton.h>
 #include <QClipboard>
-#include <QEvent>
 #include <QFormLayout>
-#include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QResizeEvent>
-#include <QTabWidget>
+#include <QMenu>
+#include <QPushButton>
 #include <QTimer>
-#include <QVBoxLayout>
 #include <QtConcurrentRun>
+#include <cmath>
 
 namespace matrix {
 
 MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
     setObjectName("matrixPage");
+    m_frame = new ui::ToolFrame(this);
+    setupAnalysis();
+    setupArithmetic();
+    setupEquations();
 
-    auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
-
-    auto* scroll = new ElaScrollArea(this);
-    ui::styleToolScrollArea(scroll);
-    outerLayout->addWidget(scroll);
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-
-    auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 20, 20, 20);
-    contentLayout->setSpacing(16);
-
-    // Title & Hint
-    m_title = ui::label({}, 18, ui::Tone::Primary, content);
-    m_title->setWordWrap(true);
-    m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
-    m_hint->setWordWrap(true);
-    contentLayout->addWidget(m_title);
-    contentLayout->addWidget(m_hint);
-
-    // Tabs
-    m_tabWidget = new QTabWidget(content);
-    m_tabWidget->setObjectName("matrixTabs");
-    ui::styleTabWidget(m_tabWidget);
-
-    auto* singleTab = new QWidget(m_tabWidget);
-    singleTab->setAutoFillBackground(false);
-    setupSingleMatrixTab(singleTab);
-    m_tabWidget->addTab(singleTab, {});
-
-    auto* arithTab = new QWidget(m_tabWidget);
-    arithTab->setAutoFillBackground(false);
-    setupArithmeticTab(arithTab);
-    m_tabWidget->addTab(arithTab, {});
-
-    auto* solverTab = new QWidget(m_tabWidget);
-    solverTab->setAutoFillBackground(false);
-    setupSolverTab(solverTab);
-    m_tabWidget->addTab(solverTab, {});
-
-    contentLayout->addWidget(m_tabWidget);
-
-    m_analyzeDebounceTimer = new QTimer(this);
-    m_analyzeDebounceTimer->setSingleShot(true);
-    m_analyzeDebounceTimer->setInterval(120);
-    connect(m_analyzeDebounceTimer, &QTimer::timeout, this, &MatrixPage::analyzeMatrixA);
-
-    m_analyzeWatcher = new QFutureWatcher<AnalysisRunResult>(this);
-    connect(m_analyzeWatcher, &QFutureWatcher<AnalysisRunResult>::finished, this, [this] {
-        const auto runRes = m_analyzeWatcher->result();
-        if (runRes.revision != m_analyzeRevision) {
-            return;
-        }
-        applyAnalysisResult(runRes.analysis);
+    m_copy = new ElaPushButton(this);
+    m_copy->setObjectName("matrixCopy");
+    ui::primaryButton(m_copy);
+    m_frame->addFooterButton(m_copy);
+    connect(m_copy, &ElaPushButton::clicked, this, [this] {
+        // A delayed calculation must not leave an older result on the clipboard.
+        if (m_delay->isActive()) computeAll();
+        m_frame->copy(resultText());
     });
 
-    retranslate();
+    m_delay = new QTimer(this);
+    m_delay->setSingleShot(true);
+    m_delay->setInterval(120);
+    connect(m_delay, &QTimer::timeout, this, &MatrixPage::computeAll);
+    for (auto* edit : {m_matrix, m_left, m_right, m_coefficients, m_constants})
+        connect(edit, &QPlainTextEdit::textChanged, m_delay, qOverload<>(&QTimer::start));
 
-    analyzeMatrixA();
-    computeArithmetic(m_lastArithmeticOp);
-    solveSystem();
+    m_watcher = new QFutureWatcher<Analyzed>(this);
+    connect(m_watcher, &QFutureWatcher<Analyzed>::finished, this, [this] {
+        if (const auto done = m_watcher->result(); done.revision == m_revision) showAnalysis(done.analysis);
+    });
+    m_frame->onModeChanged = [this](int) {
+        m_frame->setStatus({});
+        refreshCopy();
+    };
+    retranslate();
 }
 
 MatrixPage::~MatrixPage() {
-    if (m_analyzeDebounceTimer) {
-        m_analyzeDebounceTimer->stop();
-    }
-    ++m_analyzeRevision;
-    if (m_analyzeGeneration) {
-        m_analyzeGeneration->store(m_analyzeRevision, std::memory_order_relaxed);
-    }
-    if (m_analyzeWatcher) {
-        m_analyzeWatcher->disconnect(this);
-        if (m_analyzeWatcher->isRunning()) {
-            m_analyzeWatcher->waitForFinished();
-        }
-    }
+    m_generation->store(++m_revision, std::memory_order_relaxed);
+    m_watcher->disconnect(this);
+    m_watcher->waitForFinished();
 }
 
-void MatrixPage::changeEvent(QEvent* event) {
-    ToolPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        retranslate();
-        analyzeMatrixA();
-        computeArithmetic(m_lastArithmeticOp);
-        solveSystem();
-    }
+ElaPlainTextEdit* MatrixPage::addEditor(ui::Pane& pane, const char* name, const QString& text, const bool readOnly) {
+    pane = ui::makePane(m_frame->content());
+    auto* edit = new ElaPlainTextEdit(pane.widget);
+    edit->setObjectName(name);
+    edit->setFont(ui::monoFont(ui::kBodySize));
+    edit->setPlainText(text);
+    edit->setReadOnly(readOnly);
+    edit->setMinimumHeight(84);
+    pane.body->addWidget(edit, 1);
+    return edit;
 }
 
-void MatrixPage::resizeEvent(QResizeEvent* event) {
-    ToolPage::resizeEvent(event);
-    const int width = event->size().width();
-    m_matrixOutputs->setDirection(width < 720 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    for (auto* layout : {m_arithmeticInputs, m_solverInputs}) {
-        layout->setDirection(width < 520 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+void MatrixPage::setupAnalysis() {
+    auto* body = m_frame->addMode("matrixAnalysis");
+    m_matrix = addEditor(m_matrixPane, "matrixInput", "1  2  3\n0  1  4\n5  6  0");
+    m_examples = ui::menuButton(m_matrixPane.widget, "matrixExamples");
+    constexpr std::array matrices{"1 0 0\n0 1 0\n0 0 1", "2 -1 0\n-1 2 -1\n0 -1 2",
+                                  "1  0.5  0.3333\n0.5  0.3333  0.25\n0.3333  0.25  0.2", "1 2 3\n2 4 6\n3 6 9"};
+    for (std::size_t i = 0; i < matrices.size(); ++i)
+        m_exampleActions[i] = m_examples->menu()->addAction({}, this, [this, text = matrices[i]] { m_matrix->setPlainText(text); });
+    m_paste = ui::flatButton(m_matrixPane.widget, "matrixPaste", ElaIconType::Paste);
+    connect(m_paste, &QPushButton::clicked, this, [this] { m_matrix->setPlainText(QGuiApplication::clipboard()->text()); });
+    m_matrixPane.header->addWidget(m_examples);
+    m_matrixPane.header->addWidget(m_paste);
+
+    m_factsPane = ui::makePane(m_frame->content());
+    auto* form = ui::makeForm();
+    for (std::size_t i = 0; i < m_facts.size(); ++i) {
+        m_factNames[i] = ui::label({}, ui::kBodySize, ui::Tone::Secondary, m_factsPane.widget);
+        m_facts[i] = ui::valueLabel(m_factsPane.widget, ui::kBodySize, i == 0);
+        form->addRow(m_factNames[i], m_facts[i]);
     }
+    m_factsPane.body->addLayout(form);
+    m_factsPane.body->addStretch();
+    m_frame->addSplit(body, {{m_matrixPane.widget, 1}, {m_factsPane.widget, 1}});
+
+    constexpr std::array names{"matrixInverseOutput", "matrixRrefOutput", "matrixTransposeOutput"};
+    for (std::size_t i = 0; i < m_derived.size(); ++i) {
+        m_derived[i] = addEditor(m_derivedPanes[i], names[i], {}, true);
+        m_derivedCopy[i] = ui::flatButton(m_derivedPanes[i].widget, "matrixDerivedCopy", ElaIconType::Copy);
+        m_derivedPanes[i].header->addWidget(m_derivedCopy[i]);
+        connect(m_derivedCopy[i], &QPushButton::clicked, this, [this, edit = m_derived[i]] { m_frame->copy(edit->toPlainText()); });
+    }
+    m_frame->addSplit(body, {{m_derivedPanes[0].widget, 1}, {m_derivedPanes[1].widget, 1}, {m_derivedPanes[2].widget, 1}});
+}
+
+void MatrixPage::setupArithmetic() {
+    auto* body = m_frame->addMode("matrixArithmetic");
+    m_left = addEditor(m_leftPane, "matrixArithmeticA", "1  2\n3  4");
+    m_right = addEditor(m_rightPane, "matrixArithmeticB", "5  6\n7  8");
+    m_frame->addSplit(body, {{m_leftPane.widget, 1}, {m_rightPane.widget, 1}});
+
+    m_calculated = addEditor(m_calculatedPane, "matrixArithmeticResult", {}, true);
+    m_operation = new ui::Segmented(m_calculatedPane.widget);
+    constexpr std::array operations{"A + B", "A − B", "A × B", "A²", "B²"};
+    for (std::size_t i = 0; i < operations.size(); ++i) {
+        m_operation->add("matrixOperation");
+        m_operation->setText(static_cast<int>(i), QString::fromUtf8(operations[i]));
+    }
+    m_operation->onChanged = [this](int) { calculate(); };
+    m_calculatedPane.header->addWidget(m_operation);
+    m_calculationError = ui::label({}, ui::kBodySize, ui::Tone::Danger, m_calculatedPane.widget);
+    m_calculationError->hide();
+    m_calculatedPane.body->insertWidget(1, m_calculationError);
+    body->addWidget(m_calculatedPane.widget, 1);
+}
+
+void MatrixPage::setupEquations() {
+    auto* body = m_frame->addMode("matrixEquations");
+    m_coefficients = addEditor(m_coefficientsPane, "matrixCoefficients", "2  1  -1\n-3 -1  2\n-2  1  2");
+    m_constants = addEditor(m_constantsPane, "matrixConstants", "8\n-11\n-3");
+    m_equationExamples = ui::menuButton(m_constantsPane.widget, "matrixEquationExamples");
+    struct Example { const char* coefficients; const char* constants; };
+    constexpr std::array<Example, 3> examples{{{"3  2\n1  2", "7\n5"}, {"1  2  3\n2  4  6", "4\n8"}, {"1  1\n1  1", "2\n3"}}};
+    for (std::size_t i = 0; i < examples.size(); ++i)
+        m_equationActions[i] = m_equationExamples->menu()->addAction({}, this, [this, example = examples[i]] {
+            m_coefficients->setPlainText(example.coefficients);
+            m_constants->setPlainText(example.constants);
+        });
+    m_constantsPane.header->addWidget(m_equationExamples);
+    m_frame->addSplit(body, {{m_coefficientsPane.widget, 2}, {m_constantsPane.widget, 1}});
+
+    m_solutionPane = ui::makePane(m_frame->content());
+    m_solutionKind = ui::label({}, ui::kBodySize, ui::Tone::Success, m_solutionPane.widget);
+    m_solutionKind->setObjectName("matrixSolutionKind");
+    m_solution = ui::valueLabel(m_solutionPane.widget, ui::kSectionSize, true);
+    m_solution->setObjectName("matrixSolution");
+    m_solutionPane.body->addWidget(m_solutionKind);
+    m_solutionPane.body->addWidget(m_solution);
+    m_solutionPane.body->addStretch();
+    body->addWidget(m_solutionPane.widget, 1);
 }
 
 void MatrixPage::retranslate() {
-    m_title->setText(tr("Matrix Calculator"));
-    m_hint->setText(tr("Analyze matrices, perform arithmetic, or solve a linear system. Paste directly from Excel or TSV."));
+    m_frame->setTitle(tr("Matrix Calculator"), tr("Analyze a matrix, combine two matrices or solve linear equations. Write one row per line with spaces, tabs or commas between the numbers; cells copied from Excel work too. Results follow the input."));
+    m_frame->setModeText(Analysis, tr("Analysis"));
+    m_frame->setModeText(Arithmetic, tr("Arithmetic"));
+    m_frame->setModeText(Equations, tr("Equations"));
+    ui::setButtonText(m_copy, tr("Copy Result"));
 
-    m_tabWidget->setTabText(0, tr("Single Matrix Analysis"));
-    m_tabWidget->setTabText(1, tr("Matrix Arithmetic"));
-    m_tabWidget->setTabText(2, tr("Linear System Solver"));
+    m_matrixPane.title->setText(tr("Matrix A"));
+    m_examples->setText(tr("Examples"));
+    m_exampleActions[0]->setText(tr("Identity matrix"));
+    m_exampleActions[1]->setText(tr("Symmetric matrix"));
+    m_exampleActions[2]->setText(tr("Hilbert matrix"));
+    m_exampleActions[3]->setText(tr("Singular matrix"));
+    m_paste->setText(tr("Paste"));
+    m_factsPane.title->setText(tr("Properties"));
+    m_factNames[0]->setText(tr("Determinant det(A)"));
+    m_factNames[1]->setText(tr("Trace tr(A)"));
+    m_factNames[2]->setText(tr("Rank rank(A)"));
+    m_factNames[3]->setText(tr("Symmetric"));
+    m_factNames[4]->setText(tr("Eigenvalues λ"));
+    m_derivedPanes[0].title->setText(tr("Inverse A⁻¹"));
+    m_derivedPanes[1].title->setText(tr("Reduced row echelon"));
+    m_derivedPanes[2].title->setText(tr("Transpose Aᵀ"));
+    for (auto* button : m_derivedCopy) {
+        button->setToolTip(tr("Copy"));
+        button->setAccessibleName(tr("Copy"));
+    }
 
-    // Single Tab
-    if (m_matrixAHeaderLabel) m_matrixAHeaderLabel->setText(tr("Matrix A (Rows separated by newlines, values by spaces/tabs/commas):"));
-    if (m_pasteMatrixABtn) m_pasteMatrixABtn->setText(tr("📋 Paste"));
-    if (m_singlePresetsLabel) m_singlePresetsLabel->setText(tr("Presets:"));
+    m_leftPane.title->setText(tr("Matrix A"));
+    m_rightPane.title->setText(tr("Matrix B"));
+    m_calculatedPane.title->setText(tr("Result"));
 
-    if (m_detHeaderLabel) m_detHeaderLabel->setText(tr("Determinant det(A):"));
-    if (m_traceHeaderLabel) m_traceHeaderLabel->setText(tr("Trace tr(A):"));
-    if (m_rankHeaderLabel) m_rankHeaderLabel->setText(tr("Rank rank(A):"));
-    if (m_symHeaderLabel) m_symHeaderLabel->setText(tr("Symmetric:"));
-    if (m_eigenHeaderLabel) m_eigenHeaderLabel->setText(tr("Eigenvalues λ:"));
-
-    if (m_invHeaderLabel) m_invHeaderLabel->setText(tr("Inverse Matrix A⁻¹:"));
-    if (m_invCopyBtn) m_invCopyBtn->setText(tr("📋 Copy"));
-    if (m_rrefHeaderLabel) m_rrefHeaderLabel->setText(tr("Reduced Row Echelon (RREF):"));
-    if (m_rrefCopyBtn) m_rrefCopyBtn->setText(tr("📋 Copy"));
-    if (m_transHeaderLabel) m_transHeaderLabel->setText(tr("Transpose Aᵀ:"));
-    if (m_transCopyBtn) m_transCopyBtn->setText(tr("📋 Copy"));
-
-    // Arithmetic Tab
-    if (m_arithALabel) m_arithALabel->setText(tr("Matrix A:"));
-    if (m_arithBLabel) m_arithBLabel->setText(tr("Matrix B:"));
-    if (m_arithResHeader) m_arithResHeader->setText(tr("Arithmetic Result Matrix:"));
-    if (m_arithCopyBtn) m_arithCopyBtn->setText(tr("📋 Copy Result"));
-
-    // Solver Tab
-    if (m_solverALabel) m_solverALabel->setText(tr("Coefficient Matrix A (m x n):"));
-    if (m_solverBLabel) m_solverBLabel->setText(tr("Vector b (m x 1):"));
-    if (m_solveBtn) m_solveBtn->setText(tr("⚡ Solve Ax = b"));
-    if (m_pUniqueBtn) m_pUniqueBtn->setText(tr("Preset: Unique (2x2)"));
-    if (m_pInfBtn) m_pInfBtn->setText(tr("Preset: Infinite (Underdetermined)"));
-    if (m_pNoneBtn) m_pNoneBtn->setText(tr("Preset: Inconsistent (No Solution)"));
-    if (m_solverResHeader) m_solverResHeader->setText(tr("Solution Result:"));
-    if (m_solverCopyBtn) m_solverCopyBtn->setText(tr("📋 Copy Solution"));
+    m_coefficientsPane.title->setText(tr("Coefficients A"));
+    m_constantsPane.title->setText(tr("Constants b"));
+    m_equationExamples->setText(tr("Examples"));
+    m_equationActions[0]->setText(tr("One solution"));
+    m_equationActions[1]->setText(tr("Infinitely many solutions"));
+    m_equationActions[2]->setText(tr("No solution"));
+    m_solutionPane.title->setText(tr("Solution of Ax = b"));
+    computeAll();
 }
 
-void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
-    auto* tabLayout = new QVBoxLayout(tab);
-    tabLayout->setContentsMargins(12, 12, 12, 12);
-    tabLayout->setSpacing(14);
-
-    // Input Card
-    auto* inputCard = new QFrame(tab);
-    ui::styleCard(inputCard);
-    auto* inputLayout = new QVBoxLayout(inputCard);
-    inputLayout->setContentsMargins(16, 14, 16, 14);
-    inputLayout->setSpacing(10);
-
-    auto* headerRow = new QHBoxLayout;
-    m_matrixAHeaderLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    m_matrixAHeaderLabel->setWordWrap(true);
-    headerRow->addWidget(m_matrixAHeaderLabel, 1);
-
-    m_pasteMatrixABtn = new ElaPushButton({}, inputCard);
-    connect(m_pasteMatrixABtn, &ElaPushButton::clicked, this, [this] {
-        m_matrixAEdit->setPlainText(qApp->clipboard()->text());
-        analyzeMatrixA();
-    });
-    headerRow->addWidget(m_pasteMatrixABtn);
-    inputLayout->addLayout(headerRow);
-
-    m_matrixAEdit = new ElaPlainTextEdit(inputCard);
-    m_matrixAEdit->setFont(ui::monoFont(10));
-    m_matrixAEdit->setPlainText("1  2  3\n0  1  4\n5  6  0");
-    m_matrixAEdit->setMinimumHeight(80);
-    m_matrixAEdit->setMaximumHeight(120);
-    inputLayout->addWidget(m_matrixAEdit);
-
-    // Presets Row
-    m_singlePresetsLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
-    inputLayout->addWidget(m_singlePresetsLabel);
-    auto* pRow = new ElaFlowLayout(0, 8, 6);
-    pRow->setIsAnimation(false);
-
-    auto setMatrix = [this](const QString& text) {
-        m_matrixAEdit->setPlainText(text);
-        analyzeMatrixA();
-    };
-
-    auto* pId = new ElaPushButton("Identity 3x3", inputCard);
-    connect(pId, &ElaPushButton::clicked, this, [setMatrix] { setMatrix("1 0 0\n0 1 0\n0 0 1"); });
-    pRow->addWidget(pId);
-
-    auto* pSym = new ElaPushButton("Symmetric 3x3", inputCard);
-    connect(pSym, &ElaPushButton::clicked, this, [setMatrix] { setMatrix("2 -1 0\n-1 2 -1\n0 -1 2"); });
-    pRow->addWidget(pSym);
-
-    auto* pHilb = new ElaPushButton("Hilbert 3x3", inputCard);
-    connect(pHilb, &ElaPushButton::clicked, this, [setMatrix] { setMatrix("1  0.5  0.3333\n0.5  0.3333  0.25\n0.3333  0.25  0.2"); });
-    pRow->addWidget(pHilb);
-
-    auto* pSing = new ElaPushButton("Singular 3x3", inputCard);
-    connect(pSing, &ElaPushButton::clicked, this, [setMatrix] { setMatrix("1 2 3\n2 4 6\n3 6 9"); });
-    pRow->addWidget(pSing);
-
-    inputLayout->addLayout(pRow);
-
-    connect(m_matrixAEdit, &QPlainTextEdit::textChanged, this, [this] {
-        if (m_analyzeDebounceTimer) {
-            m_analyzeDebounceTimer->start();
-        }
-    });
-    tabLayout->addWidget(inputCard);
-
-    // Results Card
-    auto* resCard = new QFrame(tab);
-    ui::styleCard(resCard);
-    auto* resLayout = new QVBoxLayout(resCard);
-    resLayout->setContentsMargins(16, 14, 16, 14);
-    resLayout->setSpacing(10);
-
-    auto* metrics = new QFormLayout;
-    metrics->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    metrics->setHorizontalSpacing(16);
-    metrics->setVerticalSpacing(8);
-
-    m_detHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    m_detLabel = ui::label("-", 12, ui::Tone::Primary, resCard);
-    {
-        QFont f = m_detLabel->font();
-        f.setBold(true);
-        m_detLabel->setFont(f);
-    }
-    metrics->addRow(m_detHeaderLabel, m_detLabel);
-
-    m_traceHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    m_traceLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    metrics->addRow(m_traceHeaderLabel, m_traceLabel);
-
-    m_rankHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    m_rankLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    metrics->addRow(m_rankHeaderLabel, m_rankLabel);
-
-    m_symHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    m_symLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    metrics->addRow(m_symHeaderLabel, m_symLabel);
-
-    m_eigenHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    m_eigenLabel = ui::label("-", 10, ui::Tone::Success, resCard);
-    m_eigenLabel->setWordWrap(true);
-    metrics->addRow(m_eigenHeaderLabel, m_eigenLabel);
-
-    resLayout->addLayout(metrics);
-
-    // Sub-cards for Inverse, RREF, Transpose
-    auto* matsLayout = new QHBoxLayout;
-    m_matrixOutputs = matsLayout;
-    matsLayout->setSpacing(12);
-
-    auto makeDisplayBox = [this, resCard](QLabel*& titleLabel, ElaPushButton*& copyBtn, ElaPlainTextEdit*& edit) {
-        auto* box = new QVBoxLayout;
-        auto* header = new QHBoxLayout;
-        titleLabel = ui::label({}, 9, ui::Tone::Primary, resCard);
-        titleLabel->setWordWrap(true);
-        header->addWidget(titleLabel, 1);
-        copyBtn = new ElaPushButton({}, resCard);
-        header->addWidget(copyBtn);
-        box->addLayout(header);
-
-        edit = new ElaPlainTextEdit(resCard);
-        edit->setFont(ui::monoFont(9));
-        edit->setReadOnly(true);
-        edit->setMinimumHeight(100);
-        edit->setMaximumHeight(130);
-        box->addWidget(edit);
-        connect(copyBtn, &ElaPushButton::clicked, this, [edit] {
-            qApp->clipboard()->setText(edit->toPlainText());
-        });
-        return box;
-    };
-
-    matsLayout->addLayout(makeDisplayBox(m_invHeaderLabel, m_invCopyBtn, m_inverseDisplay));
-    matsLayout->addLayout(makeDisplayBox(m_rrefHeaderLabel, m_rrefCopyBtn, m_rrefDisplay));
-    matsLayout->addLayout(makeDisplayBox(m_transHeaderLabel, m_transCopyBtn, m_transposeDisplay));
-    m_inverseDisplay->setObjectName("matrixInverseOutput");
-    m_rrefDisplay->setObjectName("matrixRrefOutput");
-    m_transposeDisplay->setObjectName("matrixTransposeOutput");
-    resLayout->addLayout(matsLayout);
-
-    tabLayout->addWidget(resCard);
-    tabLayout->addStretch();
+void MatrixPage::computeAll() {
+    m_delay->stop();
+    m_frame->setStatus({});
+    analyze();
+    calculate();
+    solve();
 }
 
-void MatrixPage::setupArithmeticTab(QWidget* tab) {
-    auto* tabLayout = new QVBoxLayout(tab);
-    tabLayout->setContentsMargins(12, 12, 12, 12);
-    tabLayout->setSpacing(14);
+void MatrixPage::analyze() {
+    const auto revision = ++m_revision;
+    m_generation->store(revision, std::memory_order_relaxed);
+    const Matrix a = MatrixMath::parseMatrix(m_matrix->toPlainText());
+    if (a.rows == 0 || a.cols == 0) { clearAnalysis(); return; }
+    if (std::max(a.rows, a.cols) <= 3) { showAnalysis(MatrixMath::analyze(a)); return; }
 
-    auto* inputCard = new QFrame(tab);
-    ui::styleCard(inputCard);
-    auto* inLayout = new QVBoxLayout(inputCard);
-    inLayout->setContentsMargins(16, 14, 16, 14);
-    inLayout->setSpacing(10);
-
-    auto* editorsRow = new QHBoxLayout;
-    m_arithmeticInputs = editorsRow;
-
-    auto* boxA = new QVBoxLayout;
-    m_arithALabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    boxA->addWidget(m_arithALabel);
-    m_arithAEdit = new ElaPlainTextEdit(inputCard);
-    m_arithAEdit->setObjectName("matrixArithmeticA");
-    m_arithAEdit->setFont(ui::monoFont(10));
-    m_arithAEdit->setPlainText("1  2\n3  4");
-    m_arithAEdit->setMinimumHeight(80);
-    boxA->addWidget(m_arithAEdit);
-    editorsRow->addLayout(boxA);
-
-    auto* boxB = new QVBoxLayout;
-    m_arithBLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    boxB->addWidget(m_arithBLabel);
-    m_arithBEdit = new ElaPlainTextEdit(inputCard);
-    m_arithBEdit->setObjectName("matrixArithmeticB");
-    m_arithBEdit->setFont(ui::monoFont(10));
-    m_arithBEdit->setPlainText("5  6\n7  8");
-    m_arithBEdit->setMinimumHeight(80);
-    boxB->addWidget(m_arithBEdit);
-    editorsRow->addLayout(boxB);
-
-    inLayout->addLayout(editorsRow);
-
-    // Operations buttons
-    auto* opsRow = new ElaFlowLayout(0, 8, 8);
-    opsRow->setIsAnimation(false);
-    m_arithAddBtn = new ElaPushButton("A + B", inputCard);
-    connect(m_arithAddBtn, &ElaPushButton::clicked, this, [this] { computeArithmetic("add"); });
-    opsRow->addWidget(m_arithAddBtn);
-
-    m_arithSubBtn = new ElaPushButton("A - B", inputCard);
-    connect(m_arithSubBtn, &ElaPushButton::clicked, this, [this] { computeArithmetic("sub"); });
-    opsRow->addWidget(m_arithSubBtn);
-
-    m_arithMulBtn = new ElaPushButton("A × B", inputCard);
-    ui::primaryButton(m_arithMulBtn);
-    connect(m_arithMulBtn, &ElaPushButton::clicked, this, [this] { computeArithmetic("mul"); });
-    opsRow->addWidget(m_arithMulBtn);
-
-    m_arithA2Btn = new ElaPushButton("A²", inputCard);
-    connect(m_arithA2Btn, &ElaPushButton::clicked, this, [this] { computeArithmetic("a2"); });
-    opsRow->addWidget(m_arithA2Btn);
-
-    m_arithB2Btn = new ElaPushButton("B²", inputCard);
-    connect(m_arithB2Btn, &ElaPushButton::clicked, this, [this] { computeArithmetic("b2"); });
-    opsRow->addWidget(m_arithB2Btn);
-
-    m_arithStatusLabel = ui::label("", 9, ui::Tone::Secondary, inputCard);
-    m_arithStatusLabel->setWordWrap(true);
-    inLayout->addLayout(opsRow);
-    inLayout->addWidget(m_arithStatusLabel);
-
-    tabLayout->addWidget(inputCard);
-
-    // Result Card
-    auto* resCard = new QFrame(tab);
-    ui::styleCard(resCard);
-    auto* resLayout = new QVBoxLayout(resCard);
-    resLayout->setContentsMargins(16, 14, 16, 14);
-    resLayout->setSpacing(10);
-
-    auto* resHeader = new QHBoxLayout;
-    m_arithResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    m_arithResHeader->setWordWrap(true);
-    resHeader->addWidget(m_arithResHeader, 1);
-    m_arithCopyBtn = new ElaPushButton({}, resCard);
-    connect(m_arithCopyBtn, &ElaPushButton::clicked, this, [this] {
-        if (m_arithResultEdit) qApp->clipboard()->setText(m_arithResultEdit->toPlainText());
-    });
-    resHeader->addWidget(m_arithCopyBtn);
-    resLayout->addLayout(resHeader);
-
-    m_arithResultEdit = new ElaPlainTextEdit(resCard);
-    m_arithResultEdit->setFont(ui::monoFont(10));
-    m_arithResultEdit->setReadOnly(true);
-    m_arithResultEdit->setMinimumHeight(100);
-    resLayout->addWidget(m_arithResultEdit);
-
-    tabLayout->addWidget(resCard);
-    tabLayout->addStretch();
-}
-
-void MatrixPage::setupSolverTab(QWidget* tab) {
-    auto* tabLayout = new QVBoxLayout(tab);
-    tabLayout->setContentsMargins(12, 12, 12, 12);
-    tabLayout->setSpacing(14);
-
-    auto* inputCard = new QFrame(tab);
-    ui::styleCard(inputCard);
-    auto* inLayout = new QVBoxLayout(inputCard);
-    inLayout->setContentsMargins(16, 14, 16, 14);
-    inLayout->setSpacing(10);
-
-    auto* editorsRow = new QHBoxLayout;
-    m_solverInputs = editorsRow;
-
-    auto* boxA = new QVBoxLayout;
-    m_solverALabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    m_solverALabel->setWordWrap(true);
-    boxA->addWidget(m_solverALabel);
-    m_solverAEdit = new ElaPlainTextEdit(inputCard);
-    m_solverAEdit->setFont(ui::monoFont(10));
-    m_solverAEdit->setPlainText("2  1  -1\n-3 -1  2\n-2  1  2");
-    m_solverAEdit->setMinimumHeight(80);
-    boxA->addWidget(m_solverAEdit);
-    editorsRow->addLayout(boxA, 3);
-
-    auto* boxB = new QVBoxLayout;
-    m_solverBLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    m_solverBLabel->setWordWrap(true);
-    boxB->addWidget(m_solverBLabel);
-    m_solverBEdit = new ElaPlainTextEdit(inputCard);
-    m_solverBEdit->setFont(ui::monoFont(10));
-    m_solverBEdit->setPlainText("8\n-11\n-3");
-    m_solverBEdit->setMinimumHeight(80);
-    boxB->addWidget(m_solverBEdit);
-    editorsRow->addLayout(boxB, 1);
-
-    inLayout->addLayout(editorsRow);
-
-    auto* btnRow = new ElaFlowLayout(0, 8, 6);
-    btnRow->setIsAnimation(false);
-    m_solveBtn = new ElaPushButton({}, inputCard);
-    ui::primaryButton(m_solveBtn);
-    connect(m_solveBtn, &ElaPushButton::clicked, this, &MatrixPage::solveSystem);
-    btnRow->addWidget(m_solveBtn);
-
-    m_pUniqueBtn = new ElaPushButton({}, inputCard);
-    connect(m_pUniqueBtn, &ElaPushButton::clicked, this, [this] {
-        m_solverAEdit->setPlainText("3  2\n1  2");
-        m_solverBEdit->setPlainText("7\n5");
-        solveSystem();
-    });
-    btnRow->addWidget(m_pUniqueBtn);
-
-    m_pInfBtn = new ElaPushButton({}, inputCard);
-    connect(m_pInfBtn, &ElaPushButton::clicked, this, [this] {
-        m_solverAEdit->setPlainText("1  2  3\n2  4  6");
-        m_solverBEdit->setPlainText("4\n8");
-        solveSystem();
-    });
-    btnRow->addWidget(m_pInfBtn);
-
-    m_pNoneBtn = new ElaPushButton({}, inputCard);
-    connect(m_pNoneBtn, &ElaPushButton::clicked, this, [this] {
-        m_solverAEdit->setPlainText("1  1\n1  1");
-        m_solverBEdit->setPlainText("2\n3");
-        solveSystem();
-    });
-    btnRow->addWidget(m_pNoneBtn);
-
-    inLayout->addLayout(btnRow);
-
-    tabLayout->addWidget(inputCard);
-
-    // Result Card
-    auto* resCard = new QFrame(tab);
-    ui::styleCard(resCard);
-    auto* resLayout = new QVBoxLayout(resCard);
-    resLayout->setContentsMargins(16, 14, 16, 14);
-    resLayout->setSpacing(10);
-
-    auto* resHeader = new QHBoxLayout;
-    m_solverResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    m_solverResHeader->setWordWrap(true);
-    resHeader->addWidget(m_solverResHeader, 1);
-    m_solverStatusLabel = ui::label("-", 10, ui::Tone::Success, resCard);
-    {
-        QFont f = m_solverStatusLabel->font();
-        f.setBold(true);
-        m_solverStatusLabel->setFont(f);
-    }
-    m_solverStatusLabel->setWordWrap(true);
-
-    m_solverCopyBtn = new ElaPushButton({}, resCard);
-    connect(m_solverCopyBtn, &ElaPushButton::clicked, this, [this] {
-        if (m_solverResultLabel) qApp->clipboard()->setText(m_solverResultLabel->text());
-    });
-    resHeader->addWidget(m_solverCopyBtn);
-    resLayout->addLayout(resHeader);
-    resLayout->addWidget(m_solverStatusLabel);
-
-    m_solverResultLabel = ui::label("-", 14, ui::Tone::Primary, resCard);
-    {
-        QFont f = m_solverResultLabel->font();
-        f.setBold(true);
-        m_solverResultLabel->setFont(f);
-    }
-    m_solverResultLabel->setWordWrap(true);
-    resLayout->addWidget(m_solverResultLabel);
-
-    tabLayout->addWidget(resCard);
-    tabLayout->addStretch();
-}
-
-void MatrixPage::analyzeMatrixA() {
-    if (m_analyzeDebounceTimer) {
-        m_analyzeDebounceTimer->stop();
-    }
-    if (!m_matrixAEdit || !m_detLabel) return;
-
-    const quint64 rev = ++m_analyzeRevision;
-    if (m_analyzeGeneration) {
-        m_analyzeGeneration->store(rev, std::memory_order_relaxed);
-    }
-    Matrix A = MatrixMath::parseMatrix(m_matrixAEdit->toPlainText());
-    if (A.rows == 0 || A.cols == 0) {
-        m_detLabel->setText("-");
-        m_traceLabel->setText("-");
-        m_rankLabel->setText("-");
-        m_symLabel->setText("-");
-        m_eigenLabel->setText("-");
-        m_inverseDisplay->setPlainText("[]");
-        m_rrefDisplay->setPlainText("[]");
-        m_transposeDisplay->setPlainText("[]");
-        return;
-    }
-
-    if (std::max(A.rows, A.cols) <= 3 || !m_analyzeWatcher) {
-        applyAnalysisResult(MatrixMath::analyze(A));
-        return;
-    }
-
-    m_eigenLabel->setText(tr("Computing..."));
-    const auto generation = m_analyzeGeneration;
-    m_analyzeWatcher->setFuture(QtConcurrent::run([A, rev, generation]() {
-        AnalysisRunResult runRes;
-        runRes.revision = rev;
-        if (generation && generation->load(std::memory_order_relaxed) != rev) {
-            return runRes;
-        }
-        runRes.analysis = MatrixMath::analyze(A);
-        return runRes;
+    clearAnalysis();
+    m_facts[4]->setText(tr("Computing..."));
+    m_watcher->setFuture(QtConcurrent::run([a, revision, generation = m_generation] {
+        Analyzed done;
+        done.revision = revision;
+        if (generation->load(std::memory_order_relaxed) == revision) done.analysis = MatrixMath::analyze(a);
+        return done;
     }));
 }
 
-void MatrixPage::applyAnalysisResult(const MatrixAnalysis& an) {
-    m_detLabel->setText(an.hasDeterminant ? QString::number(an.determinant, 'g', 6) : "N/A (Non-square)");
-    m_traceLabel->setText(an.hasTrace ? QString::number(an.trace, 'g', 6) : "N/A (Non-square)");
-    m_rankLabel->setText(QString::number(an.rank));
-    m_symLabel->setText(an.isSquare ? (an.isSymmetric ? tr("Yes") : tr("No")) : "N/A");
-
-    if (!an.eigenvalues.isEmpty()) {
-        QStringList eStrs;
-        for (const auto& ev : an.eigenvalues) {
-            if (std::abs(ev.imag()) < 1e-9) {
-                eStrs.append(QString::number(ev.real(), 'g', 5));
-            } else {
-                QString s = (ev.imag() >= 0) ? "+" : "-";
-                eStrs.append(QString("%1 %2 %3 i").arg(QString::number(ev.real(), 'g', 4), s, QString::number(std::abs(ev.imag()), 'g', 4)));
-            }
-        }
-        m_eigenLabel->setText(eStrs.join(",  "));
-    } else {
-        m_eigenLabel->setText("N/A");
-    }
-
-    if (an.inverse) {
-        m_inverseDisplay->setPlainText(MatrixMath::formatMatrix(*an.inverse));
-    } else {
-        m_inverseDisplay->setPlainText(an.isSquare ? tr("Singular matrix: No inverse exists (det = 0)") : tr("Non-square matrix: No inverse"));
-    }
-
-    m_rrefDisplay->setPlainText(MatrixMath::formatMatrix(an.rref));
-    m_transposeDisplay->setPlainText(MatrixMath::formatMatrix(an.transpose));
+void MatrixPage::clearAnalysis() {
+    m_analyzed = false;
+    for (auto* fact : m_facts) fact->setText("-");
+    for (auto* edit : m_derived) edit->clear();
+    for (auto* button : m_derivedCopy) button->hide();
+    refreshCopy();
 }
 
-void MatrixPage::computeArithmetic(const QString& op) {
-    m_lastArithmeticOp = op;
-    if (!m_arithAEdit || !m_arithBEdit || !m_arithResultEdit) return;
-
-    Matrix A = MatrixMath::parseMatrix(m_arithAEdit->toPlainText());
-    Matrix B = MatrixMath::parseMatrix(m_arithBEdit->toPlainText());
-
-    Matrix R;
-    if (op == "add") {
-        if (A.rows != B.rows || A.cols != B.cols) {
-            m_arithStatusLabel->setText(tr("Error: Dimensions must match for addition"));
-            m_arithResultEdit->setPlainText("[]");
-            return;
-        }
-        R = MatrixMath::add(A, B);
-        m_arithStatusLabel->setText(tr("Computed A + B"));
-    } else if (op == "sub") {
-        if (A.rows != B.rows || A.cols != B.cols) {
-            m_arithStatusLabel->setText(tr("Error: Dimensions must match for subtraction"));
-            m_arithResultEdit->setPlainText("[]");
-            return;
-        }
-        R = MatrixMath::subtract(A, B);
-        m_arithStatusLabel->setText(tr("Computed A - B"));
-    } else if (op == "mul") {
-        if (A.cols != B.rows) {
-            m_arithStatusLabel->setText(tr("Error: A.cols must equal B.rows for multiplication"));
-            m_arithResultEdit->setPlainText("[]");
-            return;
-        }
-        R = MatrixMath::multiply(A, B);
-        m_arithStatusLabel->setText(tr("Computed A × B"));
-    } else if (op == "a2") {
-        if (!A.isSquare()) {
-            m_arithStatusLabel->setText(tr("Error: A must be square to square"));
-            m_arithResultEdit->setPlainText("[]");
-            return;
-        }
-        R = MatrixMath::multiply(A, A);
-        m_arithStatusLabel->setText(tr("Computed A²"));
-    } else if (op == "b2") {
-        if (!B.isSquare()) {
-            m_arithStatusLabel->setText(tr("Error: B must be square to square"));
-            m_arithResultEdit->setPlainText("[]");
-            return;
-        }
-        R = MatrixMath::multiply(B, B);
-        m_arithStatusLabel->setText(tr("Computed B²"));
+void MatrixPage::showAnalysis(const MatrixAnalysis& analysis) {
+    m_analyzed = true;
+    const auto notSquare = tr("Only for square matrices");
+    m_facts[0]->setText(analysis.hasDeterminant ? QString::number(analysis.determinant, 'g', 6) : notSquare);
+    m_facts[1]->setText(analysis.hasTrace ? QString::number(analysis.trace, 'g', 6) : notSquare);
+    m_facts[2]->setText(QString::number(analysis.rank));
+    m_facts[3]->setText(!analysis.isSquare ? notSquare : analysis.isSymmetric ? tr("Yes") : tr("No"));
+    QStringList values;
+    for (const auto& value : analysis.eigenvalues) {
+        if (std::abs(value.imag()) < 1e-9) values << QString::number(value.real(), 'g', 5);
+        else values << QString("%1 %2 %3 i").arg(QString::number(value.real(), 'g', 4), value.imag() >= 0 ? "+" : "-",
+                                                 QString::number(std::abs(value.imag()), 'g', 4));
     }
+    m_facts[4]->setText(values.isEmpty() ? notSquare : values.join(",  "));
 
-    m_arithResultEdit->setPlainText(MatrixMath::formatMatrix(R));
+    m_derived[0]->setPlainText(analysis.inverse ? MatrixMath::formatMatrix(*analysis.inverse)
+                               : analysis.isSquare ? tr("The determinant is 0, so there is no inverse.") : notSquare);
+    m_derived[1]->setPlainText(MatrixMath::formatMatrix(analysis.rref));
+    m_derived[2]->setPlainText(MatrixMath::formatMatrix(analysis.transpose));
+    m_derivedCopy[0]->setVisible(analysis.inverse.has_value());
+    m_derivedCopy[1]->show();
+    m_derivedCopy[2]->show();
+    refreshCopy();
 }
 
-void MatrixPage::solveSystem() {
-    if (!m_solverAEdit || !m_solverBEdit || !m_solverResultLabel) return;
-
-    Matrix A = MatrixMath::parseMatrix(m_solverAEdit->toPlainText());
-    Matrix BMat = MatrixMath::parseMatrix(m_solverBEdit->toPlainText());
-
-    std::vector<double> b;
-    for (double val : BMat.data) {
-        b.push_back(val);
+void MatrixPage::calculate() {
+    const Matrix a = MatrixMath::parseMatrix(m_left->toPlainText());
+    const Matrix b = MatrixMath::parseMatrix(m_right->toPlainText());
+    const bool sameSize = a.rows == b.rows && a.cols == b.cols;
+    QString error;
+    Matrix result;
+    switch (m_operation->current()) {
+    case 0: if (sameSize) result = MatrixMath::add(a, b); else error = tr("A and B must have the same size."); break;
+    case 1: if (sameSize) result = MatrixMath::subtract(a, b); else error = tr("A and B must have the same size."); break;
+    case 2: if (a.cols == b.rows) result = MatrixMath::multiply(a, b); else error = tr("A must have as many columns as B has rows."); break;
+    case 3: if (a.isSquare()) result = MatrixMath::multiply(a, a); else error = tr("Only a square matrix can be squared."); break;
+    default: if (b.isSquare()) result = MatrixMath::multiply(b, b); else error = tr("Only a square matrix can be squared."); break;
     }
-
-    auto sol = MatrixMath::solveLinearSystem(A, b);
-
-    if (sol.status == LinearSystemStatus::UniqueSolution) {
-        m_solverStatusLabel->setText(tr("✔ Unique Solution"));
-        ui::setTone(m_solverStatusLabel, ui::Tone::Success);
-    } else if (sol.status == LinearSystemStatus::InfiniteSolutions) {
-        m_solverStatusLabel->setText(tr("♾ Infinitely Many Solutions"));
-        ui::setTone(m_solverStatusLabel, ui::Tone::Primary);
-    } else {
-        m_solverStatusLabel->setText(tr("✖ Inconsistent: No Solution"));
-        ui::setTone(m_solverStatusLabel, ui::Tone::Danger);
-    }
-
-    m_solverResultLabel->setText(sol.summary);
+    m_calculationError->setText(error);
+    m_calculationError->setVisible(!error.isEmpty());
+    m_calculated->setPlainText(result.rows > 0 ? MatrixMath::formatMatrix(result) : QString());
+    refreshCopy();
 }
+
+void MatrixPage::solve() {
+    const Matrix a = MatrixMath::parseMatrix(m_coefficients->toPlainText());
+    const auto b = MatrixMath::parseMatrix(m_constants->toPlainText()).data;
+    m_solution->clear();
+    if (a.rows == 0 || static_cast<int>(b.size()) != a.rows) {
+        m_solutionKind->setText(a.rows == 0 && b.empty() ? QString() : tr("b needs one number for every row of A."));
+        ui::setTone(m_solutionKind, ui::Tone::Danger);
+        refreshCopy();
+        return;
+    }
+    const auto result = MatrixMath::solveLinearSystem(a, b);
+    switch (result.status) {
+    case LinearSystemStatus::UniqueSolution:
+        m_solutionKind->setText(tr("One solution"));
+        ui::setTone(m_solutionKind, ui::Tone::Success);
+        m_solution->setText(result.summary);
+        break;
+    case LinearSystemStatus::InfiniteSolutions:
+        m_solutionKind->setText(tr("Infinitely many solutions"));
+        ui::setTone(m_solutionKind, ui::Tone::Primary);
+        m_solution->setText(tr("The rank of A is %1, less than the %2 unknowns.").arg(MatrixMath::rank(a)).arg(a.cols));
+        break;
+    case LinearSystemStatus::NoSolution:
+        m_solutionKind->setText(tr("No solution"));
+        ui::setTone(m_solutionKind, ui::Tone::Danger);
+        m_solution->setText(tr("The equations contradict each other or contain a number that is not finite."));
+        break;
+    }
+    refreshCopy();
+}
+
+QString MatrixPage::resultText() const {
+    if (m_frame->currentMode() == Arithmetic) return m_calculated->toPlainText();
+    if (m_frame->currentMode() == Equations)
+        return m_solution->text().isEmpty() ? QString() : m_solutionKind->text() + '\n' + m_solution->text();
+    if (!m_analyzed) return {};
+    QStringList lines;
+    for (std::size_t i = 0; i < m_facts.size(); ++i) lines << m_factNames[i]->text() + ": " + m_facts[i]->text();
+    for (std::size_t i = 0; i < m_derived.size(); ++i) lines << m_derivedPanes[i].title->text() + ":\n" + m_derived[i]->toPlainText();
+    return lines.join('\n');
+}
+
+void MatrixPage::refreshCopy() { m_copy->setEnabled(!resultText().isEmpty()); }
 
 } // namespace matrix

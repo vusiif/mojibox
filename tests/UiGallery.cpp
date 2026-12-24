@@ -317,10 +317,16 @@ int main(int argc, char* argv[])
                         auto* page = window->findChild<LazyToolPage*>(id);
                         if (!page || !page->page()) { qCritical("UiGallery: no such page"); return 1; }
                         if (filled && !page->property("filled").toBool()) { fillExample(page->page(), id, out); page->setProperty("filled", true); settle(150); }
-                        const auto file = QString("%1-%2-%3x%4-%5-%6.png").arg(filled ? "filled" : "empty", tid).arg(size.width()).arg(size.height())
-                            .arg(mode == ElaThemeType::Light ? "light" : "dark", id);
-                        window->grab().save(out.filePath(file));
-                        report.append(QJsonObject{{"file", file}, {"issues", inspect(window, page)}});
+                        // One picture for every mode of the page.
+                        const auto* switcher = page->findChild<QWidget*>("toolModes");
+                        const auto modes = switcher ? switcher->findChildren<QPushButton*>() : QList<QPushButton*>();
+                        for (qsizetype part = 0; part < qMax(qsizetype(1), modes.size()); ++part) {
+                            if (!modes.isEmpty()) { modes[part]->setChecked(true); settle(120); }
+                            const auto file = QString("%1-%2-%3x%4-%5-%6%7.png").arg(filled ? "filled" : "empty", tid).arg(size.width()).arg(size.height())
+                                .arg(mode == ElaThemeType::Light ? "light" : "dark", id, part > 0 ? QString("-%1").arg(part + 1) : QString());
+                            window->grab().save(out.filePath(file));
+                            report.append(QJsonObject{{"file", file}, {"issues", inspect(window, page)}});
+                        }
                     }
                 }
             }
