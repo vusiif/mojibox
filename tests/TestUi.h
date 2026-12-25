@@ -75,6 +75,7 @@ private slots:
     void aiDeepGuess();
     void detailsOpenInOneStep();
     void optionsSlideOutBelowTheirButton();
+    void optionsFloatOverThePage();
     void closingAsksBeforeWorkIsLost();
     void repairsAreKeptAndContinued();
     void buttonsWrapInNarrowWindows();

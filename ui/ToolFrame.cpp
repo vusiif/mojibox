@@ -1,4 +1,6 @@
 #include "ToolFrame.h"
+#include <QApplication>
+#include <QKeyEvent>
 #include <ElaComboBox.h>
 #include <ElaIcon.h>
 #include <ElaLineEdit.h>
@@ -50,6 +52,9 @@ constexpr int kIconSize = 14;
 constexpr int kSlideTime = 160, kFadeTime = 130;
 // Of opened options, in pixels.
 constexpr int kSeenAtLeast = 120;
+// Of floating options, in pixels: room inside the border, the soft edge outside it, the
+// distance to the button and the greatest width of the content.
+constexpr int kPanelPadding = 14, kPanelEdge = 8, kPanelGap = 4, kPanelWidth = 600;
 
 void paintIcon(QAbstractButton* button)
 {
@@ -202,6 +207,45 @@ protected:
     }
 };
 
+// Floats over a page. Its content scrolls if the page is too small for it.
+class ui::MoreOptions::Panel final : public QFrame {
+public:
+    explicit Panel(QWidget* parent, QWidget* box) : QFrame(parent)
+    {
+        hide();
+        setObjectName("moreOptionsPanel");
+        setFocusPolicy(Qt::ClickFocus);
+        auto* scroll = new ElaScrollArea(this);
+        styleToolScrollArea(scroll);
+        scroll->setWidgetResizable(true);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(box);
+        box->setAutoFillBackground(false);
+        scroll->viewport()->setAutoFillBackground(false);
+        auto* layout = new QVBoxLayout(this);
+        constexpr int around = kPanelEdge + kPanelPadding;
+        layout->setContentsMargins(around, around, around, around);
+        layout->addWidget(scroll);
+        onThemeChanged(this, [this] { update(); });
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        const auto p = activePalette();
+        const qreal radius = activeMetrics().radiusLg;
+        const QRectF body = QRectF(rect()).adjusted(kPanelEdge + 0.5, kPanelEdge + 0.5, -kPanelEdge - 0.5, -kPanelEdge - 0.5);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 0, 4));
+        for (int i = kPanelEdge; i > 0; --i) painter.drawRoundedRect(body.adjusted(-i, -i, i, i), radius + i, radius + i);
+        painter.setPen(p.borderStrong);
+        painter.setBrush(p.surfaceBg);
+        painter.drawRoundedRect(body, radius, radius);
+    }
+};
+
 ui::MoreOptions::MoreOptions(QWidget* parent) : QWidget(parent), m_clip(new Clip(this)), m_box(m_clip->box), m_slide(new QVariantAnimation(this))
 {
     auto* layout = new PartLayout(this);
@@ -216,9 +260,104 @@ ui::MoreOptions::MoreOptions(QWidget* parent) : QWidget(parent), m_clip(new Clip
     connect(m_slide, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) { setPart(value.toDouble()); });
     connect(m_toggle, &QPushButton::toggled, this, [this](const bool open) {
         setFlatIcon(m_toggle, open ? ElaIconType::ChevronDown : ElaIconType::ChevronRight);
-        slide(open);
+        if (!m_panel) slide(open);
+        else if (open) openPanel();
+        else closePanel();
     });
     refresh();
+}
+
+void ui::MoreOptions::setFloating()
+{
+    if (m_panel) return;
+    m_panel = new Panel(this, m_box);
+    delete m_clip;
+    m_clip = nullptr;
+    QWidget::setVisible(false);
+}
+
+void ui::MoreOptions::openPanel()
+{
+    // Two panels would lie on top of each other.
+    static QPointer<MoreOptions> opened;
+    if (opened && opened != this) opened->setExpanded(false);
+    opened = this;
+    QScrollArea* area = nullptr;
+    for (auto* w = m_toggle->parentWidget(); w && !area; w = w->parentWidget()) area = qobject_cast<QScrollArea*>(w);
+    auto* page = area && area->parentWidget() ? area->parentWidget() : m_toggle->window();
+    if (m_panel->parentWidget() != page) {
+        m_panel->setParent(page);
+        if (area) connect(area->verticalScrollBar(), &QScrollBar::valueChanged, m_panel, [this] { placePanel(); });
+    }
+    placePanel();
+    if (m_toggle->isVisible() && animationsOn()) {
+        auto* opacity = new QGraphicsOpacityEffect(m_panel);
+        opacity->setOpacity(0);
+        m_panel->setGraphicsEffect(opacity);
+        m_slide->stop();
+        m_slide->setDuration(kFadeTime);
+        m_slide->setStartValue(0.0);
+        m_slide->setEndValue(1.0);
+        m_slide->start();
+    }
+    m_panel->show();
+    m_panel->raise();
+    m_panel->setFocus(Qt::PopupFocusReason);  // the Tab key goes on to the first option
+    qApp->installEventFilter(this);
+}
+
+void ui::MoreOptions::closePanel()
+{
+    qApp->removeEventFilter(this);
+    m_slide->stop();
+    const bool focused = m_panel->isAncestorOf(QApplication::focusWidget()) || m_panel->hasFocus();
+    m_panel->setGraphicsEffect(nullptr);
+    if (focused && m_toggle->isVisible()) m_toggle->setFocus(Qt::PopupFocusReason);
+    m_panel->hide();
+}
+
+void ui::MoreOptions::placePanel()
+{
+    const auto* page = m_panel->parentWidget();
+    const auto* layout = m_box->layout();
+    if (!page || page == this || !layout) return;
+    constexpr int around = kPanelEdge + kPanelPadding;
+    const int margin = activeDensity().margin;
+    const auto at = m_toggle->mapTo(page, QPoint(0, m_toggle->height() + kPanelGap));
+    const int least = layout->totalMinimumSize().width();
+    const int room = page->width() - 2 * margin - 2 * kPanelPadding;
+    const int width = qMin(qMax(least, qMin(layout->totalSizeHint().width(), kPanelWidth)), room);
+    const int wanted = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : layout->totalSizeHint().height();
+    const int height = qMax(0, qMin(qMax(wanted, layout->totalMinimumSize().height()), page->height() - at.y() - margin - 2 * kPanelPadding));
+    const int x = qMax(margin, qMin(at.x(), page->width() - margin - width - 2 * kPanelPadding));
+    m_panel->setGeometry(x - kPanelEdge, at.y() - kPanelEdge, width + 2 * around, height + 2 * around);
+}
+
+bool ui::MoreOptions::watchPanel(QObject* watched, QEvent* event)
+{
+    const auto type = event->type();
+    // With its page: it must not be there still when the user comes back.
+    if (watched == m_panel) {
+        if (type == QEvent::Hide && !event->spontaneous()) setExpanded(false);
+        return false;
+    }
+    if ((type == QEvent::LayoutRequest && watched == m_box) || (type == QEvent::Resize && watched == m_panel->parentWidget())
+        || ((type == QEvent::Move || type == QEvent::Resize) && (watched == m_row || watched == m_toggle))) {
+        QMetaObject::invokeMethod(this, [this] { if (m_panel && m_toggle->isChecked()) placePanel(); }, Qt::QueuedConnection);
+        return false;
+    }
+    const bool escape = (type == QEvent::ShortcutOverride || type == QEvent::KeyPress) && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape;
+    if (!escape && type != QEvent::MouseButtonPress) return false;
+    // The list of an open combo box is a window of its own.
+    const auto* widget = qobject_cast<QWidget*>(watched);
+    if (!widget || widget->window() != m_panel->window()) return false;
+    if (escape) {
+        event->accept();
+        if (type == QEvent::KeyPress) setExpanded(false);
+        return true;
+    }
+    if (widget != m_panel && widget != m_toggle && !widget->isWindow() && !m_panel->isAncestorOf(widget)) setExpanded(false);
+    return false;
 }
 
 void ui::MoreOptions::slide(const bool open)
@@ -234,6 +373,11 @@ void ui::MoreOptions::slide(const bool open)
 
 void ui::MoreOptions::setPart(const double part)
 {
+    if (m_panel) {
+        if (auto* opacity = qobject_cast<QGraphicsOpacityEffect*>(m_panel->graphicsEffect())) opacity->setOpacity(part);
+        if (part >= 1) m_panel->setGraphicsEffect(nullptr);
+        return;
+    }
     const bool growing = part > m_part;
     m_part = m_clip->part = part;
     m_clip->setVisible(part > 0);
@@ -268,10 +412,15 @@ void ui::MoreOptions::setVisible(const bool visible)
     syncPlaced();
 }
 
-void ui::MoreOptions::syncPlaced() { QWidget::setVisible(m_offered && m_part > 0 && !m_row->isHidden()); }
+void ui::MoreOptions::syncPlaced()
+{
+    if (!m_panel) QWidget::setVisible(m_offered && m_part > 0 && !m_row->isHidden());
+    else if (!m_offered || m_row->isHidden()) setExpanded(false);
+}
 
 bool ui::MoreOptions::eventFilter(QObject* watched, QEvent* event)
 {
+    if (m_panel && m_toggle->isChecked() && watchPanel(watched, event)) return true;
     // Options without the button that closes them would be stuck on the page.
     if (watched == m_row && (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)) syncPlaced();
     return QWidget::eventFilter(watched, event);

@@ -114,6 +114,7 @@ PlanView::PlanView(QWidget* page, const QString& prefix) : frame(new ui::ToolFra
     frame->addSplit(columns, {{list.widget, 3}, {entry.widget, 2}});
     body->addWidget(work, 1);
     options = new ui::MoreOptions(content);
+    options->setFloating();
     options->placeButton(source, 1);
     body->insertWidget(body->indexOf(sourceLine) + 1, options);
 

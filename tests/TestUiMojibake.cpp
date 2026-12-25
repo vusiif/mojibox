@@ -1,6 +1,8 @@
 #include "TestUi.h"
 
 #include <QScrollBar>
+#include <QAbstractItemView>
+#include <QVBoxLayout>
 #include <QScrollArea>
 #include <QPushButton>
 #include <QTextBlock>
@@ -67,8 +69,9 @@ void openAiOptions(const QWidget& page, const QString& prefix)
 {
     auto* options = page.findChild<QWidget*>(prefix + "AiOptions");
     QVERIFY(options);
+    auto* box = static_cast<ui::MoreOptions*>(options)->box();
     static_cast<ui::MoreOptions*>(options)->setExpanded(true);
-    QTRY_VERIFY(options->isVisible());  // it is there only while open
+    QTRY_VERIFY(box->isVisible());  // it is there only while open
     QTest::qWait(250);
 }
 // The main buttons on show: there must never be more than one.
@@ -474,7 +477,30 @@ void TestUi::detailsOpenInOneStep()
 }
 void TestUi::optionsSlideOutBelowTheirButton()
 {
-    // The options used to stand below the text, which gave way: the button that was clicked jumped up.
+    // Options in the page push down what is below them; the button that was clicked stays.
+    QWidget page; page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(500, 400);
+    auto* rows = new QVBoxLayout(&page);
+    auto* line = new QWidget(&page); auto* row = new QHBoxLayout(line); row->addStretch(1);
+    auto* options = new ui::MoreOptions(&page);
+    (new QVBoxLayout(options->box()))->addWidget(new QCheckBox("Option", options->box()));
+    auto* view = new QPlainTextEdit(&page);
+    options->placeButton(row, 0);
+    rows->addWidget(line); rows->addWidget(options); rows->addWidget(view, 1);
+    page.show(); QTest::qWait(50);
+    auto* button = page.findChild<QPushButton*>("moreOptions");
+    const auto at = button->mapTo(&page, QPoint());
+    for (const bool open : {true, false}) {
+        const int before = view->height();
+        button->click();
+        const int first = view->height();
+        for (int i = 0; i < 30; ++i) { QTest::qWait(10); QCOMPARE(button->mapTo(&page, QPoint()), at); }
+        QVERIFY(open ? view->height() < before : view->height() > before);
+        if (ui::animationsOn()) QVERIFY(first != view->height());  // the click only starts it
+    }
+}
+void TestUi::optionsFloatOverThePage()
+{
+    // Opening the options must not move anything on the page.
     QTemporaryDir dir; AppSettings settings(dir.filePath("slide.ini")); QVERIFY(settings.setLocale("zh_CN"));
     QVERIFY(settings.setAiConfiguration({.baseUrl = "http://127.0.0.1:9/v1", .model = "test-model"}));
     const auto mode = eTheme->getThemeMode();
@@ -493,25 +519,45 @@ void TestUi::optionsSlideOutBelowTheirButton()
     QVERIFY(testui::saveUiShot(&page, "options-closed.png"));
     const auto buttons = page.findChildren<QPushButton*>("moreOptions");
     QCOMPARE(buttons.size(), 2);
-    for (const bool open : {true, false}) for (auto* button : buttons) {
-        QVERIFY(button->isVisible());
-        const auto at = button->mapTo(&page, QPoint());
-        const int before = view->height();
-        QSet<int> heights;
-        button->click();
-        const int first = view->height();
-        for (QElapsedTimer timer; !timer.isValid() || timer.elapsed() < 400;) {
-            if (!timer.isValid()) timer.start();
-            QTest::qWait(10);
-            QCOMPARE(button->mapTo(&page, QPoint()), at);
-            QVERIFY2(testui::squeezedParts(&page).isEmpty(), qPrintable(testui::squeezedParts(&page).join('\n')));
-            heights << view->height();
-            if (open && heights.size() == 4) QVERIFY(testui::saveUiShot(&page, "options-opening.png"));
-        }
-        QVERIFY(open ? view->height() < before : view->height() > before);
-        if (ui::animationsOn()) QVERIFY(first != view->height());  // the click only starts it
-        if (open) QVERIFY(testui::saveUiShot(&page, "options-open.png"));
+    const auto places = [&] { return QList<QRect>{QRect(view->mapTo(&page, QPoint()), view->size()), QRect(buttons[0]->mapTo(&page, QPoint()), buttons[0]->size()), QRect(buttons[1]->mapTo(&page, QPoint()), buttons[1]->size())}; };
+    const auto before = places();
+    const auto panels = [&page] { QList<QWidget*> list; for (auto* panel : page.findChildren<QWidget*>("moreOptionsPanel")) if (panel->isVisible()) list << panel; return list; };
+    for (const auto mode : {ElaThemeType::Dark, ElaThemeType::Light}) for (int i = 0; i < 2; ++i) {
+        eTheme->setThemeMode(mode); QTest::qWait(100);
+        QVERIFY(panels().isEmpty());
+        QTest::mouseClick(buttons[i], Qt::LeftButton);
+        QCOMPARE(panels().size(), 1);
+        QTest::qWait(300);
+        auto* panel = panels().first();
+        QCOMPARE(places(), before);
+        QVERIFY(page.rect().contains(panel->geometry()));
+        QVERIFY(panel->y() >= buttons[i]->mapTo(&page, QPoint()).y() + buttons[i]->height() - 8);
+        QVERIFY2(testui::squeezedParts(&page).isEmpty(), qPrintable(testui::squeezedParts(&page).join('\n')));
+        QVERIFY(testui::saveUiShot(&page, QStringLiteral("options-float-%1-%2.png").arg(mode == ElaThemeType::Dark ? "dark" : "light").arg(i).toUtf8().constData()));
+        // Using it keeps it open; its button, Esc, the page and another panel close it.
+        QTest::mouseClick(panel, Qt::LeftButton, {}, {12, 12});
+        QCOMPARE(panels().size(), 1);
+        if (mode == ElaThemeType::Dark) QTest::mouseClick(i ? view : static_cast<QWidget*>(buttons[i]), Qt::LeftButton);
+        else QTest::keyClick(panel, Qt::Key_Escape);
+        QVERIFY(panels().isEmpty()); QVERIFY(!buttons[i]->isChecked());
     }
+    buttons[0]->click(); buttons[1]->click();
+    QCOMPARE(panels().size(), 1); QVERIFY(!buttons[0]->isChecked());
+    // A choice in it, with its list open and closed again.
+    auto* combo = page.findChild<QComboBox*>("fileRecoveryAiMode");
+    QVERIFY(combo->isVisible());
+    combo->showPopup(); QTest::qWait(400);
+    QCOMPARE(panels().size(), 1);
+    QTest::keyClick(combo->view(), Qt::Key_Escape); combo->hidePopup(); QTest::qWait(400);
+    combo->setCurrentIndex(1); QTest::qWait(100);
+    QCOMPARE(panels().size(), 1);
+    // In a small window it stays inside and scrolls.
+    page.resize(640, 330); QTest::qWait(200);
+    QCOMPARE(panels().size(), 1); QVERIFY(page.rect().contains(panels().first()->geometry()));
+    QVERIFY(testui::saveUiShot(&page, "options-float-small.png"));
+    // It goes with its page.
+    page.hide(); page.show(); QTest::qWait(50);
+    QVERIFY(panels().isEmpty()); QVERIFY(!buttons[1]->isChecked());
 }
 void TestUi::closingAsksBeforeWorkIsLost()
 {
@@ -1166,6 +1212,8 @@ void TestUi::lossyRecoveryWorkflow()
     // Verified model enables per-page reasoning selector, updates hint, and sends thinking on the wire.
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "mimo-v2.6-flash", .apiKey = "test-only-key", .thinking = false, .reasoningEffort = "off"}));
     page.findChild<QPushButton*>("mojibakeTextMode")->click();
+    QVERIFY(!aiMode->isVisible());  // the options closed when the page was left
+    openAiOptions(page, "mojibake");
     QVERIFY(aiReasoning->isVisible());
     QCOMPARE(aiReasoning->currentData().toString(), QString("off"));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiHint")->text().contains(QString::fromUtf8("思考已关闭")));

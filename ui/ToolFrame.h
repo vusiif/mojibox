@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QFrame>
 #include <QObject>
+#include <QPointer>
 #include <functional>
 #include <initializer_list>
 #include <utility>
@@ -69,6 +70,10 @@ public:
     // below that row and takes no room while closed. The button is there while this is visible.
     void placeButton(QHBoxLayout* row, int index);
     void setVisible(bool visible) override;
+    // Shows the options in a panel over the page instead, so that nothing on the page moves.
+    // For settings that are set and left; what must stay in view belongs in the page. Needs
+    // placeButton(). A click elsewhere, Esc or the button closes the panel.
+    void setFloating();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -76,13 +81,19 @@ protected:
 
 private:
     class Clip;
+    class Panel;
     void refresh();
     void slide(bool open);
     void setPart(double part);
     void syncPlaced();
+    void openPanel();
+    void closePanel();
+    void placePanel();
+    bool watchPanel(QObject* watched, QEvent* event);
     QPushButton* m_toggle;
     Clip* m_clip;
     QWidget* m_box;
+    QPointer<Panel> m_panel;  // if the options float; it belongs to the page while open
     QWidget* m_row = nullptr;  // that holds the button, if placeButton() moved it
     QVariantAnimation* m_slide;
     double m_part = 0;  // of the box that is out

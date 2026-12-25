@@ -87,6 +87,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_bom = new ElaCheckBox(box); m_bom->setObjectName("fileRecoveryOutputBom");
     auto* choices = new ui::WrapLayout(20, 8); box->setLayout(choices);
     choices->addGroup({m_sourceLabel, m_source}); choices->addGroup({m_outputLabel, m_output}); choices->addGroup({m_newlineLabel, m_newlines}); choices->addWidget(m_bom);
+    m_options->setFloating();
     m_options->placeButton(fileLine, 1);
     body->insertWidget(body->indexOf(m_fileLine) + 1, m_options);
 

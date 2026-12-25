@@ -70,6 +70,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     // The settings: none of them has to be touched for a first try.
     m_options = new ui::MoreOptions(content);
     m_options->setObjectName(name("AiOptions"));
+    m_options->setFloating();
     m_options->hide();
     auto* box = m_options->box();
     m_mode = new ElaComboBox(box);
