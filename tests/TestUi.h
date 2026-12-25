@@ -66,6 +66,7 @@ private slots:
     void labelsFollowThemeMode();
     void timeCalendarDisplay_data();
     void timeCalendarDisplay();
+    void currencyWorkflow();
     void mojibakeWorkflow();
     void aiWorkflow();
     void lossyRecoveryWorkflow();

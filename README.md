@@ -56,6 +56,7 @@ A portable **Windows x64** desktop utility suite (**28 tools across 9 categories
 | Category | Tool | What it does |
 |---|---|---|
 | **Utility & Tools** | **Time & Date Calculator** | Convert timestamps and time zones; calculate date intervals and workdays. |
+| **Utility & Tools** | **Currency Converter** | Convert amounts between more than 160 currencies with daily reference rates, downloaded only on request. |
 | **Utility & Tools** | **Batch Rename & Replace** | Preview batch rename rules, detect collisions, and rename files safely. |
 | **Utility & Tools** | **Theme Studio** | Design custom UI themes with algorithmic color ramps, WCAG 2.1 contrast auditing, live window try-on, and shareable `.tbtheme` export. |
 | **Physics & Electronics** | **Circuit & Impedance** | Calculate Ohm's law, RC/RL/RLC impedance, resonance frequency, and dividers. |

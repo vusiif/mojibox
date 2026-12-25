@@ -213,6 +213,15 @@ std::optional<QString> UnitRegistry::lookupCurrencyCode(const QString& token,
     return std::nullopt;
 }
 
+QStringList UnitRegistry::currencyAliases(const QString& code) {
+    const auto& d = tableData();
+    QStringList names = d.currencyAliasToCode.keys(code) + d.lowerCurrencyAliasToCode.keys(code);
+    names.removeAll(code);
+    names.removeAll(code.toLower());
+    names.sort();
+    return names;
+}
+
 std::optional<QString> UnitRegistry::lookupPrefixCurrencySymbol(const QString& text, int pos, int* consumedLen) {
     if (pos >= text.size()) return std::nullopt;
     const QChar first = text.at(pos);

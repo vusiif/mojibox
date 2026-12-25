@@ -3,6 +3,7 @@
 #include "NoteCalcTypes.h"
 #include "ToolFrame.h"
 #include "tool/ToolPage.h"
+#include <memory>
 
 class AppSettings;
 class ElaComboBox;
@@ -15,7 +16,7 @@ class QTimer;
 
 namespace notecalc {
 
-class ExchangeRateFetcher;
+class ExchangeRateStore;
 class NoteCalcEditor;
 
 class NoteCalcPage : public ToolPage {
@@ -61,14 +62,15 @@ private:
     void exportMarkdownTable();
     void exportPlainText();
     void saveMarkdownFile();
-    void refreshLiveRates();
+    void useRates();
+    void showRatesSource();
+    void showRefreshing();
+    QString ratesText() const;
 
     AppSettings* m_settings = nullptr;
     QString m_storePath;
-    QString m_ratesCachePath;
     NotebookState m_state;
-    ExchangeRateCache m_rateCache;
-    ExchangeRateFetcher* m_rateFetcher = nullptr;
+    std::shared_ptr<ExchangeRateStore> m_rates;
     DocumentResult m_lastResult;
     DocumentSummary m_activeSummary;
     bool m_dirty = false;
@@ -88,6 +90,7 @@ private:
     QPushButton* m_sumBtn = nullptr;
     QPushButton* m_avgBtn = nullptr;
     QLabel* m_countLabel = nullptr;
+    QLabel* m_ratesSource = nullptr;
     QPushButton* m_refreshRatesBtn = nullptr;
 
     QTimer* m_saveTimer = nullptr;

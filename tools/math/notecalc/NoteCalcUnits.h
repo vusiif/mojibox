@@ -3,6 +3,7 @@
 #include "NoteCalcTypes.h"
 #include <QHash>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 namespace notecalc {
@@ -20,6 +21,8 @@ public:
     static std::optional<UnitInfo> lookupUnit(const QString& token);
     static std::optional<QString> lookupCurrencyCode(const QString& token,
                                                      const QHash<QString, double>* extraRates = nullptr);
+    // Every other way to write a built-in currency, such as "RMB" and "¥" for CNY.
+    static QStringList currencyAliases(const QString& code);
     static std::optional<QString> lookupPrefixCurrencySymbol(const QString& text, int pos, int* consumedLen);
     static std::optional<CalendarUnit> lookupCalendarUnit(const QString& token);
 

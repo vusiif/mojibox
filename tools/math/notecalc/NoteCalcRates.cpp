@@ -12,6 +12,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSaveFile>
+#include <QTimeZone>
 #include <QTimer>
 #include <cmath>
 
@@ -28,9 +29,11 @@ bool isIsoCurrencyCode(const QString& key) {
     return true;
 }
 
-bool extractRatesObject(const QJsonObject& ratesObj, QHash<QString, double>* outRates) {
+// Built-in rates fill in for currencies the reply lacks and are listed in builtInCodes.
+bool extractRatesObject(const QJsonObject& ratesObj, ExchangeRateCache* out) {
     if (ratesObj.isEmpty()) return false;
     QHash<QString, double> merged = UnitRegistry::defaultCurrencyUnitsPerUsd();
+    QSet<QString> builtIn(merged.keyBegin(), merged.keyEnd());
     int validCount = 0;
     for (auto it = ratesObj.constBegin(); it != ratesObj.constEnd(); ++it) {
         const QString code = it.key().trimmed().toUpper();
@@ -38,12 +41,16 @@ bool extractRatesObject(const QJsonObject& ratesObj, QHash<QString, double>* out
         const double v = it.value().toDouble(0.0);
         if (std::isfinite(v) && v > 0.0) {
             merged.insert(code, v);
+            builtIn.remove(code);
             ++validCount;
         }
     }
     if (validCount < 5) return false;
+    // Every rate is a number of units per dollar, so the dollar itself is never out of date.
     merged.insert(QStringLiteral("USD"), 1.0);
-    *outRates = std::move(merged);
+    builtIn.remove(QStringLiteral("USD"));
+    out->unitsPerUsd = std::move(merged);
+    out->builtInCodes = std::move(builtIn);
     return true;
 }
 
@@ -54,7 +61,22 @@ QUrl NoteCalcRates::defaultPrimaryUrl() {
 }
 
 QUrl NoteCalcRates::defaultFallbackUrl() {
-    return QUrl(QStringLiteral("https://api.frankfurter.app/latest?from=USD"));
+    // Reference rates of the European Central Bank for about 30 currencies.
+    return QUrl(QStringLiteral("https://api.frankfurter.dev/v1/latest?base=USD"));
+}
+
+NoteCalcRates::Source NoteCalcRates::sourceOf(const ExchangeRateCache& cache) {
+    if (cache.source.contains(QLatin1String("er-api.com")))
+        return {QStringLiteral("Rates By Exchange Rate API"), QStringLiteral("https://www.exchangerate-api.com")};
+    if (cache.source.contains(QLatin1String("frankfurter")))
+        return {QStringLiteral("Frankfurter (ECB)"), QStringLiteral("https://frankfurter.dev")};
+    return {cache.source, {}};
+}
+
+QString NoteCalcRates::sourceLink(const ExchangeRateCache& cache, const QString& color) {
+    const auto source = sourceOf(cache);
+    if (source.page.isEmpty()) return source.name.toHtmlEscaped();
+    return QStringLiteral("<a href=\"%1\" style=\"color:%2\">%3</a>").arg(source.page, color, source.name);
 }
 
 bool NoteCalcRates::isAllowedEndpointUrl(const QUrl& url) {
@@ -90,14 +112,16 @@ bool NoteCalcRates::parseOpenErApiJson(const QByteArray& payload, ExchangeRateCa
         if (error) *error = QStringLiteral("Unexpected base currency");
         return false;
     }
-    QHash<QString, double> rates;
-    if (!extractRatesObject(root.value(QStringLiteral("rates")).toObject(), &rates)) {
+    ExchangeRateCache parsed;
+    if (!extractRatesObject(root.value(QStringLiteral("rates")).toObject(), &parsed)) {
         if (error) *error = QStringLiteral("No valid rates in API payload");
         return false;
     }
     if (out) {
-        out->unitsPerUsd = std::move(rates);
+        *out = std::move(parsed);
         out->source = QStringLiteral("open.er-api.com");
+        const auto updated = static_cast<qint64>(root.value(QStringLiteral("time_last_update_unix")).toDouble(0.0));
+        if (updated > 0) out->ratesDate = QDateTime::fromSecsSinceEpoch(updated, QTimeZone::UTC).date();
         out->updatedAtIso = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
         out->isLive = true;
     }
@@ -120,14 +144,15 @@ bool NoteCalcRates::parseFrankfurterJson(const QByteArray& payload, ExchangeRate
         if (error) *error = QStringLiteral("Unexpected base currency");
         return false;
     }
-    QHash<QString, double> rates;
-    if (!extractRatesObject(root.value(QStringLiteral("rates")).toObject(), &rates)) {
+    ExchangeRateCache parsed;
+    if (!extractRatesObject(root.value(QStringLiteral("rates")).toObject(), &parsed)) {
         if (error) *error = QStringLiteral("No valid rates in API payload");
         return false;
     }
     if (out) {
-        out->unitsPerUsd = std::move(rates);
-        out->source = QStringLiteral("frankfurter.app");
+        *out = std::move(parsed);
+        out->source = QStringLiteral("frankfurter.dev");
+        out->ratesDate = QDate::fromString(root.value(QStringLiteral("date")).toString(), Qt::ISODate);
         out->updatedAtIso = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
         out->isLive = true;
     }
@@ -172,11 +197,18 @@ ExchangeRateCache NoteCalcRates::loadCacheFromFile(const QString& filePath) {
         return cache;
     }
     const QJsonObject root = doc.object();
-    QHash<QString, double> rates;
-    if (!extractRatesObject(root.value(QStringLiteral("rates")).toObject(), &rates)) {
+    auto ratesObj = root.value(QStringLiteral("rates")).toObject();
+    if (root.value(QStringLiteral("schemaVersion")).toInt() < 2
+        && root.value(QStringLiteral("source")).toString().contains(QLatin1String("frankfurter"))) {
+        // Earlier versions saved the built-in rates among those of this service, which has fewer currencies.
+        const auto builtIn = UnitRegistry::defaultCurrencyUnitsPerUsd();
+        for (auto it = builtIn.constBegin(); it != builtIn.constEnd(); ++it)
+            if (it.key() != QLatin1String("USD") && ratesObj.value(it.key()).toDouble() == it.value()) ratesObj.remove(it.key());
+    }
+    if (!extractRatesObject(ratesObj, &cache)) {
         return cache;
     }
-    cache.unitsPerUsd = std::move(rates);
+    cache.ratesDate = QDate::fromString(root.value(QStringLiteral("ratesDate")).toString(), Qt::ISODate);
     cache.source = root.value(QStringLiteral("source")).toString(QStringLiteral("cached"));
     cache.updatedAtIso = root.value(QStringLiteral("updatedAtIso")).toString();
     cache.isLive = true;
@@ -190,13 +222,14 @@ bool NoteCalcRates::saveCacheToFile(const QString& filePath, const ExchangeRateC
         return false;
     }
     QJsonObject root;
-    root.insert(QStringLiteral("schemaVersion"), 1);
+    root.insert(QStringLiteral("schemaVersion"), 2);
     root.insert(QStringLiteral("source"), cache.source);
+    if (cache.ratesDate.isValid()) root.insert(QStringLiteral("ratesDate"), cache.ratesDate.toString(Qt::ISODate));
     root.insert(QStringLiteral("updatedAtIso"), cache.updatedAtIso);
 
     QJsonObject ratesObj;
     for (auto it = cache.unitsPerUsd.constBegin(); it != cache.unitsPerUsd.constEnd(); ++it) {
-        if (isIsoCurrencyCode(it.key()) && std::isfinite(it.value()) && it.value() > 0.0) {
+        if (!cache.builtInCodes.contains(it.key()) && isIsoCurrencyCode(it.key()) && std::isfinite(it.value()) && it.value() > 0.0) {
             ratesObj.insert(it.key(), it.value());
         }
     }
@@ -276,7 +309,7 @@ void ExchangeRateFetcher::startRequest(const QUrl& url, const QUrl& fallbackUrl,
             errMsg = QStringLiteral("Redirects are disabled for exchange rate requests");
         } else if (netErr != QNetworkReply::NoError || httpStatus < 200 || httpStatus >= 300) {
             errMsg = httpStatus > 0
-                ? QStringLiteral("HTTP %1: %2").arg(httpStatus).arg(netErrStr)
+                ? QStringLiteral("HTTP %1").arg(httpStatus)
                 : netErrStr;
         } else {
             ExchangeRateCache parsed;
@@ -295,6 +328,39 @@ void ExchangeRateFetcher::startRequest(const QUrl& url, const QUrl& fallbackUrl,
         m_fetching = false;
         emit finished(false, {}, errMsg);
     });
+}
+
+// --- ExchangeRateStore ---
+
+std::shared_ptr<ExchangeRateStore> ExchangeRateStore::forFile(const QString& filePath) {
+    static QHash<QString, std::weak_ptr<ExchangeRateStore>> stores;
+    if (const auto known = stores.value(filePath).lock(); known && !filePath.isEmpty()) return known;
+    const std::shared_ptr<ExchangeRateStore> store(new ExchangeRateStore(filePath));
+    if (!filePath.isEmpty()) stores.insert(filePath, store);
+    return store;
+}
+
+ExchangeRateStore::ExchangeRateStore(const QString& filePath)
+    : m_filePath(filePath), m_rates(NoteCalcRates::loadCacheFromFile(filePath)), m_fetcher(new ExchangeRateFetcher(this)) {
+    connect(m_fetcher, &ExchangeRateFetcher::finished, this,
+            [this](const bool ok, const ExchangeRateCache& cache, const QString& error) {
+                if (ok) {
+                    m_rates = cache;
+                    if (!m_filePath.isEmpty()) NoteCalcRates::saveCacheToFile(m_filePath, cache);
+                }
+                emit refreshFinished(ok, error);
+            });
+}
+
+void ExchangeRateStore::refresh() {
+    if (isRefreshing()) return;
+    m_fetcher->fetchLatest(m_primaryUrl, m_fallbackUrl);
+    if (isRefreshing()) emit refreshStarted();
+}
+
+void ExchangeRateStore::setEndpoints(const QUrl& primaryUrl, const QUrl& fallbackUrl) {
+    m_primaryUrl = primaryUrl;
+    m_fallbackUrl = fallbackUrl;
 }
 
 } // namespace notecalc

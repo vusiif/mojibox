@@ -27,6 +27,7 @@
 #include "PolynomialPage.h"
 #include "MatrixPage.h"
 #include "NoteCalcPage.h"
+#include "CurrencyPage.h"
 #include "CasePage.h"
 #include "TreePage.h"
 #include "RegexPage.h"
@@ -41,7 +42,7 @@
 #include <ElaTheme.h>
 #include <QHash>
 namespace {
-// Names used before the tools were renamed; the search boxes still find them.
+// Names used before the tools were renamed and other common ones; the search boxes find them too.
 QString earlierNames(const QString& id)
 {
     static const QHash<QString, QString> names = {
@@ -63,6 +64,7 @@ QString earlierNames(const QString& id)
         {"security.hash", "哈希计算与校验 / 哈希与校验和 / 雜湊計算與校驗 / 雜湊與總和檢查"},
         {"security.vault", "安全保险箱与加密容器 / 安全保險箱與加密容器"},
         {"utility.batch_rename", "批量重命名与替换 / 批次重新命名與取代"},
+        {"utility.currency", "货币换算 / 外汇兑换 / 貨幣換算 / 外匯兌換"},
         {"utility.time", "时间与日期计算器 / 時間與日期計算器"},
         {"physics.circuit", "并联与阻抗电路计算器 / 电路计算器 / 並聯與阻抗電路計算器 / 電路計算器"},
         {"casual.dice", "多面骰子模拟器 / 多面骰子模擬器"},
@@ -169,6 +171,9 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
     registerTool("utility.time", QT_TRANSLATE_NOOP("Tools", "Time & Date Calculator"), ElaIconType::CalendarClock,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Calculate timestamps, time zones, intervals, and workdays."),
         make([](QWidget* p) { return new timecalc::TimePage(p); }));
+    registerTool("utility.currency", QT_TRANSLATE_NOOP("Tools", "Currency Converter"), ElaIconType::MoneyBillTransfer,
+        QT_TRANSLATE_NOOP("ToolDescriptions", "Convert amounts between currencies with daily reference rates."),
+        make([this](QWidget* p) { return new currency::CurrencyPage(p, m_settings.get()); }));
     registerTool("utility.batch_rename", QT_TRANSLATE_NOOP("Tools", "Batch Rename & Replace"), ElaIconType::ArrowDownAZ,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Preview rules, detect collisions, and batch-rename files safely."),
         make([](QWidget* p) { return new batch_rename::RenamePage(p); }));
@@ -231,6 +236,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
         {"casual.dice", "casual", 10, true},
         {"casual.progress_gallery", "casual", 20, true},
         {"utility.time", "utility", 10, true},
+        {"utility.currency", "utility", 15, true},
         {"utility.batch_rename", "utility", 20, true},
         {"utility.theme_studio", "utility", 30, true},
         {"physics.circuit", "physics", 10, true},

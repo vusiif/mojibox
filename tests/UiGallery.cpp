@@ -226,6 +226,8 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
         settle(2500);
     } else if (id == "text.case_converter") {
         if (auto* input = page->findChild<QPlainTextEdit*>("caseInputText")) input->setPlainText("Hello World example");
+    } else if (id == "utility.currency") {
+        if (auto* amount = page->findChild<QLineEdit*>("currencyAmount")) amount->setText("1234.5");
     } else if (id == "encoding.base64") {
         if (auto* input = page->findChild<QPlainTextEdit*>("inputText")) input->setPlainText(QStringLiteral("你好，Toolbox！"));
     } else if (id == "dev.tree") {

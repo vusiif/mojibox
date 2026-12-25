@@ -28,6 +28,10 @@ private slots:
     void customUserFunctions();
     void markdownTableFormulas();
     void liveRatesParsingCacheAndFetcher();
+    void ratesKeepTheirDateAndMarkBuiltInOnes();
+    void earlierRateFilesStillLoad();
+    void oneRefreshServesEveryPage();
+    void realServicesAnswer();
     void storeRoundTripAndCorruptionRecovery();
     void exportsMarkdownAndPlainText();
     void performance500LinesUnder15Ms();
@@ -369,6 +373,130 @@ void TestNoteCalc::liveRatesParsingCacheAndFetcher() {
     // 5. Security guard: non-HTTPS non-loopback endpoint must be blocked
     QVERIFY(!NoteCalcRates::isAllowedEndpointUrl(QUrl(QStringLiteral("http://example.com/rates"))));
     QVERIFY(NoteCalcRates::isAllowedEndpointUrl(QUrl(QStringLiteral("https://open.er-api.com/v6/latest/USD"))));
+}
+
+void TestNoteCalc::ratesKeepTheirDateAndMarkBuiltInOnes() {
+    // 1798156951 is 2026-12-25 00:02:31 UTC.
+    const QByteArray primary = R"({"result":"success","time_last_update_unix":1798156951,"base_code":"USD",
+        "rates":{"USD":1,"CNY":6.6887,"EUR":0.934272,"JPY":161.95,"GBP":0.782334,"ISK":126.9}})";
+    ExchangeRateCache cache;
+    QVERIFY(NoteCalcRates::parseOpenErApiJson(primary, &cache));
+    QCOMPARE(cache.ratesDate, QDate(2026, 12, 25));
+    QVERIFY(!cache.updatedAtIso.isEmpty());
+    // Currencies missing from the reply keep the built-in rate but are marked, and the dollar never is.
+    QCOMPARE(cache.unitsPerUsd.value("TWD"), UnitRegistry::defaultCurrencyUnitsPerUsd().value("TWD"));
+    QVERIFY(cache.builtInCodes.contains("TWD"));
+    for (const auto* code : {"USD", "CNY", "EUR", "JPY", "GBP", "ISK"}) QVERIFY2(!cache.builtInCodes.contains(code), code);
+
+    const QByteArray fallback = R"({"amount":1.0,"base":"USD","date":"2026-12-24",
+        "rates":{"CNY":6.6791,"EUR":0.93502,"JPY":161.95,"GBP":0.78278,"HKD":7.8378}})";
+    ExchangeRateCache other;
+    QVERIFY(NoteCalcRates::parseFrankfurterJson(fallback, &other));
+    QCOMPARE(other.ratesDate, QDate(2026, 12, 24));
+    QVERIFY(other.builtInCodes.contains("TWD") && !other.builtInCodes.contains("USD") && !other.builtInCodes.contains("HKD"));
+    QCOMPARE(NoteCalcRates::sourceOf(other).page, QString("https://frankfurter.dev"));
+
+    // The file holds only what was downloaded, so the marks come back.
+    QTemporaryDir dir;
+    const QString path = dir.filePath("rates.json");
+    QVERIFY(NoteCalcRates::saveCacheToFile(path, other));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly) && !file.readAll().contains("TWD"));
+    const auto loaded = NoteCalcRates::loadCacheFromFile(path);
+    QVERIFY(loaded.isLive);
+    QCOMPARE(loaded.ratesDate, other.ratesDate);
+    QCOMPARE(loaded.updatedAtIso, other.updatedAtIso);
+    QCOMPARE(loaded.builtInCodes, other.builtInCodes);
+    QCOMPARE(loaded.unitsPerUsd, other.unitsPerUsd);
+
+    // A reply without a date is still useful.
+    ExchangeRateCache undated;
+    QVERIFY(NoteCalcRates::parseOpenErApiJson(R"({"result":"success","base_code":"USD","rates":{"CNY":7,"EUR":1,"JPY":150,"GBP":1,"HKD":8}})", &undated));
+    QVERIFY(!undated.ratesDate.isValid());
+
+    // The service asks for a link with these words.
+    cache.source = "open.er-api.com";
+    const QString link = NoteCalcRates::sourceLink(cache, "#123456");
+    QVERIFY(link.contains("https://www.exchangerate-api.com") && link.contains("Rates By Exchange Rate API"));
+    cache.source = "<b>x</b>";
+    QCOMPARE(NoteCalcRates::sourceLink(cache, "#123456"), QString("&lt;b&gt;x&lt;/b&gt;"));
+}
+
+void TestNoteCalc::earlierRateFilesStillLoad() {
+    QTemporaryDir dir;
+    const QString path = dir.filePath("rates.json");
+    const auto load = [&path](const QByteArray& source) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return ExchangeRateCache{};
+        file.write("{\"schemaVersion\":1,\"source\":\"" + source + "\",\"updatedAtIso\":\"2026-12-20T08:30:00Z\","
+                   "\"rates\":{\"USD\":1,\"CNY\":6.7,\"EUR\":0.93,\"JPY\":160,\"GBP\":0.78,\"AED\":3.6725,\"TWD\":32.3}}");
+        file.close();
+        return NoteCalcRates::loadCacheFromFile(path);
+    };
+    const auto primary = load("open.er-api.com");
+    QVERIFY(primary.isLive);
+    QCOMPARE(primary.unitsPerUsd.value("CNY"), 6.7);
+    QVERIFY(!primary.ratesDate.isValid());
+    QCOMPARE(NoteCalcRates::downloadDay(primary), QString("2026-12-20"));
+    // This service has every currency: a dirham at its fixed rate is a downloaded one.
+    QVERIFY(!primary.builtInCodes.contains("AED"));
+    // The other one has neither, so these came from the built-in rates.
+    const auto fallback = load("api.frankfurter.app");
+    QVERIFY(fallback.isLive);
+    QVERIFY(fallback.builtInCodes.contains("AED") && fallback.builtInCodes.contains("TWD") && !fallback.builtInCodes.contains("CNY"));
+}
+
+void TestNoteCalc::oneRefreshServesEveryPage() {
+    QTemporaryDir dir;
+    const QString path = dir.filePath("rates.json");
+    const auto first = ExchangeRateStore::forFile(path);
+    const auto second = ExchangeRateStore::forFile(path);
+    QCOMPARE(first.get(), second.get());
+    QVERIFY(ExchangeRateStore::forFile({}).get() != ExchangeRateStore::forFile({}).get());
+    QVERIFY(!first->rates().isLive);
+
+    // A redirect is not followed; the second address answers instead.
+    TestHttpServer moved, server;
+    moved.status = 301;
+    moved.extraHeaders = "Location: " + server.url().toLatin1() + "\r\n";
+    server.response = R"({"base":"USD","date":"2026-12-24","rates":{"CNY":6.6791,"EUR":0.93502,"JPY":161.95,"GBP":0.78278,"HKD":7.8378}})";
+    first->setEndpoints(QUrl(moved.url()), QUrl(server.url()));
+    QSignalSpy started(second.get(), &ExchangeRateStore::refreshStarted), finished(second.get(), &ExchangeRateStore::refreshFinished);
+    first->refresh();
+    second->refresh();
+    QCOMPARE(started.count(), 1);
+    QVERIFY(second->isRefreshing());
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+    QVERIFY(finished[0][0].toBool() && !second->isRefreshing());
+    QCOMPARE(moved.requests, 1);
+    QCOMPARE(server.requests, 1);
+    QCOMPARE(second->rates().unitsPerUsd.value("CNY"), 6.6791);
+    QCOMPARE(NoteCalcRates::loadCacheFromFile(path).ratesDate, QDate(2026, 12, 24));
+
+    // A failure leaves the rates and the file as they were.
+    server.status = 500;
+    first->refresh();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
+    QVERIFY(!finished[1][0].toBool() && !finished[1][1].toString().isEmpty());
+    QCOMPARE(first->rates().unitsPerUsd.value("CNY"), 6.6791);
+    QVERIFY(NoteCalcRates::loadCacheFromFile(path).isLive);
+}
+
+// Goes online, so only on request: set TOOLBOX_LIVE_RATES=1. Tells whether an address has moved.
+void TestNoteCalc::realServicesAnswer() {
+    if (qEnvironmentVariableIsEmpty("TOOLBOX_LIVE_RATES")) QSKIP("set TOOLBOX_LIVE_RATES=1 to ask the real services");
+    for (const auto& url : {NoteCalcRates::defaultPrimaryUrl(), NoteCalcRates::defaultFallbackUrl()}) {
+        ExchangeRateFetcher fetcher;
+        QSignalSpy spy(&fetcher, &ExchangeRateFetcher::finished);
+        fetcher.fetchLatest(url, {});
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+        QVERIFY2(spy[0][0].toBool(), qPrintable(url.host() + ": " + spy[0][2].toString()));
+        const auto cache = spy[0][1].value<ExchangeRateCache>();
+        QVERIFY(cache.ratesDate.isValid());
+        QVERIFY(!NoteCalcRates::sourceOf(cache).page.isEmpty());
+        qInfo().noquote() << cache.source << cache.ratesDate.toString(Qt::ISODate)
+                          << cache.unitsPerUsd.size() - cache.builtInCodes.size() << "currencies; built in:" << cache.builtInCodes.values();
+    }
 }
 
 void TestNoteCalc::storeRoundTripAndCorruptionRecovery() {

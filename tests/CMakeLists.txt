@@ -131,6 +131,9 @@ add_test(NAME TestMatrix COMMAND TestMatrix -o matrix-results.txt,txt)
 add_executable(TestNoteCalc TestNoteCalc.cpp TestHttpServer.h)
 target_link_libraries(TestNoteCalc PRIVATE Qt6::Test NoteCalcLogic)
 add_test(NAME TestNoteCalc COMMAND TestNoteCalc -o notecalc-results.txt,txt)
+add_executable(TestCurrency TestCurrency.cpp)
+target_link_libraries(TestCurrency PRIVATE Qt6::Test CurrencyLogic)
+add_test(NAME TestCurrency COMMAND TestCurrency -o currency-results.txt,txt)
 add_executable(TestCutout TestCutout.cpp)
 target_link_libraries(TestCutout PRIVATE Qt6::Test CutoutLogic)
 add_test(NAME TestCutout COMMAND TestCutout -o cutout-results.txt,txt)
@@ -177,7 +180,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME TestStyleJsonValidation COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Check-Style-Json.py" --self-test)
 add_test(NAME TestMartianDictionaryMerge COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Merge-Martian-Dictionaries.py" --self-test)
 add_test(NAME TestAiHarness COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${PROJECT_SOURCE_DIR}/tests/harness" -p "test_*.py")
-set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestBatchFileRecovery TestZipArchiveRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestCharacterArtAi TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestNoteCalc TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestImageCommon TestRename TestTheme TestNavigation TestThemeStudio TestFunProgress PROPERTIES
+set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestBatchFileRecovery TestZipArchiveRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestCharacterArtAi TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestNoteCalc TestCurrency TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestImageCommon TestRename TestTheme TestNavigation TestThemeStudio TestFunProgress PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"

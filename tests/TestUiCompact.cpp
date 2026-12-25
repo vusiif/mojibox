@@ -44,6 +44,7 @@
 #include "MatrixPage.h"
 #include "NoteCalcPage.h"
 #include "TimePage.h"
+#include "CurrencyPage.h"
 #include "CutoutPage.h"
 #include "PhantomTankPage.h"
 #include "PrismTankPage.h"
@@ -97,6 +98,7 @@ constexpr struct {
     {"matrix", createToolPage<matrix::MatrixPage>, 3},
     {"note_calc", createToolPage<notecalc::NoteCalcPage>, 0},
     {"time", createToolPage<timecalc::TimePage>, 3},
+    {"currency", createToolPage<currency::CurrencyPage>, 0},
     {"cutout", createToolPage<cutout::CutoutPage>, 0, true},
     {"phantom", createToolPage<phantom::PhantomTankPage>, 0, true},
     {"prism", createToolPage<prism::PrismTankPage>, 0, true},

@@ -3822,6 +3822,10 @@
             <source>Play with 32 chaotic animated progress bars and pick your global loading style.</source>
             <translation>體驗 32 款趣味互動進度條，並可一鍵設為全域工具載入樣式。</translation>
         </message>
+        <message>
+            <source>Convert amounts between currencies with daily reference rates.</source>
+            <translation>用每日參考匯率換算各國貨幣。</translation>
+        </message>
     </context>
     <context>
         <name>Tools</name>
@@ -3971,6 +3975,10 @@
         <message>
             <source>Fun Progress Gallery</source>
             <translation>進度條圖鑑</translation>
+        </message>
+        <message>
+            <source>Currency Converter</source>
+            <translation>匯率換算</translation>
         </message>
     </context>
     <context>
@@ -12594,6 +12602,102 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
         </message>
     </context>
     <context>
+        <name>currency::CurrencyPage</name>
+        <message>
+            <source>en</source>
+            <comment>Language of the currency names: en, zh_CN or zh_TW</comment>
+            <translation>zh_TW</translation>
+        </message>
+        <message>
+            <source>Currency Converter</source>
+            <translation>匯率換算</translation>
+        </message>
+        <message>
+            <source>Converts an amount between currencies while you type. The rates are daily reference rates, shared with the Note Calculator. They are downloaded only when you refresh them.</source>
+            <translation>輸入金額時即時換算成其他貨幣。匯率是每天更新的參考匯率，與筆記計算機共用，只在點擊重新整理時才連線下載。</translation>
+        </message>
+        <message>
+            <source>Amount</source>
+            <translation>金額</translation>
+        </message>
+        <message>
+            <source>Swap the currencies</source>
+            <translation>交換兩種貨幣</translation>
+        </message>
+        <message>
+            <source>For reference only: banks and cards use their own rates and may charge fees.</source>
+            <translation>僅供參考：銀行和刷卡使用各自的匯率，還可能收手續費。</translation>
+        </message>
+        <message>
+            <source>Other currencies</source>
+            <translation>其他貨幣</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>新增</translation>
+        </message>
+        <message>
+            <source>Remove %1</source>
+            <translation>移除 %1</translation>
+        </message>
+        <message>
+            <source>Refresh rates</source>
+            <translation>重新整理匯率</translation>
+        </message>
+        <message>
+            <source>Refreshing...</source>
+            <translation>正在重新整理...</translation>
+        </message>
+        <message>
+            <source>Downloads the exchange rates of the day. Nothing is downloaded unless you click.</source>
+            <translation>下載當天的匯率。不點擊就不會連線。</translation>
+        </message>
+        <message>
+            <source>Copy Result</source>
+            <translation>複製結果</translation>
+        </message>
+        <message>
+            <source>Code or name</source>
+            <translation>代碼或名稱</translation>
+        </message>
+        <message>
+            <source>No such currency in the present rates</source>
+            <translation>現有匯率中沒有這種貨幣</translation>
+        </message>
+        <message>
+            <source>Downloaded rates for %1 currencies</source>
+            <translation>已下載 %1 種貨幣的匯率</translation>
+        </message>
+        <message>
+            <source>Could not refresh the rates (%1). The earlier ones stay in use.</source>
+            <translation>匯率重新整理失敗（%1），繼續使用原來的匯率。</translation>
+        </message>
+        <message>
+            <source>Enter a number up to one trillion, such as 1,234.5.</source>
+            <translation>請輸入一兆以內的數字，例如 1,234.5。</translation>
+        </message>
+        <message>
+            <source>The present rates do not include %1.</source>
+            <translation>現有匯率中沒有 %1。</translation>
+        </message>
+        <message>
+            <source>The download has no rate for %1; the built-in one may be out of date.</source>
+            <translation>下載的匯率中沒有 %1，使用的是內建匯率，可能已過時。</translation>
+        </message>
+        <message>
+            <source>Built-in rates, may be out of date. Refresh to download those of today.</source>
+            <translation>正在使用內建匯率，可能已過時。重新整理後使用當天的匯率。</translation>
+        </message>
+        <message>
+            <source>Daily rates of %1</source>
+            <translation>%1 的每日匯率</translation>
+        </message>
+        <message>
+            <source>Rates downloaded on %1</source>
+            <translation>%1 下載的匯率</translation>
+        </message>
+    </context>
+    <context>
         <name>notecalc::NoteCalcEditor</name>
         <message>
             <source>Copied</source>
@@ -12763,24 +12867,28 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>正在更新...</translation>
         </message>
         <message>
-            <source>Refreshing live exchange rates...</source>
-            <translation>正在更新即時匯率...</translation>
+            <source>Downloaded rates for %1 currencies</source>
+            <translation>已下載 %1 種貨幣的匯率</translation>
         </message>
         <message>
-            <source>Updated %1 live currencies (%2)</source>
-            <translation>已更新 %1 種即時貨幣匯率（%2）</translation>
+            <source>Could not refresh the rates (%1). The earlier ones stay in use.</source>
+            <translation>匯率重新整理失敗（%1），繼續使用原來的匯率。</translation>
         </message>
         <message>
-            <source>Rate refresh failed (%1); using cached/offline rates</source>
-            <translation>匯率更新失敗（%1），繼續使用快取或離線基準匯率</translation>
+            <source>Downloads the exchange rates of the day for more than 160 currencies. Nothing is downloaded unless you click.</source>
+            <translation>下載當天 160 多種貨幣的匯率。不點擊就不會連線。</translation>
         </message>
         <message>
-            <source>Fetch 160+ live exchange rates on demand (offline unless clicked)</source>
-            <translation>按需連線取得 160+ 即時匯率（未點擊時不連線）</translation>
+            <source>Daily rates of %1, %2 currencies</source>
+            <translation>%1 的每日匯率，%2 種貨幣</translation>
         </message>
         <message>
-            <source>Live rates, %1 currencies, %2</source>
-            <translation>即時匯率，%1 種貨幣，%2</translation>
+            <source>Rates downloaded on %1, %2 currencies</source>
+            <translation>%1 下載的匯率，%2 種貨幣</translation>
+        </message>
+        <message>
+            <source>built-in and maybe out of date: %1</source>
+            <translation>內建匯率，可能已過時：%1</translation>
         </message>
         <message>
             <source>Built-in exchange rates, may be out of date</source>

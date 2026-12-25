@@ -3,6 +3,7 @@
 #include <QDate>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -137,9 +138,11 @@ struct UserFunction {
 
 struct ExchangeRateCache {
     QHash<QString, double> unitsPerUsd;
+    QSet<QString> builtInCodes; // Not in the downloaded rates; unitsPerUsd holds the built-in value
     QString source;
-    QString updatedAtIso;
-    bool isLive = false;
+    QDate ratesDate;            // The day the service gives the rates for; invalid if it is not known
+    QString updatedAtIso;       // When they were downloaded (UTC)
+    bool isLive = false;        // Downloaded, now or earlier, rather than all built in
 };
 
 struct RateRule {

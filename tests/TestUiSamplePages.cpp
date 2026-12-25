@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QImage>
 #include <QLabel>
+#include <QListWidget>
 #include <QMimeData>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -23,16 +24,22 @@
 
 #include <thread>
 #ifdef Q_OS_WIN
+#define NOMINMAX
 #include <windows.h>
 #endif
 
 #include <ElaTheme.h>
 
 #include "Base64Page.h"
+#include "CurrencyPage.h"
 #include "MojibakePage.h"
+#include "NoteCalcPage.h"
+#include "NoteCalcRates.h"
 #include "PhantomTankPage.h"
 #include "RenamePage.h"
+#include "TestHttpServer.h"
 #include "UiTheme.h"
+#include "services/AppSettings.h"
 #include "theme/ThemeManager.h"
 
 namespace {
@@ -272,5 +279,146 @@ void TestUi::labelsFollowThemeMode()
                 QVERIFY2(label->palette().color(QPalette::WindowText) == expected,
                          qPrintable(QString("%1: %2 instead of %3").arg(label->text(), label->palette().color(QPalette::WindowText).name(), expected.name())));
             }
+    }
+}
+
+void TestUi::currencyWorkflow()
+{
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("app.ini"));
+    QVERIFY(settings.setLocale("zh_CN"));
+    const auto rates = notecalc::ExchangeRateStore::forFile(dir.filePath("note_calc_rates.json"));
+    TestHttpServer server;
+    server.response = R"({"result":"success","time_last_update_unix":1798156951,"base_code":"USD",
+        "rates":{"USD":1,"CNY":6.6887,"EUR":0.934272,"JPY":161.95,"GBP":0.782334,"HKD":7.84,"ISK":126.9}})";
+    rates->setEndpoints(QUrl(server.url()), {});
+
+    currency::CurrencyPage page(nullptr, &settings);
+    notecalc::NoteCalcPage notes(nullptr, &settings);
+    showHidden(page, {640, 480});
+    auto* amount = page.findChild<ElaLineEdit*>("currencyAmount");
+    auto* from = page.findChild<QPushButton*>("currencyFrom");
+    auto* to = page.findChild<QPushButton*>("currencyTo");
+    auto* result = page.findChild<QLabel*>("currencyResult");
+    auto* unitRates = page.findChild<QLabel*>("currencyUnitRates");
+    auto* warning = page.findChild<QLabel*>("currencyWarning");
+    auto* refresh = page.findChild<QPushButton*>("currencyRefresh");
+    auto* copy = page.findChild<ElaPushButton*>("currencyCopy");
+    auto* chooser = page.findChild<QWidget*>("currencyChooser");
+    auto* search = page.findChild<ElaLineEdit*>("currencySearch");
+    auto* list = page.findChild<QListWidget*>("currencyList");
+    QVERIFY(amount && from && to && result && unitRates && warning && refresh && copy && chooser && search && list);
+
+    // Without a download: the built-in rates, and nothing was requested.
+    QCOMPARE(result->text(), QString("720.00"));
+    QVERIFY(state(page).contains(QStringLiteral("内置汇率")));
+    QVERIFY(warning->isHidden());
+    QCOMPARE(server.requests, 0);
+
+    // One refresh serves both pages.
+    refresh->click();
+    QVERIFY(!refresh->isEnabled());
+    QTRY_COMPARE_WITH_TIMEOUT(result->text(), QString("668.87"), 5000);
+    QVERIFY(refresh->isEnabled());
+    QCOMPARE(unitRates->text(), QStringLiteral("1 USD = 6.6887 CNY  ·  1 CNY = 0.149506 USD"));
+    QTRY_VERIFY_WITH_TIMEOUT(state(page).contains("2026-12-25"), 6000);
+    auto* notesStatus = notes.findChild<QLabel*>("noteCalcStatus");
+    QVERIFY(notesStatus);
+    QTRY_VERIFY_WITH_TIMEOUT(notesStatus->text().contains("2026-12-25"), 6000);
+    QVERIFY2(notesStatus->text().contains("TWD"), qPrintable(notesStatus->text()));
+    QCOMPARE(server.requests, 1);
+
+    amount->setText("1,000");
+    QCOMPARE(result->text(), QString("6,688.70"));
+    auto* yen = page.findChild<QLabel*>("currencyOther_JPY");
+    QVERIFY(yen);
+    QCOMPARE(yen->text(), QString("161,950"));
+    page.findChild<QPushButton*>("currencySwap")->click();
+    QVERIFY(from->text().startsWith("CNY") && to->text().startsWith("USD"));
+    QCOMPARE(result->text(), QString("149.51"));
+
+    // Search by name, by alias and by code; the keyboard is enough.
+    from->click();
+    QVERIFY(!chooser->isHidden());
+    QVERIFY(page.rect().contains(chooser->geometry()));
+    QCOMPARE(list->currentItem()->data(Qt::UserRole).toString(), QString("CNY"));
+    QVERIFY(testui::saveUiShot(&page, "currency-chooser.png"));
+    search->setText(QStringLiteral("冰岛"));
+    QCOMPARE(list->count(), 1);
+    QTest::keyClick(search, Qt::Key_Return);
+    QVERIFY(chooser->isHidden() && from->text().startsWith("ISK"));
+    QCOMPARE(result->text(), QString("7.88"));
+    // Choosing the currency of the other side swaps them.
+    to->click();
+    search->setText("ISK");
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(list->item(0)).center());
+    QVERIFY(from->text().startsWith("USD") && to->text().startsWith("ISK"));
+    // Esc, a click elsewhere and the same button close the list and change nothing.
+    from->click();
+    QTest::keyClick(search, Qt::Key_Escape);
+    QVERIFY(chooser->isHidden());
+    from->click();
+    QTest::mouseClick(amount, Qt::LeftButton);
+    QVERIFY(chooser->isHidden());
+    from->click();
+    QTest::mouseClick(from, Qt::LeftButton);
+    QVERIFY(chooser->isHidden() && from->text().startsWith("USD"));
+
+    // A rate that did not come with the download is called what it is.
+    QVERIFY(warning->isHidden());
+    page.findChild<QPushButton*>("currencyAdd")->click();
+    search->setText(QStringLiteral("台币"));
+    QTest::keyClick(search, Qt::Key_Return);
+    QVERIFY(page.findChild<QLabel*>("currencyOther_TWD"));
+    QVERIFY(warning->isVisible() && warning->text().contains("TWD"));
+
+    amount->setText("1,5");
+    QCOMPARE(result->text(), QStringLiteral("—"));
+    QVERIFY(!copy->isEnabled() && warning->text().contains("1,234.5"));
+    amount->setText("2");
+    QVERIFY(copy->isEnabled());
+    QVERIFY(copyDone(page, copy, QStringLiteral("已复制到剪贴板")));
+    QCOMPARE(QApplication::clipboard()->text(), QString("254 ISK"));
+
+    // A failed refresh says so and keeps the rates.
+    server.status = 500;
+    refresh->click();
+    QTRY_VERIFY_WITH_TIMEOUT(state(page).contains(QStringLiteral("刷新失败")), 5000);
+    QCOMPARE(result->text(), QString("254"));
+
+    currency::CurrencyPage again(nullptr, &settings);
+    QVERIFY(again.findChild<QPushButton*>("currencyFrom")->text().startsWith("USD"));
+    QVERIFY(again.findChild<QPushButton*>("currencyTo")->text().startsWith("ISK"));
+    QVERIFY(again.findChild<QLabel*>("currencyOther_TWD"));
+    QCOMPARE(again.findChild<QLabel*>("currencyResult")->text(), QString("12,690"));
+
+    const auto previousTheme = eTheme->getThemeMode();
+    const auto restoreTheme = qScopeGuard([previousTheme] { eTheme->setThemeMode(previousTheme); });
+    from->click();
+    // With rates of the usual service, both pages link to it, as its terms ask.
+    QVERIFY(QDir(dir.path()).mkdir("usual"));
+    QFile cached(dir.filePath("usual/note_calc_rates.json"));
+    QVERIFY(cached.open(QIODevice::WriteOnly));
+    cached.write(R"({"schemaVersion":2,"source":"open.er-api.com","ratesDate":"2026-12-25","updatedAtIso":"2026-12-25T09:00:00Z",
+        "rates":{"USD":1,"CNY":6.6887,"EUR":0.934272,"JPY":161.95,"GBP":0.782334,"HKD":7.84}})");
+    cached.close();
+    AppSettings usual(dir.filePath("usual/app.ini"));
+    QVERIFY(usual.setLocale("zh_CN"));
+    currency::CurrencyPage linked(nullptr, &usual);
+    notecalc::NoteCalcPage linkedNotes(nullptr, &usual);
+    showHidden(linked, {580, 440});
+    showHidden(linkedNotes, {580, 440});
+    QCOMPARE(state(linked), QStringLiteral("2026-12-25 的每日汇率"));
+    for (const auto* source : {linked.findChild<QLabel*>("currencySource"), linkedNotes.findChild<QLabel*>("noteCalcRatesSource")}) {
+        QVERIFY(source && source->isVisible() && source->openExternalLinks());
+        QCOMPARE(source->textFormat(), Qt::RichText);
+        QVERIFY(source->text().contains("href=\"https://www.exchangerate-api.com\""));
+    }
+    for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
+        eTheme->setThemeMode(mode);
+        QCoreApplication::processEvents();
+        QVERIFY(testui::saveUiShot(&page, mode == ElaThemeType::Light ? "currency-light.png" : "currency-dark.png"));
+        QVERIFY(testui::saveUiShot(&linkedNotes, mode == ElaThemeType::Light ? "notes-light.png" : "notes-dark.png"));
+        QVERIFY(testui::saveUiShot(&linked, mode == ElaThemeType::Light ? "linked-light.png" : "linked-dark.png"));
     }
 }

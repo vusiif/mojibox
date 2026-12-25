@@ -42,29 +42,26 @@ NoteCalcPage::NoteCalcPage(QWidget* parent, AppSettings* settings)
     : ToolPage(parent), m_settings(settings) {
     setObjectName(QStringLiteral("noteCalcPage"));
 
+    QString ratesPath;
     if (m_settings && !m_settings->settingsDirectory().isEmpty()) {
-        m_storePath = QDir(m_settings->settingsDirectory()).filePath(QStringLiteral("note_calc_pads.json"));
-        m_ratesCachePath = QDir(m_settings->settingsDirectory()).filePath(QStringLiteral("note_calc_rates.json"));
+        const QDir directory(m_settings->settingsDirectory());
+        m_storePath = directory.filePath(QStringLiteral("note_calc_pads.json"));
+        ratesPath = directory.filePath(QStringLiteral("note_calc_rates.json"));
     }
 
-    m_rateFetcher = new ExchangeRateFetcher(this);
-    connect(m_rateFetcher, &ExchangeRateFetcher::finished, this,
-            [this](bool ok, const ExchangeRateCache& cache, const QString& err) {
-                m_refreshRatesBtn->setEnabled(true);
-                m_refreshRatesBtn->setText(tr("Refresh Rates"));
-                if (ok) {
-                    m_rateCache = cache;
-                    m_state.options.baseCurrencyUnitsPerUsd = cache.unitsPerUsd;
-                    if (!m_ratesCachePath.isEmpty()) {
-                        NoteCalcRates::saveCacheToFile(m_ratesCachePath, cache);
-                    }
-                    evaluateCurrentPad();
-                    showStatusFeedback(
-                        tr("Updated %1 live currencies (%2)").arg(cache.unitsPerUsd.size()).arg(cache.source));
-                } else {
-                    showStatusFeedback(tr("Rate refresh failed (%1); using cached/offline rates").arg(err), ui::Tone::Danger);
-                }
-            });
+    m_rates = ExchangeRateStore::forFile(ratesPath);
+    connect(m_rates.get(), &ExchangeRateStore::refreshStarted, this, &NoteCalcPage::showRefreshing);
+    connect(m_rates.get(), &ExchangeRateStore::refreshFinished, this, [this](const bool ok, const QString& error) {
+        showRefreshing();
+        if (ok) {
+            useRates();
+            evaluateCurrentPad();
+            const auto& rates = m_rates->rates();
+            showStatusFeedback(tr("Downloaded rates for %1 currencies").arg(rates.unitsPerUsd.size() - rates.builtInCodes.size()));
+        } else {
+            showStatusFeedback(tr("Could not refresh the rates (%1). The earlier ones stay in use.").arg(error), ui::Tone::Danger);
+        }
+    });
 
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
@@ -180,8 +177,13 @@ void NoteCalcPage::buildUi() {
     row->addWidget(m_note.widget, 1);
     m_frame->body()->addLayout(row, 1);
 
+    m_ratesSource = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, this);
+    m_ratesSource->setObjectName(QStringLiteral("noteCalcRatesSource"));
+    m_ratesSource->setTextFormat(Qt::RichText);
+    m_ratesSource->setOpenExternalLinks(true);
+    m_frame->addStatusLine(m_ratesSource);
     m_refreshRatesBtn = ui::flatButton(this, "noteCalcRefreshRatesBtn", ElaIconType::ArrowsRotate);
-    connect(m_refreshRatesBtn, &QPushButton::clicked, this, &NoteCalcPage::refreshLiveRates);
+    connect(m_refreshRatesBtn, &QPushButton::clicked, m_rates.get(), &ExchangeRateStore::refresh);
     m_frame->addFooterButton(m_refreshRatesBtn);
 }
 
@@ -214,6 +216,7 @@ void NoteCalcPage::applyTheme() {
     if (m_editor) {
         m_editor->applyTheme();
     }
+    showRatesSource();  // the link has a colour of the theme
 }
 
 void NoteCalcPage::resizeEvent(QResizeEvent* event) {
@@ -241,12 +244,7 @@ void NoteCalcPage::loadState() {
         m_state = NoteCalcStore::defaultState(locale);
     }
 
-    if (!m_ratesCachePath.isEmpty()) {
-        m_rateCache = NoteCalcRates::loadCacheFromFile(m_ratesCachePath);
-        if (m_rateCache.isLive) {
-            m_state.options.baseCurrencyUnitsPerUsd = m_rateCache.unitsPerUsd;
-        }
-    }
+    useRates();
 
     refreshPadSelectors();
     if (const auto* pad = activePad()) {
@@ -368,14 +366,35 @@ void NoteCalcPage::updateSummaryBar() {
 
     if (!m_transientStatus.isEmpty()) {
         m_frame->setStatus(m_transientStatus, m_transientTone);
-    } else if (m_rateCache.isLive) {
-        const QString stamp = m_rateCache.updatedAtIso.isEmpty()
-            ? m_rateCache.source
-            : m_rateCache.updatedAtIso.left(16).replace(QLatin1Char('T'), QLatin1Char(' '));
-        m_frame->setStatus(tr("Live rates, %1 currencies, %2").arg(m_rateCache.unitsPerUsd.size()).arg(stamp));
     } else {
-        m_frame->setStatus(tr("Built-in exchange rates, may be out of date"));
+        m_frame->setStatus(ratesText());
     }
+}
+
+QString NoteCalcPage::ratesText() const {
+    const auto& rates = m_rates->rates();
+    if (!rates.isLive) return tr("Built-in exchange rates, may be out of date");
+    const auto count = rates.unitsPerUsd.size() - rates.builtInCodes.size();
+    QStringList parts{rates.ratesDate.isValid()
+        ? tr("Daily rates of %1, %2 currencies").arg(rates.ratesDate.toString(Qt::ISODate)).arg(count)
+        : tr("Rates downloaded on %1, %2 currencies").arg(NoteCalcRates::downloadDay(rates)).arg(count)};
+    if (!rates.builtInCodes.isEmpty()) {
+        auto codes = rates.builtInCodes.values();
+        codes.sort();
+        parts << tr("built-in and maybe out of date: %1").arg(codes.join(QStringLiteral(", ")));
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+void NoteCalcPage::useRates() {
+    const auto& rates = m_rates->rates();
+    if (rates.isLive) m_state.options.baseCurrencyUnitsPerUsd = rates.unitsPerUsd;
+    showRatesSource();
+}
+
+void NoteCalcPage::showRatesSource() {
+    m_ratesSource->setText(NoteCalcRates::sourceLink(m_rates->rates(), ui::activePalette().primary.name()));
+    m_ratesSource->setVisible(m_rates->rates().isLive);
 }
 
 void NoteCalcPage::showStatusFeedback(const QString& message, const ui::Tone tone) {
@@ -523,12 +542,10 @@ void NoteCalcPage::saveMarkdownFile() {
     showStatusFeedback(tr("Saved to %1").arg(QFileInfo(filePath).fileName()));
 }
 
-void NoteCalcPage::refreshLiveRates() {
-    if (!m_rateFetcher || m_rateFetcher->isFetching()) return;
-    m_refreshRatesBtn->setEnabled(false);
-    m_refreshRatesBtn->setText(tr("Refreshing..."));
-    showStatusFeedback(tr("Refreshing live exchange rates..."), ui::Tone::Secondary);
-    m_rateFetcher->fetchLatest();
+void NoteCalcPage::showRefreshing() {
+    const bool busy = m_rates->isRefreshing();
+    m_refreshRatesBtn->setEnabled(!busy);
+    m_refreshRatesBtn->setText(busy ? tr("Refreshing...") : tr("Refresh Rates"));
 }
 
 void NoteCalcPage::changeOptions() {
@@ -593,8 +610,8 @@ void NoteCalcPage::retranslate() {
     m_renamePadBtn->setText(tr("Rename"));
     m_pinPadBtn->setText(activePad() && activePad()->pinned ? tr("Unpin") : tr("Pin"));
     m_deletePadBtn->setText(tr("Delete"));
-    m_refreshRatesBtn->setText(m_rateFetcher->isFetching() ? tr("Refreshing...") : tr("Refresh Rates"));
-    m_refreshRatesBtn->setToolTip(tr("Fetch 160+ live exchange rates on demand (offline unless clicked)"));
+    showRefreshing();
+    m_refreshRatesBtn->setToolTip(tr("Downloads the exchange rates of the day for more than 160 currencies. Nothing is downloaded unless you click."));
 
     fillNewMenu();
     fillFormatMenu();
