@@ -182,8 +182,9 @@ set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMoj
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"
 )
-# The UI suite covers every tool page and takes ~40 s on a typical machine.
-set_tests_properties(TestUi PROPERTIES TIMEOUT 120)
+# The UI suite covers every tool page and takes about two minutes. The limit only stops
+# a hang: a PC busy with other builds must not fail it.
+set_tests_properties(TestUi PROPERTIES TIMEOUT 1920)
 set_tests_properties(TestApplication PROPERTIES TIMEOUT 60)
 set_tests_properties(TestMojibake PROPERTIES TIMEOUT 90)
 set_tests_properties(TestLossyGbk PROPERTIES TIMEOUT 120)
