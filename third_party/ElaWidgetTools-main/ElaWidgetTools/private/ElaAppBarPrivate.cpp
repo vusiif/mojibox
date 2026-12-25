@@ -56,7 +56,8 @@ void ElaAppBarPrivate::onCloseButtonClicked()
     if (_pIsDefaultClosed)
     {
         const auto window = q->window();
-        window->close();
+        // Toolbox: the window may refuse, and must not be asked a second time below.
+        if (!window->close()) return;
         QApplication::processEvents();
         if (const auto windowHandle = window->windowHandle())
         {

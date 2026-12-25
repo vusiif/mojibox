@@ -34,6 +34,8 @@
 
 #include "TestHttpServer.h"
 #include "MainWindow.h"
+#include "LazyToolPage.h"
+#include <memory>
 #include "SettingsPage.h"
 #include "ToolFrame.h"
 #include "MojibakePage.h"
@@ -505,6 +507,105 @@ void TestUi::optionsSlideOutBelowTheirButton()
         if (ui::animationsOn()) QVERIFY(first != view->height());  // the click only starts it
         if (open) QVERIFY(testui::saveUiShot(&page, "options-open.png"));
     }
+}
+void TestUi::closingAsksBeforeWorkIsLost()
+{
+    QTemporaryDir dir; AppSettings settings(dir.filePath("close.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    settings.setLastPage("encoding.mojibake");
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    const QString truth = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板娘正在收拾柜台。");
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const QString damaged = utf8(gbk(truth));
+    server.response = TestHttpServer::success(truth);
+    const auto mode = eTheme->getThemeMode();
+    const bool quits = QApplication::quitOnLastWindowClosed();
+    QApplication::setQuitOnLastWindowClosed(false);
+    const auto restore = qScopeGuard([mode, quits] { eTheme->setThemeMode(mode); QApplication::setQuitOnLastWindowClosed(quits); });
+
+    ToolRegistry tools; NavigationManager navigation;
+    QVERIFY(navigation.addGroup({.id = "text", .name = "Text", .order = 1}));
+    ToolDescriptor tool; tool.id = "encoding.mojibake"; tool.name = "Mojibake Repair"; tool.description = "Text";
+    tool.factory = [&settings](QWidget* parent) { return new MojibakePage(parent, &settings); };
+    QVERIFY(tools.registerTool(tool));
+    QVERIFY(navigation.addItem({.toolId = tool.id, .groupId = "text", .order = 1}));
+    auto window = std::make_unique<MainWindow>(settings, tools, navigation);
+    window->setAttribute(Qt::WA_DontShowOnScreen); window->resize(1100, 800); window->show();
+    MojibakePage* page = nullptr;
+    QTRY_VERIFY((page = window->findChild<MojibakePage*>()));
+
+    // Closes the window, answers every question that comes up and returns what they said.
+    QStringList asked;
+    const auto close = [&](const char* answer, const char* shot, const bool byButton = false) {
+        asked.clear();
+        QTimer watch; watch.setInterval(20);
+        connect(&watch, &QTimer::timeout, &watch, [&] {
+            auto* dialog = window->findChild<QDialog*>("closeDialog");
+            if (!dialog || !dialog->isVisible()) return;
+            asked << dialog->findChild<QLabel*>("closeDialogLosses")->text();
+            if (shot) testui::saveUiShot(dialog, shot);
+            if (answer) dialog->findChild<QPushButton*>(answer)->click(); else dialog->reject();
+        });
+        watch.start();
+        if (byButton) window->findChild<QPushButton*>("closeWindowButton")->click(); else window->close();
+        return !window->isVisible();
+    };
+    // Nothing to lose: no question.
+    QVERIFY(close(nullptr, nullptr)); QVERIFY(asked.isEmpty());
+    window->show();
+
+    QString copied; page->setClipboardWriter([&](const QString& text) { copied = text; return true; });
+    page->findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged);
+    page->findChild<QPushButton*>("mojibakeAnalyze")->click();
+    auto* ask = page->findChild<QAction*>("mojibakeAiAnalyze");
+    QTRY_VERIFY_WITH_TIMEOUT(ask->isVisible() && ask->isEnabled() && page->findChild<QWidget*>("mojibakeOutput")->isVisible(), 20000);
+    QVERIFY(close(nullptr, nullptr)); QVERIFY(asked.isEmpty());  // a local result is quickly made again
+    window->show();
+
+    server.hold = true;
+    ask->trigger();
+    auto* ai = page->findChild<MojibakeAi*>();
+    QTRY_VERIFY_WITH_TIMEOUT(server.requests > 0, 10000);
+    for (const auto theme : {ElaThemeType::Light, ElaThemeType::Dark}) {
+        eTheme->setThemeMode(theme); QCoreApplication::processEvents();
+        QVERIFY(!close("closeDialogStay", theme == ElaThemeType::Light ? "close-running-light.png" : "close-running-dark.png", true));
+        QCOMPARE(asked.size(), 1);
+        QVERIFY(asked.first().contains(QString::fromUtf8("AI 还在修复")));
+        QVERIFY(ai->busy());
+    }
+    QVERIFY(!close(nullptr, nullptr)); QCOMPARE(asked.size(), 1);  // Escape stays
+
+    ai->cancel(); server.hold = false; server.requests = 0;
+    QTRY_VERIFY_WITH_TIMEOUT(!ai->busy(), 10000);
+    ask->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(server.requests > 0 && !ai->busy(), 20000);
+    QVERIFY(ai->hasUnkeptResult());
+    // From another page the answer leads to the result.
+    window->navigation(window->pageKey("home"));
+    QTRY_VERIFY(!page->isVisible());
+    QVERIFY(!close("closeDialogStay", "close-unsaved.png")); QCOMPARE(asked.size(), 1);
+    QVERIFY(asked.first().contains(QString::fromUtf8("还没复制")));
+    QTRY_VERIFY(page->isVisible());
+
+    page->findChild<QPushButton*>("mojibakeAiCandidate")->click();
+    auto* copy = page->findChild<QPushButton*>("mojibakeCopy");
+    (copy->isVisible() ? copy : page->findChild<QPushButton*>("mojibakeCopySmall"))->click();
+    QCOMPARE(copied, ai->text());
+    QVERIFY(!ai->hasUnkeptResult());
+    QVERIFY(close(nullptr, nullptr)); QVERIFY(asked.isEmpty());
+    window->show();
+
+    // Leaving while a request hangs ends promptly, and asks once.
+    page->findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged + damaged);
+    page->findChild<QPushButton*>("mojibakeAnalyze")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(ask->isVisible() && ask->isEnabled() && page->findChild<QWidget*>("mojibakeOutput")->isVisible(), 20000);
+    server.hold = true; server.requests = 0;
+    ask->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(server.requests > 0, 10000);
+    QVERIFY(close("closeDialogLeave", nullptr, true)); QCOMPARE(asked.size(), 1);
+    QElapsedTimer timer; timer.start();
+    window.reset();
+    QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
 }
 void TestUi::buttonsWrapInNarrowWindows()
 {

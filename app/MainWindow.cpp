@@ -5,6 +5,7 @@
 #include "navigation/NavigationManager.h"
 #include "CommandPalette.h"
 #include "LazyToolPage.h"
+#include "tool/ToolPage.h"
 #include "HomePage.h"
 #include "SettingsPage.h"
 #include "ShellChrome.h"
@@ -14,6 +15,7 @@
 #include <ElaTheme.h>
 #include <ElaToolButton.h>
 #include <ElaNavigationBar.h>
+#include <ElaPushButton.h>
 #ifdef Q_OS_WIN
 #include <ElaWinShadowHelper.h>
 #ifndef NOMINMAX
@@ -23,9 +25,11 @@
 #include <dwmapi.h>
 #endif
 #include <QCloseEvent>
+#include <QDialog>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeySequence>
+#include <QLabel>
 #include <QResizeEvent>
 #include <QShortcut>
 #include <QShowEvent>
@@ -579,6 +583,7 @@ void MainWindow::retranslate()
 
 void MainWindow::showEvent(QShowEvent* event)
 {
+    m_closing = false;
     ElaWindow::showEvent(event);
 #ifdef Q_OS_WIN
     if (const auto hwnd = effectiveWinId())
@@ -622,8 +627,79 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() == QEvent::LanguageChange) retranslate();
 }
 
+bool MainWindow::mayClose()
+{
+    if (m_closing) return true;
+    if (m_askingToClose) return false;
+#ifdef Q_OS_WIN
+    // Windows is signing out or shutting down: do not hold it up.
+    if (GetSystemMetrics(SM_SHUTTINGDOWN)) return true;
+#endif
+    QStringList lines;
+    bool running = false, onShow = false;
+    QString firstPage;
+    for (auto it = m_toolPages.cbegin(); it != m_toolPages.cend(); ++it) {
+        if (!it.value() || !it.value()->page()) continue;
+        const auto parts = it.value()->page()->unfinished();
+        if (parts.isEmpty()) continue;
+        if (firstPage.isEmpty()) firstPage = it.key();
+        onShow = onShow || it.value()->isVisible();
+        const auto name = QCoreApplication::translate("Tools", m_toolNames.value(it.key()).toUtf8().constData());
+        for (const auto& part : parts) {
+            running = running || part.running;
+            lines << QStringLiteral("%1 · %2").arg(name, part.text);
+        }
+    }
+    if (lines.isEmpty()) return true;
+
+    if (isMinimized()) showNormal();
+    QDialog dialog(this);
+    if (testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
+    dialog.setObjectName("closeDialog");
+    dialog.setWindowTitle(running ? tr("Work is still running") : tr("Results are not saved yet"));
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(20, 18, 20, 16);
+    layout->setSpacing(10);
+    const auto line = [&dialog, layout](const QString& text, const int size, const ui::Tone tone) {
+        auto* label = ui::label(text, size, tone, &dialog);
+        label->setTextFormat(Qt::PlainText);
+        layout->addWidget(label);
+        return label;
+    };
+    line(tr("If you close Toolbox now:"), ui::kBodySize, ui::Tone::Primary);
+    line(lines.join('\n'), ui::kBodySize, ui::Tone::Primary)->setObjectName("closeDialogLosses");
+    layout->addSpacing(6);
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto* stay = new ElaPushButton(running ? tr("Keep going") : tr("Go back"), &dialog);
+    stay->setObjectName("closeDialogStay");
+    stay->setMinimumWidth(110);
+    ui::primaryButton(stay);
+    auto* leave = new ElaPushButton(tr("Close anyway"), &dialog);
+    leave->setObjectName("closeDialogLeave");
+    leave->setMinimumWidth(90);
+    leave->setAutoDefault(false);
+    buttons->addWidget(stay);
+    buttons->addWidget(leave);
+    layout->addLayout(buttons);
+    dialog.setMinimumWidth(440);
+    // Escape and the dialog's own close button stay as well.
+    connect(stay, &ElaPushButton::clicked, &dialog, &QDialog::reject);
+    connect(leave, &ElaPushButton::clicked, &dialog, &QDialog::accept);
+    stay->setDefault(true);
+    stay->setFocus();
+    m_askingToClose = true;
+    const bool leaving = dialog.exec() == QDialog::Accepted;
+    m_askingToClose = false;
+    // Results waiting on another page: show where. Leaving a page may stop its work, so only then.
+    if (!leaving && !running && !onShow) navigateToPageId(firstPage);
+    return leaving;
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    if (!mayClose()) { event->ignore(); return; }
+    m_closing = true;
     m_settings.setWindowGeometry(saveGeometry());
     m_settings.setNavigationExpanded(m_navigationExpanded);
     m_settings.setWorkbenchSidebarVisible(m_workbenchSidebarVisible);

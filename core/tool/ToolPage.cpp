@@ -10,6 +10,11 @@ void ToolPage::onDeactivated()
 {
 }
 
+QList<ToolPage::Unfinished> ToolPage::unfinished() const
+{
+    return {};
+}
+
 void ToolPage::changeEvent(QEvent* event)
 {
     QWidget::changeEvent(event);

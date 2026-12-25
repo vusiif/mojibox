@@ -223,6 +223,11 @@ PdfImageExtractorPage::~PdfImageExtractorPage() {
     m_copyWatcher.waitForFinished();
 }
 
+QList<ToolPage::Unfinished> PdfImageExtractorPage::unfinished() const {
+    if (m_isExporting) return {{tr("Pictures are still being exported. The export will stop halfway; those already written stay."), true}};
+    return {};
+}
+
 void PdfImageExtractorPage::onDeactivated() {
     cancelOperation();
 }

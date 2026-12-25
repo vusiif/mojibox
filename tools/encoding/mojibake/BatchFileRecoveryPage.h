@@ -16,6 +16,7 @@ class BatchFileRecoveryPage : public QWidget {
 public:
     explicit BatchFileRecoveryPage(QWidget* parent = nullptr);
     ~BatchFileRecoveryPage() override;
+    bool exporting() const { return m_exporting; }
     void scanDirectory(const QString& path);
     void exportCopy(const QString& destination);
 protected:

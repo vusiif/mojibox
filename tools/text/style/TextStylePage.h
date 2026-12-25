@@ -26,6 +26,7 @@ class TextStylePage : public ToolPage {
 public:
     explicit TextStylePage(QWidget* parent = nullptr, AppSettings* settings = nullptr);
     ~TextStylePage() override;
+    QList<Unfinished> unfinished() const override;
     // Narrow execution seam for deterministic lifecycle tests; production uses Engine.
     using Runner = std::function<textstyle::Result(const QString&, std::shared_ptr<const textstyle::Definition>, const QString&, uint64_t, const textstyle::Control&)>;
     void setRunner(Runner runner) { m_runner = std::move(runner); }
@@ -52,6 +53,7 @@ private:
     void savePreferences();
     bool restoring() const;
     bool busy() const;
+    QString m_keptAi;  // AI text the user copied
     static std::optional<AiSuggestion> parseAiReply(const QJsonObject& object, int candidateCount);
     void runAi();
     void showOutput();

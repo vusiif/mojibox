@@ -15,6 +15,7 @@ class FilenameRecoveryPage : public QWidget {
 public:
     explicit FilenameRecoveryPage(QWidget* parent = nullptr);
     ~FilenameRecoveryPage() override;
+    bool exporting() const { return m_copying; }
     void scanDirectory(const QString& path);
     void exportCopy(const QString& path);
 protected:

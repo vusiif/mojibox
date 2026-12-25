@@ -282,6 +282,14 @@
     <context>
         <name>CharacterArtPage</name>
         <message>
+            <source>The AI is still working and its drawing will be lost.</source>
+            <translation>AI 還在處理，字元畫會遺失。</translation>
+        </message>
+        <message>
+            <source>The AI drawing was not copied or saved and will be lost.</source>
+            <translation>AI 字元畫還沒複製或儲存，會遺失。</translation>
+        </message>
+        <message>
             <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="163" />
             <source>Character Art Generator</source>
             <translation>字元畫</translation>
@@ -1493,6 +1501,30 @@
     <context>
         <name>MainWindow</name>
         <message>
+            <source>Work is still running</source>
+            <translation>還有任務在進行</translation>
+        </message>
+        <message>
+            <source>Results are not saved yet</source>
+            <translation>還有結果沒儲存</translation>
+        </message>
+        <message>
+            <source>If you close Toolbox now:</source>
+            <translation>現在關閉 Toolbox：</translation>
+        </message>
+        <message>
+            <source>Keep going</source>
+            <translation>繼續進行</translation>
+        </message>
+        <message>
+            <source>Go back</source>
+            <translation>返回</translation>
+        </message>
+        <message>
+            <source>Close anyway</source>
+            <translation>仍要關閉</translation>
+        </message>
+        <message>
             <location filename="../app/MainWindow.cpp" line="61" />
             <location filename="../app/MainWindow.cpp" line="117" />
             <source>Home</source>
@@ -2004,6 +2036,26 @@
     </context>
     <context>
         <name>MojibakePage</name>
+        <message>
+            <source>Pasted text: the AI is still working. What it has done so far will be lost.</source>
+            <translation>貼上文字：AI 還在修復，已修好的部分會遺失。</translation>
+        </message>
+        <message>
+            <source>Pasted text: the AI result was not copied and will be lost.</source>
+            <translation>貼上文字：AI 結果還沒複製，會遺失。</translation>
+        </message>
+        <message>
+            <source>Text file %1: the AI is still working. What it has done so far will be lost.</source>
+            <translation>文字檔 %1：AI 還在修復，已修好的部分會遺失。</translation>
+        </message>
+        <message>
+            <source>Text file %1: the AI result was not saved and will be lost.</source>
+            <translation>文字檔 %1：AI 結果還沒儲存，會遺失。</translation>
+        </message>
+        <message>
+            <source>%1: the copy is still being written. It will stop halfway, and the files written so far stay in the target folder.</source>
+            <translation>%1：正在寫出副本，會半途停下，已寫出的檔案留在目標資料夾。</translation>
+        </message>
         <message>
             <source>The number of □ is an estimate: each U+FFFD hides one to three bytes, and a character has two. A run of □ may stand for one character more, rarely for one fewer.</source>
             <translation>□ 的個數是估計值：每個替換符（U+FFFD）吞掉 1～3 個位元組，而一個漢字佔 2 個。一串 □ 實際可能多一個字，偶爾少一個字。</translation>
@@ -3139,6 +3191,14 @@
     <context>
         <name>TextStylePage</name>
         <message>
+            <source>The AI is still working and its answer will be lost.</source>
+            <translation>AI 還在處理，結果會遺失。</translation>
+        </message>
+        <message>
+            <source>The AI suggestion was not copied and will be lost.</source>
+            <translation>AI 建議還沒複製，會遺失。</translation>
+        </message>
+        <message>
             <location filename="../tools/text/style/TextStylePage.cpp" line="482" />
             <source>Style unavailable: %1</source>
             <translation>風格無法使用：%1</translation>
@@ -3795,6 +3855,14 @@
     <context>
         <name>VoiceDesignerPage</name>
         <message>
+            <source>The voice preview is still being generated and will be lost.</source>
+            <translation>正在產生試聽語音，會遺失。</translation>
+        </message>
+        <message>
+            <source>The generated audio was not saved and will be lost.</source>
+            <translation>產生的語音還沒儲存，會遺失。</translation>
+        </message>
+        <message>
             <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="257" />
             <source>Voice Designer</source>
             <translation>音色設計</translation>
@@ -4107,6 +4175,10 @@ Uses the voice API saved in Settings and may incur charges.</source>
     </context>
     <context>
         <name>batch_rename::RenamePage</name>
+        <message>
+            <source>Files are still being renamed. They will all get either their new or their old names, and you can no longer undo it.</source>
+            <translation>正在改名，關閉前會全部改完或全部恢復原名，之後不能再復原。</translation>
+        </message>
         <message>
             <location filename="../tools/utility/rename/RenamePage.cpp" line="791" />
             <source>Could not restore %1 file(s). Check the original and current paths, then retry undo.</source>
@@ -6662,6 +6734,10 @@ Notice the opening double quote in this sentence is not closed.</source>
     </context>
     <context>
         <name>pdfextract::PdfImageExtractorPage</name>
+        <message>
+            <source>Pictures are still being exported. The export will stop halfway; those already written stay.</source>
+            <translation>正在匯出圖片，會半途停下，已匯出的圖片保留。</translation>
+        </message>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="177" />
             <source>Select or drop a PDF file here...</source>

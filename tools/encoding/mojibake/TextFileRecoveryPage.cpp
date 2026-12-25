@@ -132,6 +132,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     connect(&m_export, &QFutureWatcher<SaveResult>::finished, this, [this] {
         m_exporting = false;
         const auto [success, error] = m_export.result(); m_saveError = error;
+        if (success) m_ai->setKept(m_pendingAiText);
         m_savedPath = success ? m_pendingDestination : QString(); refresh();
     });
     retranslate();
@@ -185,10 +186,14 @@ void TextFileRecoveryPage::exportCopy(const QString& destination) {
     const int selected = m_workspace->selected();
     if (destination.isEmpty() || m_analyzing || m_exporting || selected < 0) return;
     auto snapshot = m_result; int index = selected;
+    m_pendingAiText.clear();
     if (selected == RecoveryWorkspace::AiSlot || selected == RecoveryWorkspace::GuessSlot || (selected == RecoveryWorkspace::FoundSlot && m_found)) {
         // These texts are saved like a candidate; the source checks stay the same.
         FileCandidate extra; extra.reversible = false;
         extra.text = selected == RecoveryWorkspace::AiSlot ? m_ai->text() : selected == RecoveryWorkspace::GuessSlot ? m_ai->guessText() : m_found->match->recovery.text;
+        // An original put into the AI result contains that result.
+        if (selected != RecoveryWorkspace::FoundSlot) m_pendingAiText = extra.text;
+        else if (m_found->overAi) m_pendingAiText = m_ai->text();
         snapshot.candidates.append(extra); index = static_cast<int>(snapshot.candidates.size()) - 1;
     }
     const auto encoding = outputEncoding();
@@ -200,6 +205,9 @@ void TextFileRecoveryPage::exportCopy(const QString& destination) {
     }));
     refresh();
 }
+QString TextFileRecoveryPage::fileName() const { return QFileInfo(m_path).fileName(); }
+bool TextFileRecoveryPage::aiBusy() const { return m_ai->busy(); }
+bool TextFileRecoveryPage::hasUnsavedAiResult() const { return m_ai->hasUnkeptResult(); }
 void TextFileRecoveryPage::refreshCards() {
     QList<WorkspaceCandidate> cards;
     for (int i = 0; i < m_result.candidates.size(); ++i) {

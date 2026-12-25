@@ -22,6 +22,7 @@ class MojibakeAi;
 class MojibakeAiPanel;
 class TextFileRecoveryPage;
 class BatchFileRecoveryPage;
+class FilenameRecoveryPage;
 class ZipArchiveRecoveryPage;
 struct WorkspaceCandidate;
 class MojibakePage : public ToolPage {
@@ -38,6 +39,7 @@ public:
     static void showReceivedOutput(QWidget* parent, MojibakeAi* ai);
     static void requestReadableContext(QWidget* parent, MojibakeAi* ai);
     bool eventFilter(QObject* watched, QEvent* event) override;
+    QList<Unfinished> unfinished() const override;
 protected:
     void retranslate() override;
 private:
@@ -61,6 +63,7 @@ private:
     QStackedWidget* m_pages;
     TextFileRecoveryPage* m_filePage;
     BatchFileRecoveryPage* m_batchPage;
+    FilenameRecoveryPage* m_namePage;
     ZipArchiveRecoveryPage* m_zipPage;
     ui::ToolFrame *m_frame, *m_textFrame = nullptr;
     ui::Segmented* m_modes;

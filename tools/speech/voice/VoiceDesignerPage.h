@@ -21,6 +21,7 @@ public:
     explicit VoiceDesignerPage(QWidget* parent = nullptr, AppSettings* settings = nullptr);
     ~VoiceDesignerPage() override;
     void onDeactivated() override;
+    QList<Unfinished> unfinished() const override;
     // Current-session snapshot only; no settings/history serialization.
     const std::optional<speech::VoiceDesignResult>& result() const { return m_result; }
     bool resultIsCurrent() const { return m_result && m_result->snapshot.revision == m_revision; }
@@ -45,6 +46,7 @@ private:
     std::optional<speech::VoiceDesignResult> m_result;
     std::optional<speech::WavInfo> m_wav;
     quint64 m_revision = 0;
+    bool m_saved = false;  // the current result
     State m_state = State::Ready;
     QString m_error, m_notice;
     bool m_noticeError = false;

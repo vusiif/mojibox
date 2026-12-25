@@ -27,6 +27,7 @@ class RenamePage : public ToolPage {
 public:
     explicit RenamePage(QWidget* parent = nullptr);
     ~RenamePage() override;
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;

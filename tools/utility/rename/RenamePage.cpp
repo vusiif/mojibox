@@ -203,6 +203,12 @@ RenamePage::~RenamePage() {
     }
 }
 
+QList<ToolPage::Unfinished> RenamePage::unfinished() const {
+    if (m_execWatcher && m_execWatcher->isRunning())
+        return {{tr("Files are still being renamed. They will all get either their new or their old names, and you can no longer undo it."), true}};
+    return {};
+}
+
 void RenamePage::setupUi() {
     m_frame = new ui::ToolFrame(this);
     auto* content = m_frame->content();

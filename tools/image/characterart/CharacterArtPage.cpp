@@ -266,7 +266,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     connect(m_contrast, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
     connect(m_invert, &ElaCheckBox::toggled, this, &CharacterArtPage::invalidate);
     connect(m_zoom, qOverload<int>(&QSpinBox::valueChanged), this, [this](const int value) { m_zoomChosen = true; m_canvas->setZoom(value); });
-    connect(m_copy, &QPushButton::clicked, this, [this] { if (m_result.success()) { const bool ok = m_copyWriter(m_result.text); say(ok ? tr("Text copied.") : tr("Another program is using the clipboard. Try again."), ok ? ui::Tone::Success : ui::Tone::Danger); } });
+    connect(m_copy, &QPushButton::clicked, this, [this] { if (m_result.success()) { const bool ok = m_copyWriter(m_result.text); if (ok) m_keptText = m_result.text; say(ok ? tr("Text copied.") : tr("Another program is using the clipboard. Try again."), ok ? ui::Tone::Success : ui::Tone::Danger); } });
     connect(m_txt, &QPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getSaveFileName(this, tr("Save TXT"), "character-art.txt", tr("Text files (*.txt)"), nullptr, QFileDialog::DontConfirmOverwrite); !path.isEmpty()) saveText(path); });
     connect(m_png, &QPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getSaveFileName(this, tr("Export PNG"), "character-art.png", tr("PNG images (*.png)"), nullptr, QFileDialog::DontConfirmOverwrite); !path.isEmpty()) savePng(path); });
 
@@ -430,6 +430,12 @@ CharacterArtPage::~CharacterArtPage() {
     if (m_ai) { m_ai->disconnect(this); m_ai->reset(); }
     m_worker.disconnect(this);
     if (m_worker.isRunning()) m_worker.waitForFinished();
+}
+
+QList<ToolPage::Unfinished> CharacterArtPage::unfinished() const {
+    if (m_ai && m_ai->isBusy()) return {{tr("The AI is still working and its drawing will be lost."), true}};
+    if (m_aiStats && m_result.success() && m_result.text != m_keptText) return {{tr("The AI drawing was not copied or saved and will be lost.")}};
+    return {};
 }
 
 void CharacterArtPage::onDeactivated() { if (isBusy()) invalidate(); }
@@ -633,6 +639,7 @@ void CharacterArtPage::generate() {
 bool CharacterArtPage::report(const QString& path, const QByteArray& bytes) {
     QString error;
     const bool ok = saveNewFile(path, bytes, error);
+    if (ok) m_keptText = m_result.text;
     say(ok ? tr("Saved successfully to: %1").arg(path) : error, ok ? ui::Tone::Success : ui::Tone::Danger);
     return ok;
 }

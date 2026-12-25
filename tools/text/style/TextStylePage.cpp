@@ -313,7 +313,7 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     connect(m_randomSeed, &QPushButton::clicked, this, &TextStylePage::randomizeSeed);
     connect(m_cancel, &QPushButton::clicked, this, [this] { m_liveTimer.stop(); invalidate(); m_error = Error::Cancelled; refresh(); });
     connect(m_clear, &QPushButton::clicked, this, [this] { m_liveTimer.stop(); m_input->clear(); invalidate(); });
-    connect(m_copy, &QPushButton::clicked, this, [this] { if (m_copy->isEnabled()) { m_copied = m_clipboardWriter(Engine::normalize(m_output->document()->toRawText())); m_clipboardFailed = !m_copied; refresh(); } });
+    connect(m_copy, &QPushButton::clicked, this, [this] { if (m_copy->isEnabled()) { m_copied = m_clipboardWriter(Engine::normalize(m_output->document()->toRawText())); if (m_copied && m_showAi) m_keptAi = m_aiReply.text; m_clipboardFailed = !m_copied; refresh(); } });
     connect(m_copySeed, &QPushButton::clicked, this, [this] { if (UserSeed seed; Engine::userSeed(m_seed->text(), seed)) { m_copied = m_clipboardWriter(seed.text); m_clipboardFailed = !m_copied; refresh(); } });
     connect(&m_worker, &QFutureWatcher<Result>::finished, this, [this] {
         if (m_submittedRevision != m_revision) { refresh(); return; }
@@ -480,6 +480,11 @@ void TextStylePage::scheduleVariants(const QString& input, uint64_t baseSeed) {
         }
         return batch;
     }));
+}
+QList<ToolPage::Unfinished> TextStylePage::unfinished() const {
+    if (m_aiService->isBusy()) return {{tr("The AI is still working and its answer will be lost."), true}};
+    if (!m_aiReply.text.isEmpty() && m_aiReply.text != m_keptAi) return {{tr("The AI suggestion was not copied and will be lost.")}};
+    return {};
 }
 void TextStylePage::savePreferences() { if (m_settings) m_settings->setTextStylePreset(m_presets->currentData().toString()); }
 void TextStylePage::invalidate() {

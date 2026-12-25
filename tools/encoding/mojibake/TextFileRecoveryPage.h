@@ -27,6 +27,9 @@ public:
     ~TextFileRecoveryPage() override;
     void openFile(const QString& path);
     void exportCopy(const QString& destination);
+    QString fileName() const;
+    bool aiBusy() const;
+    bool hasUnsavedAiResult() const;
 protected:
     void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -73,6 +76,7 @@ private:
     QTimer m_progressPoll;
     mojibake::FileResult m_result;
     QString m_path, m_savedPath, m_pendingDestination, m_saveError;
+    QString m_pendingAiText;  // the AI text in the copy being written
     std::optional<FoundSource> m_found;
     quint64 m_aiRevision = 0, m_aiDraftRevision = 0, m_guessRevision = 0;
     bool m_resetOutput = true;

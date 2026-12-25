@@ -598,7 +598,19 @@ QString MojibakeAi::recommendedReasoning(const ai::Configuration& config) {
     const auto low = QStringLiteral("low");
     return config.model.trimmed().compare(QLatin1String("deepseek-flash"), Qt::CaseInsensitive) == 0 && ai::AiService::reasoningEfforts(config).contains(low) ? low : QString();
 }
+void MojibakeAi::setKept(const QString& text) {
+    if (text.isEmpty()) return;
+    if (m_guess && text == m_guess->text) m_keptGuess = text;
+    else if (text != m_text) return;
+    m_keptText = m_text;
+}
+bool MojibakeAi::hasUnkeptResult() const {
+    // A refinement starts out as the local text, which costs nothing to get again.
+    const bool own = hasResult() && !(m_refining && m_local && m_text == m_local->text);
+    return (own && m_text != m_keptText) || (m_guess && m_guess->text != m_keptGuess && m_guess->text != m_text);
+}
 void MojibakeAi::reset() {
+    m_keptText.clear(); m_keptGuess.clear();
     ++m_generation;
     cancelGuided(this);
     m_verifying = 0;

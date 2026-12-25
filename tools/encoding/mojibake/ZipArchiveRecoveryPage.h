@@ -18,6 +18,7 @@ class ZipArchiveRecoveryPage : public QWidget {
 public:
     explicit ZipArchiveRecoveryPage(QWidget* parent = nullptr);
     ~ZipArchiveRecoveryPage() override;
+    bool exporting() const { return m_extracting; }
     void openArchive(const QString& path);
     void extractTo(const QString& destination);
 

@@ -25,6 +25,7 @@ public:
     ~PdfImageExtractorPage() override;
 
     void onDeactivated() override;
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;

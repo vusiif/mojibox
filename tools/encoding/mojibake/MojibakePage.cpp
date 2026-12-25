@@ -176,7 +176,8 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_pages->addWidget(m_filePage);
     m_batchPage = new BatchFileRecoveryPage(m_pages);
     m_pages->addWidget(m_batchPage);
-    m_pages->addWidget(new FilenameRecoveryPage(m_pages));
+    m_namePage = new FilenameRecoveryPage(m_pages);
+    m_pages->addWidget(m_namePage);
     m_zipPage = new ZipArchiveRecoveryPage(m_pages);
     m_pages->addWidget(m_zipPage);
     auto* clipboardPage = new ClipboardSourcePage(m_pages);
@@ -369,7 +370,21 @@ void MojibakePage::copyResult() {
     const auto text = selectedText();
     if (text.isEmpty()) return;
     m_copied = m_clipboardWriter(text);
+    // An original put into the AI result contains that result.
+    if (m_copied) m_ai->setKept(m_workspace->selected() == RecoveryWorkspace::FoundSlot && m_found && m_found->overAi ? m_ai->text() : text);
     showResult();
+}
+QList<ToolPage::Unfinished> MojibakePage::unfinished() const {
+    QList<Unfinished> parts;
+    if (m_ai->busy()) parts << Unfinished{tr("Pasted text: the AI is still working. What it has done so far will be lost."), true};
+    else if (m_ai->hasUnkeptResult()) parts << Unfinished{tr("Pasted text: the AI result was not copied and will be lost.")};
+    if (m_filePage->aiBusy()) parts << Unfinished{tr("Text file %1: the AI is still working. What it has done so far will be lost.").arg(m_filePage->fileName()), true};
+    else if (m_filePage->hasUnsavedAiResult()) parts << Unfinished{tr("Text file %1: the AI result was not saved and will be lost.").arg(m_filePage->fileName())};
+    const auto copying = tr("%1: the copy is still being written. It will stop halfway, and the files written so far stay in the target folder.");
+    if (m_batchPage->exporting()) parts << Unfinished{copying.arg(tr("Batch files")), true};
+    if (m_namePage->exporting()) parts << Unfinished{copying.arg(tr("Names")), true};
+    if (m_zipPage->exporting()) parts << Unfinished{copying.arg(tr("ZIP")), true};
+    return parts;
 }
 void MojibakePage::arrange() {
     const bool analyzing = m_analyzing, results = !analyzing && !m_result.candidates.isEmpty();

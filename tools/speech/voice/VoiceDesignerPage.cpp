@@ -104,6 +104,7 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     connect(m_service, &speech::MiMoTtsService::completed, this, [this](const speech::VoiceDesignResult& result) {
         if (result.snapshot.revision != m_revision) return;
         unloadPlayback();
+        m_saved = false;
         m_result = result; m_wav = speech::MiMoTtsService::wavInfo(result.audioData);
         m_state = State::Success; m_timer.stop(); refresh();
     });
@@ -145,6 +146,11 @@ void VoiceDesignerPage::generate() {
 void VoiceDesignerPage::cancel() {
     if (!m_service->isBusy()) return;
     ++m_revision; m_state = State::Cancelled; m_timer.stop(); m_service->cancel(); refresh();
+}
+QList<ToolPage::Unfinished> VoiceDesignerPage::unfinished() const {
+    if (m_service->isBusy()) return {{tr("The voice preview is still being generated and will be lost."), true}};
+    if (resultIsCurrent() && !m_saved) return {{tr("The generated audio was not saved and will be lost.")}};
+    return {};
 }
 void VoiceDesignerPage::onDeactivated() {
     if (m_player) m_player->pause();
@@ -205,6 +211,7 @@ bool VoiceDesignerPage::saveWav(const QString& path) {
     if (!resultIsCurrent()) return false;
     const auto status = toolbox::saveBytesNewOnly(path, m_result->audioData);
     if (status == toolbox::SaveBytesStatus::Saved) {
+        m_saved = true;
         setNotice(tr("Saved to %1").arg(QDir::toNativeSeparators(path)), false);
         refresh();
         return true;

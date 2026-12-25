@@ -168,6 +168,10 @@ public:
     void cancel();
     void reset();  // cancel and forget any result
     bool hasResult() const { return !m_text.isEmpty(); }
+    // The user copied or saved this text. The guess contains the refined text.
+    void setKept(const QString& text);
+    // There is wording from the AI that the user would lose.
+    bool hasUnkeptResult() const;
     bool refined() const { return m_refining; }
     // Stopped before every section was asked: refine() continues with the rest.
     bool refinementIncomplete() const { return !m_busy && m_refining && m_done + m_failed < m_needed; }
@@ -295,6 +299,7 @@ private:
     QStringList m_glossary;
     Suggestion m_reply;
     QString m_text, m_status, m_lastError;
+    QString m_keptText, m_keptGuess;
     QString m_received;
     QString m_reasoningOption;
     QJsonObject m_readableContext;

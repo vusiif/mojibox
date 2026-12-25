@@ -62,6 +62,7 @@ void TestUi::sidebarFollowsPageAndWidth()
         return groups;
     };
     QTRY_COMPARE(open(), QStringList{"a"});
+    QTest::qWait(500);  // a new window still settles its sidebar, which opens the current group again
 
     // Opening a page or a category closes the one that was open; Home leaves it alone.
     window.navigation(window.pageKey("b2"));

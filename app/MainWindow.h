@@ -44,6 +44,7 @@ private:
     void navigateToPageId(const QString& pageId);
     void retranslate();
     void reveal();
+    bool mayClose();  // asks the user if something would be lost
     AppSettings& m_settings;
     const ToolRegistry& m_tools;
     NavigationManager m_defaultNavigation;
@@ -79,5 +80,7 @@ private:
     bool m_navigationReady = false;
     bool m_shownBefore = false;
     bool m_awaitingFirstPaint = false;
+    bool m_askingToClose = false;
+    bool m_closing = false;  // Ela closes the window handle after the window: ask once
     QString m_openGroupId;
 };

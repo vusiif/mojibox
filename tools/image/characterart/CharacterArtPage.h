@@ -28,6 +28,7 @@ public:
     explicit CharacterArtPage(QWidget* parent = nullptr, AppSettings* settings = nullptr);
     ~CharacterArtPage() override;
     void onDeactivated() override;
+    QList<Unfinished> unfinished() const override;
     void openImage(const QString& path);
     const characterart::Result& result() const { return m_result; }
     bool saveText(const QString& path);
@@ -51,6 +52,7 @@ private:
     bool isAiMode() const;
     bool isReadableMode() const;
     bool isBusy() const;
+    QString m_keptText;  // the drawing the user copied or saved
     void invalidate();
     void generate();
     void refresh();
