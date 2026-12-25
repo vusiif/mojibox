@@ -547,7 +547,9 @@ void TestUi::openedDetailsAreNotSqueezed()
         for (auto* mode : modes) {
             if (mode && !mode->isVisible()) continue;
             if (mode) mode->click();
-            QTest::qWait(150);
+            // The page has settled once its folds rest; on a busy PC that takes a while.
+            const auto places = [&folds, page] { QList<QPoint> at; for (const auto* fold : folds) at << fold->mapTo(page, QPoint()); return at; };
+            for (int still = 0, tries = 0; still < 4 && tries < 60; ++tries) { const auto at = places(); QTest::qWait(50); still = places() == at ? still + 1 : 0; }
             for (auto* fold : folds) {
                 if (!fold->isVisible() || fold->isChecked()) continue;
                 // What was clicked stays under the pointer.
