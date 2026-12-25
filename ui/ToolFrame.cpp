@@ -215,6 +215,8 @@ public:
         hide();
         setObjectName("moreOptionsPanel");
         setFocusPolicy(Qt::ClickFocus);
+        // A click on its empty parts, or the one a closing combo box sends, must not reach the page.
+        setAttribute(Qt::WA_NoMousePropagation);
         auto* scroll = new ElaScrollArea(this);
         styleToolScrollArea(scroll);
         scroll->setWidgetResizable(true);
@@ -356,7 +358,7 @@ bool ui::MoreOptions::watchPanel(QObject* watched, QEvent* event)
         if (type == QEvent::KeyPress) setExpanded(false);
         return true;
     }
-    if (widget != m_panel && widget != m_toggle && !widget->isWindow() && !m_panel->isAncestorOf(widget)) setExpanded(false);
+    if (widget != m_panel && widget != m_toggle && !m_panel->isAncestorOf(widget)) setExpanded(false);
     return false;
 }
 

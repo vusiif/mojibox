@@ -511,7 +511,11 @@ void TestUi::optionsFloatOverThePage()
     const QByteArray bytes = gbk(QString::fromUtf8(truth.readAll()));
     QFile file(dir.filePath("damaged.md")); QVERIFY(file.open(QIODevice::WriteOnly));
     file.write(mojibake::LossyGbkRecovery::lossyUtf8(bytes).toUtf8()); file.close();
-    TextFileRecoveryPage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1080, 700); page.show();
+    // Inside a window, as in the app: clicks that nothing handles are passed on to the parents.
+    QWidget window; window.setAttribute(Qt::WA_DontShowOnScreen); window.resize(1080, 700);
+    auto* inWindow = new QVBoxLayout(&window); inWindow->setContentsMargins(0, 0, 0, 0);
+    auto& page = *new TextFileRecoveryPage(&window, &settings); inWindow->addWidget(&page);
+    window.show();
     page.openFile(file.fileName());
     auto* view = page.findChild<QWidget*>("fileRecoveryPreview");
     QTRY_VERIFY_WITH_TIMEOUT(view->isVisible(), 20000);
@@ -543,16 +547,21 @@ void TestUi::optionsFloatOverThePage()
     }
     buttons[0]->click(); buttons[1]->click();
     QCOMPARE(panels().size(), 1); QVERIFY(!buttons[0]->isChecked());
-    // A choice in it, with its list open and closed again.
-    auto* combo = page.findChild<QComboBox*>("fileRecoveryAiMode");
-    QVERIFY(combo->isVisible());
-    combo->showPopup(); QTest::qWait(400);
-    QCOMPARE(panels().size(), 1);
-    QTest::keyClick(combo->view(), Qt::Key_Escape); combo->hidePopup(); QTest::qWait(400);
-    combo->setCurrentIndex(1); QTest::qWait(100);
-    QCOMPARE(panels().size(), 1);
+    // Choices made with the mouse, one after the other: the list closes, the panel stays.
+    for (const auto& [name, row] : {std::pair{"fileRecoveryAiAttempts", 1}, std::pair{"fileRecoveryAiMode", 1}, std::pair{"fileRecoveryAiMode", 0}}) {
+        auto* combo = page.findChild<QComboBox*>(name);
+        QVERIFY(combo->isVisible());
+        combo->showPopup(); QTest::qWait(700);
+        const auto item = combo->view()->visualRect(combo->model()->index(row, 0)).center();
+        QTest::mouseMove(combo->view()->viewport(), item);
+        QTest::mouseClick(combo->view()->viewport(), Qt::LeftButton, {}, item);
+        QTRY_VERIFY(!combo->view()->isVisible());
+        QTest::qWait(300);
+        QCOMPARE(combo->currentIndex(), row);
+        QCOMPARE(panels().size(), 1); QVERIFY(buttons[1]->isChecked());
+    }
     // In a small window it stays inside and scrolls.
-    page.resize(640, 330); QTest::qWait(200);
+    window.resize(640, 330); QTest::qWait(200);
     QCOMPARE(panels().size(), 1); QVERIFY(page.rect().contains(panels().first()->geometry()));
     QVERIFY(testui::saveUiShot(&page, "options-float-small.png"));
     // It goes with its page.
