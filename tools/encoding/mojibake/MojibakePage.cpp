@@ -287,6 +287,7 @@ QWidget* MojibakePage::makeTextPage() {
     return page;
 }
 MojibakePage::~MojibakePage() {
+    delete m_filePage;  // it still writes to the history
     m_progressPoll.stop();
     if (m_cancellation) m_cancellation->store(true);
     static_cast<void>(m_watcher.disconnect(this));
@@ -413,7 +414,7 @@ void MojibakePage::openRecord(const RepairRecord& record, const QString& note) {
 QList<ToolPage::Unfinished> MojibakePage::unfinished() const {
     QList<Unfinished> parts;
     const auto working = [](const bool stored) {
-        return stored ? tr("the AI is still working. What is finished stays in the history and can be continued; the part it is working on will be lost.")
+        return stored ? tr("the AI is still working. What it has written so far stays in the history and can be continued; chunks that are not finished will be asked for again.")
                       : tr("the AI is still working. What it has done so far will be lost.");
     };
     if (m_ai->busy()) parts << Unfinished{tr("Pasted text: %1").arg(working(m_keeper->stored())), true};

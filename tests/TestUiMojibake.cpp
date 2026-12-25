@@ -359,8 +359,10 @@ void TestUi::aiDraftPreview()
         eTheme->setThemeMode(theme); QCoreApplication::processEvents();
         QVERIFY(testui::saveUiShot(&page, theme == ElaThemeType::Light ? "mojibake-draft-light.png" : "mojibake-draft-dark.png"));
     }
+    // What was on show stays, and can be copied from then on.
+    const auto shown = output->toPlainText(); QVERIFY(shown != local);
     page.findChild<QPushButton*>("mojibakeAiCancel")->click();
-    QCOMPARE(output->toPlainText(), local); QVERIFY(copy->isEnabled());
+    QCOMPARE(output->toPlainText(), shown); QVERIFY(copy->isEnabled() || page.findChild<QPushButton*>("mojibakeCopySmall")->isEnabled());
     QVERIFY(!page.findChild<QLabel*>("mojibakeAiLive")->isVisible());
 }
 void TestUi::aiDeepGuess()
@@ -777,6 +779,35 @@ void TestUi::repairsAreKeptAndContinued()
         QVERIFY(history(*page, [&](QDialog* dialog) { dialog->findChild<QPushButton*>("repairHistoryClear")->click(); }));
         QCOMPARE(files().size(), 0);
     }
+    QString shown;
+    {
+        // Closed while the first section is still being written: what was on show comes back.
+        const auto event = [](const QString& content) {
+            return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", QJsonObject{{"content", content}}}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
+        };
+        server.contentType = "text/event-stream"; server.omitContentLength = server.keepOpen = true;
+        server.chunks = {event(QStringLiteral("{\"recovered_text\":\"") + passage.trimmed().left(30))};
+        auto page = makePage();
+        QVERIFY(start(*page, damaged.left(600)));
+        auto* ai = page->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly);
+        QTRY_VERIFY_WITH_TIMEOUT(ai->hasDraft() && ai->displayText() != ai->text(), 10000);
+        shown = ai->displayText();
+        QVERIFY(shown.startsWith(passage.left(30)));
+        QCOMPARE(page->unfinished().size(), 1); QVERIFY(page->unfinished().first().text.contains(QString::fromUtf8("历史记录")));
+    }
+    QCOMPARE(files().size(), 1);
+    {
+        auto page = makePage();
+        QVERIFY(history(*page, openFirst));
+        QCOMPARE(page->findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), shown);
+        QVERIFY(testui::saveUiShot(page.get(), "history-partial.png"));
+        QVERIFY(history(*page, [&](QDialog* dialog) {
+            QTimer::singleShot(0, dialog, [dialog] { dialog->findChild<QDialog*>("repairHistoryConfirm")->findChild<QPushButton*>("repairHistoryConfirmed")->click(); });
+            dialog->findChild<QPushButton*>("repairHistoryClear")->click();
+        }));
+        QCOMPARE(files().size(), 0);
+    }
+    server.contentType = "application/json"; server.omitContentLength = server.keepOpen = false; server.chunks.clear();
     SettingsPage options(settings); options.setAttribute(Qt::WA_DontShowOnScreen); options.resize(900, 1200); options.show();
     auto* keep = options.findChild<QCheckBox*>("keepRepairHistory"); QVERIFY(keep && keep->isChecked());
     options.findChild<QPushButton*>("settingsTabApi")->click(); QVERIFY(testui::saveUiShot(&options, "history-settings.png"));

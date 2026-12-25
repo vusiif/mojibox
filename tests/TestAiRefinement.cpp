@@ -84,7 +84,7 @@ private slots:
     void voteSurvivesFailuresAndResumes();
     void partialReplies();
     void draftsFollowTheAnswer();
-    void draftsAreShownButNeverKept();
+    void interruptedAnswersAreKept();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -656,7 +656,7 @@ void TestAiRefinement::draftsFollowTheAnswer() {
     QCOMPARE(MojibakeAi::draftSection(*local, 0, local->text.size(), draftTruth + QStringLiteral("\n多\n余")).text, checkedText(*local, draftTruth, mojibake::Utf8Replacement::PerByte));
     QCOMPARE(MojibakeAi::draftSection(*local, 0, local->text.size(), "\n\n").text, local->text);
 }
-void TestAiRefinement::draftsAreShownButNeverKept() {
+void TestAiRefinement::interruptedAnswersAreKept() {
     const auto local = damagedLocal(draftTruth);
     QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
     TestHttpServer server;
@@ -674,11 +674,27 @@ void TestAiRefinement::draftsAreShownButNeverKept() {
     QVERIFY(ai.draftRevision() > 0);
     QVERIFY(ai.displayEvidence().contains(MojibakeAi::DraftMark)); QVERIFY(ai.displayText() != ai.text());
     QVERIFY(ai.liveNote().contains(QString::number(json.left(40).size())));
-    // The checked text is untouched, and cancelling leaves nothing behind.
+    // The checked text is untouched while the answer arrives.
     QCOMPARE(ai.text(), local->text); QCOMPARE(ai.evidence(), local->evidence);
     QCOMPARE(ai.recovery()->text, local->text);
+    // Closing or cancelling now keeps every character that was on show, checked against the bytes.
+    const auto shown = ai.displayText();
+    MojibakeAi later(&settings);
+    QVERIFY(ai.hasWork()); QVERIFY(later.restoreState(ai.saveState()));
     ai.cancel();
-    QVERIFY(!ai.hasDraft()); QCOMPARE(ai.draftRevision(), quint64(0)); QCOMPARE(ai.displayText(), local->text); QVERIFY(ai.liveNote().isEmpty());
+    for (const auto* now : {&ai, &later}) {
+        QVERIFY(!now->hasDraft()); QCOMPARE(now->draftRevision(), quint64(0)); QVERIFY(now->liveNote().isEmpty());
+        QCOMPARE(now->text(), shown); QCOMPARE(now->displayText(), shown); QVERIFY(!now->evidence().contains(MojibakeAi::DraftMark));
+        const auto kept = now->recovery(); QVERIFY(kept); QCOMPARE(kept->text, shown); QVERIFY(kept->guided > 0);
+        QVERIFY(now->hasUnkeptResult()); QVERIFY(now->refinementIncomplete()); QVERIFY(now->status().contains("is kept"));
+    }
+    // A new answer that breaks off earlier takes nothing back.
+    server.keepOpen = false;
+    server.chunks = {event({{"content", json.left(24)}})};
+    later.refine(later.local());
+    QTRY_VERIFY_WITH_TIMEOUT(!later.busy(), 10000);
+    QCOMPARE(later.text(), shown);
+    server.keepOpen = true;
     // A complete answer replaces the draft by the checked result.
     server.chunks = {event({{"content", json.left(40)}}), event({{"content", json.mid(40)}}, "stop"), "data: [DONE]\n\n"};
     ai.refine(local);

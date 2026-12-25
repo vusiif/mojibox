@@ -53,7 +53,7 @@ std::shared_ptr<LossyRecovery> unpack(const QCborValue& value) {
 }
 bool MojibakeAi::hasWork() const {
     if (!m_refining) return hasResult();
-    return m_guess || std::ranges::any_of(m_chunks, [](const Chunk& c) { return c.state == Chunk::Done || !c.replies.empty(); });
+    return m_guess || std::ranges::any_of(m_chunks, [](const Chunk& c) { return c.state == Chunk::Done || !c.replies.empty() || c.partial || (c.state == Chunk::Running && c.draft && c.draft->evidence.contains(DraftMark)); });
 }
 QCborMap MojibakeAi::saveState() const {
     if (!hasWork()) return {};
@@ -81,6 +81,7 @@ QCborMap MojibakeAi::saveState() const {
             for (const auto& reply : c.replies) replies.append(pack(reply));
             chunk.insert(QStringLiteral("replies"), replies); chunk.insert(QStringLiteral("guide"), raw(c.lastGuide));
         }
+        if (c.state != Chunk::Done) if (const auto partial = partialOf(c)) chunk.insert(QStringLiteral("partial"), pack(*partial));
         chunks.append(chunk);
     }
     state.insert(QStringLiteral("chunks"), chunks);
@@ -133,6 +134,11 @@ bool MojibakeAi::restoreState(const QCborMap& state) {
                 const auto r = unpack(reply);
                 if (!fits(r)) return false;
                 c.replies.push_back(*r);
+            }
+            if (map.contains(QStringLiteral("partial"))) {
+                const auto partial = unpack(map[QStringLiteral("partial")]);
+                if (!fits(partial) || partial->text.size() != c.textEnd - c.textBegin) return false;
+                c.partial = *partial;
             }
             if (map[QStringLiteral("failed")].toBool()) c.state = Chunk::Failed;
             else suspendChunk(c);

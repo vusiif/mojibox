@@ -1633,6 +1633,10 @@
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>AI refinement stopped: %1 of %2 chunks verified. What was written of the others is kept; running it again asks for those chunks again from their start.</source>
+            <translation>AI 精修已停止：%2 段中已校驗 %1 段。其餘段落已寫出的字也保留了；再次執行時，這些段落會從頭重新請求。</translation>
+        </message>
+        <message>
             <source>The number of lost characters is an estimate, so a gap may have been filled with one character more or fewer where the bytes allow it.</source>
             <translation>遺失的字數只是估計，所以在位元組允許的地方，填的字可能比 □ 多一個或少一個。</translation>
         </message>
@@ -2134,8 +2138,8 @@
             <translation>這筆記錄無法開啟：內容與當時的亂碼文字對不上。</translation>
         </message>
         <message>
-            <source>the AI is still working. What is finished stays in the history and can be continued; the part it is working on will be lost.</source>
-            <translation>AI 還在修復。已修好的部分留在歷史記錄裡，之後可以接著修；正在修的部分會遺失。</translation>
+            <source>the AI is still working. What it has written so far stays in the history and can be continued; chunks that are not finished will be asked for again.</source>
+            <translation>AI 還在修復。已經寫出來的內容留在歷史記錄裡，之後可以接著修；沒修完的段落到時要重新請求。</translation>
         </message>
         <message>
             <source>the AI is still working. What it has done so far will be lost.</source>

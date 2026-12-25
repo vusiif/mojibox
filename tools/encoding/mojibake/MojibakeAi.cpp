@@ -610,6 +610,7 @@ bool MojibakeAi::hasUnkeptResult() const {
     return (own && m_text != m_keptText) || (m_guess && m_guess->text != m_keptGuess && m_guess->text != m_text);
 }
 void MojibakeAi::reset() {
+    if (hasWork()) emit aboutToReset();
     m_keptText.clear(); m_keptGuess.clear();
     ++m_generation;
     cancelGuided(this);
@@ -650,6 +651,7 @@ void MojibakeAi::cancel() {
     }
     if (m_refining) {
         for (auto& chunk : m_chunks) if (chunk.state == Chunk::Running) suspendChunk(chunk);
+        rebuild();
     }
     m_busy = false; m_ticker.stop();
     m_status = m_refining ? refinementSummary()
@@ -1209,7 +1211,48 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
     }));
     QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) dispatch(); }, Qt::QueuedConnection);
 }
+const LossyRecovery* MojibakeAi::resultOf(const Chunk& chunk) {
+    if (chunk.state == Chunk::Done) return chunk.result ? &*chunk.result : nullptr;
+    return chunk.partial ? &*chunk.partial : nullptr;
+}
+std::optional<LossyRecovery> MojibakeAi::partialOf(const Chunk& chunk) const {
+    const auto length = chunk.textEnd - chunk.textBegin;
+    if (!m_local || chunk.state != Chunk::Running || !chunk.draft || !chunk.draft->evidence.contains(DraftMark) || chunk.draft->text.size() != length) return chunk.partial;
+    LossyRecovery r;
+    if (chunk.partial) r = *chunk.partial;
+    else {
+        const auto bytesOf = [this](const qsizetype from, const qsizetype to) {
+            qsizetype size = 0;
+            for (auto i = from; i < to; ++i) size += m_local->text[i].unicode() < 0x80 ? 1 : 2;
+            return size;
+        };
+        r.source = m_local->source.mid(chunk.damagedBegin, chunk.damagedEnd - chunk.damagedBegin);
+        r.text = m_local->text.mid(chunk.textBegin, length); r.evidence = m_local->evidence.mid(chunk.textBegin, length);
+        r.bytes = m_local->bytes.mid(bytesOf(0, chunk.textBegin), bytesOf(chunk.textBegin, chunk.textEnd));
+        r.replacement = m_local->replacement; r.success = true;
+        r.spans = {{.damagedBegin = 0, .damagedEnd = r.source.size(), .textBegin = 0, .textEnd = length}};
+    }
+    const auto put = [&](const qsizetype at, const QString& fill) {
+        if (!LossyGbkRecovery::replaceRun(r, at, fill, static_cast<char>(CharEvidence::Guided))) return false;
+        // Where a byte survived, the character is as well backed as any other choice for it.
+        for (qsizetype i = at; i < at + fill.size(); ++i)
+            if (static_cast<CharEvidence>(m_local->evidence[chunk.textBegin + i]) == CharEvidence::Partial) r.evidence[i] = static_cast<char>(CharEvidence::Partial);
+        return true;
+    };
+    for (qsizetype i = 0; i < length; ++i) {
+        if (chunk.draft->evidence[i] != DraftMark) continue;
+        auto end = i + 1;
+        while (end < length && chunk.draft->evidence[end] == DraftMark) ++end;
+        if (!put(i, chunk.draft->text.mid(i, end - i)))
+            for (auto k = i; k < end; ++k) put(k, chunk.draft->text.mid(k, 1));
+        i = end;
+    }
+    if (LossyGbkRecovery::lossyUtf8(r.bytes, r.replacement) != r.source) return chunk.partial;
+    r.count();
+    return r;
+}
 void MojibakeAi::suspendChunk(Chunk& chunk) {
+    chunk.partial = partialOf(chunk);
     chunk.state = Chunk::Pending;
     chunk.sent = static_cast<int>(chunk.replies.size());
     chunk.active = 0; chunk.truncated = false; chunk.draft.reset();
@@ -1227,7 +1270,7 @@ void MojibakeAi::acceptChunk(const int index, const LossyRecovery& result) {
     if (acceptsChunk(index, result)) {
         chunk.voted = static_cast<int>(chunk.replies.size());
         if (chunk.voted > 1) chunk.lastGuide = result.text;
-        chunk.result = result; chunk.state = Chunk::Done; ++m_done;
+        chunk.result = result; chunk.partial.reset(); chunk.state = Chunk::Done; ++m_done;
     } else {
         chunk.state = Chunk::Failed; ++m_failed; ++m_consecutiveFailures;
         m_lastError = tr("An AI suggestion did not preserve the original byte pattern and was not used.");
@@ -1285,6 +1328,7 @@ void MojibakeAi::stopOnRepeatedFailures(const QString& error) {
         m_running[i] = -1; m_services[i]->cancel();
     }
     settleIdleChunks();
+    rebuild();
     finish(); updateStatus(); emit changed();
 }
 void MojibakeAi::failChunk(const int service, const QString& error) {
@@ -1297,6 +1341,7 @@ void MojibakeAi::failChunk(const int service, const QString& error) {
     if (m_guessing) { failGuess(m_services[service]->wasOutputLimited(), error); return; }
     if (!m_queueStopped || m_lastError.isEmpty()) m_lastError = error;
     if (!m_refining) { m_busy = false; m_ticker.stop(); m_status = error; emit changed(); return; }
+    m_chunks[index].partial = partialOf(m_chunks[index]);  // the connection broke, not the text
     if (m_queueStopped) { settleChunk(index); return; }
     if (m_services[service]->wasReasoningRepeated()) {
         // Do not waste healthy responses already paid for. Drain existing work
@@ -1366,7 +1411,7 @@ bool MojibakeAi::splitChunk(const int index) {
     for (auto* child : {&left, &right}) {
         child->state = Chunk::Pending; child->result.reset(); child->answered = child->wrongLength = 0;
         child->outputLimited = child->truncated = false;
-        child->replies.clear(); child->sent = child->active = 0; child->draft.reset();
+        child->replies.clear(); child->sent = child->active = 0; child->draft.reset(); child->partial.reset();
         child->splitDepth = parent.splitDepth + 1;
         child->units = LossyGbkRecovery::repairUnits(*m_local, child->textBegin, child->textEnd, UnitCharacters);
     }
@@ -1377,6 +1422,11 @@ bool MojibakeAi::splitChunk(const int index) {
 }
 void MojibakeAi::rebuild() {
     std::tie(m_text, m_evidence) = assemble(false); ++m_revision;
+    // Checked results come first: next to them a partial one may form other bytes than it did alone.
+    if (std::ranges::any_of(m_chunks, [](const Chunk& c) { return c.state != Chunk::Done && c.partial; }) && !recovery()) {
+        for (auto& c : m_chunks) c.partial.reset();
+        std::tie(m_text, m_evidence) = assemble(false);
+    }
     LossyRecovery now;
     now.text = m_text; now.evidence = m_evidence;
     m_guessSections = static_cast<int>(planGuess(now).size());
@@ -1389,12 +1439,15 @@ std::pair<QString, QByteArray> MojibakeAi::assemble(const bool drafts) const {
     std::ranges::sort(ordered, {}, [](const Chunk* chunk) { return chunk->textBegin; });
     for (const auto* item : ordered) {
         const auto& chunk = *item;
-        if (chunk.state == Chunk::Done && chunk.result) { text += chunk.result->text; evidence += chunk.result->evidence; }
-        else if (drafts && chunk.state == Chunk::Running && chunk.draft) { text += chunk.draft->text; evidence += chunk.draft->evidence; }
+        const auto begin = text.size();
+        if (const auto* result = resultOf(chunk)) { text += result->text; evidence += result->evidence; }
         else {
             text += m_local->text.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
             evidence += m_local->evidence.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
         }
+        if (drafts && chunk.state == Chunk::Running && chunk.draft)
+            for (qsizetype i = 0; i < chunk.draft->text.size(); ++i)
+                if (chunk.draft->evidence[i] == DraftMark) { text[begin + i] = chunk.draft->text[i]; evidence[begin + i] = DraftMark; }
     }
     return {text, evidence};
 }
@@ -1519,7 +1572,8 @@ std::shared_ptr<const LossyRecovery> MojibakeAi::recovery() const {
     for (const auto* chunk : ordered) {
         const auto begin = byte;
         for (; text < chunk->textEnd; ++text) byte += m_local->text[text].unicode() < 0x80 ? 1 : 2;
-        r->bytes += chunk->state == Chunk::Done && chunk->result ? chunk->result->bytes : m_local->bytes.mid(begin, byte - begin);
+        const auto* result = resultOf(*chunk);
+        r->bytes += result ? result->bytes : m_local->bytes.mid(begin, byte - begin);
     }
     if (LossyGbkRecovery::lossyUtf8(r->bytes, r->replacement) != r->source) return nullptr;
     r->spans = {{.damagedBegin = 0, .damagedEnd = r->source.size(), .textBegin = 0, .textEnd = r->text.size()}};
@@ -1527,6 +1581,8 @@ std::shared_ptr<const LossyRecovery> MojibakeAi::recovery() const {
     return r;
 }
 QString MojibakeAi::refinementSummary() const {
+    if (refinementIncomplete() && std::ranges::any_of(m_chunks, [](const Chunk& c) { return c.state != Chunk::Done && c.partial; }))
+        return tr("AI refinement stopped: %1 of %2 chunks verified. What was written of the others is kept; running it again asks for those chunks again from their start.").arg(m_done).arg(m_needed);
     if (refinementIncomplete()) return tr("AI refinement stopped: %1 of %2 chunks verified. Run it again to continue with the rest.").arg(m_done).arg(m_needed);
     return m_failed ? tr("AI refinement finished: %1 of %2 chunks verified, %3 could not be completed within the request limits. Their local results were kept.").arg(m_done).arg(m_needed).arg(m_failed)
                     : tr("AI refinement finished: all %1 chunks were checked against the surviving bytes.").arg(m_needed);

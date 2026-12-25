@@ -174,9 +174,10 @@ public:
     void setKept(const QString& text);
     // There is wording from the AI that the user would lose.
     bool hasUnkeptResult() const;
-    // There is a checked reply, a suggestion or a guess: something that was paid for.
+    // There is a checked reply, a part of one, a suggestion or a guess: something that was paid for.
     bool hasWork() const;
     quint64 workRevision() const { return m_revision + m_guessRevision + m_work; }  // changes whenever saveState() may
+    quint64 writtenRevision() const { return m_draftRevision; }  // changes with every part of an answer that is shown
     // The whole repair, to be continued after the program was closed. Empty without work.
     // restoreState() accepts only what still fits the damaged text; otherwise nothing changes.
     QCborMap saveState() const;
@@ -195,8 +196,8 @@ public:
     quint64 revision() const { return m_revision; }  // changes whenever text() or evidence() does
     QByteArray evidence() const { return m_evidence; }
     // While a whole section is being answered, the characters written so far are
-    // laid over the text for display only. They are not checked: text(),
-    // evidence() and recovery() never contain them.
+    // laid over the text for display only: text(), evidence() and recovery() do not
+    // contain them. If the reply is interrupted, those that fit are taken over.
     static constexpr char DraftMark = 'D';
     struct Draft {
         QString text;         // the section, with the characters written so far
@@ -238,6 +239,7 @@ public:
     }
 signals:
     void changed();
+    void aboutToReset();  // the last chance to save the work
     // One service finished a reply, complete or not; receivedText() keeps only the latest.
     void replyReceived(const QString& text);
 private:
@@ -257,6 +259,9 @@ private:
         bool truncated = false;  // a reply hit the output limit: split if none succeeds
         int voted = 0;           // replies combined into result
         std::optional<Draft> draft;  // shown while Running
+        // What an interrupted reply had written, checked against the surviving bytes. It
+        // stands in for the local text, of the same length, until a complete reply replaces it.
+        std::optional<mojibake::LossyRecovery> partial;
     };
     void dispatch();
     void dispatchReview();
@@ -282,7 +287,10 @@ private:
     void settleChunk(int index);
     void settleIdleChunks();  // after the queue stopped: use the replies there are
     void acceptChunk(int index, const mojibake::LossyRecovery& result);
-    static void suspendChunk(Chunk& chunk);  // back to the queue, keeping its verified replies
+    void suspendChunk(Chunk& chunk);  // back to the queue, keeping its verified replies and what was written
+    // The characters of the draft that fit, on top of an earlier partial result.
+    std::optional<mojibake::LossyRecovery> partialOf(const Chunk& chunk) const;
+    static const mojibake::LossyRecovery* resultOf(const Chunk& chunk);  // null: the local text stands
     bool splitChunk(int index);
     bool acceptsChunk(int index, const mojibake::LossyRecovery& result) const;
     void rebuild();
