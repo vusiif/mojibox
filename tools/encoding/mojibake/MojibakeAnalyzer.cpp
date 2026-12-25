@@ -4,6 +4,38 @@
 #include "LossyGbkRecovery.h"
 #include <algorithm>
 namespace mojibake {
+// Sets the verdict from the best candidate, and puts the text itself first if nothing beats it.
+static void judge(Result& result) {
+    const auto& input = result.original;
+    const double originalScore = CandidateScorer::score(Candidate{.text = input, .path = {}});
+    const double gain = result.candidates.first().score - originalScore;
+    const bool partial = std::ranges::any_of(result.candidates.first().path, [](const auto& step) { return step.partial || step.lossy; });
+    result.possibleLoss = result.possibleLoss || partial;
+    result.likelyMojibake = result.candidates.first().text != input && (gain >= 8 || partial) &&
+                          result.candidates.first().anomalies < CandidateScorer::anomalies(input);
+    if (!result.likelyMojibake) {
+        if (auto it = std::ranges::find_if(result.candidates, [&](const auto& c) { return c.text == input; }); it != result.candidates.end())
+            std::rotate(result.candidates.begin(), it, it + 1);
+    } else if (!result.possibleLoss) {
+        const double gap = result.candidates.size() > 1 ? result.candidates[0].score - result.candidates[1].score : 100;
+        result.confidence = gap >= 8 && gain >= 20 && result.candidates[0].reversible ? Confidence::High : Confidence::Medium;
+    }
+    result.candidates = result.candidates.mid(0, 5);
+}
+Result MojibakeAnalyzer::reconstructed(const std::shared_ptr<const LossyRecovery>& recovery) {
+    Candidate c{.text = recovery->text, .path = {Transformation{.encodeAs = Encoding::Utf8, .decodeAs = Encoding::Gbk, .segmented = false, .partial = false, .lossy = true}}};
+    c.reversible = false;
+    c.evidence = recovery->evidence;
+    c.lossy = recovery;
+    c.anomalies = CandidateScorer::anomalies(c.text);
+    c.score = lossyScore(c.text, recovery->partial, recovery->unknown);
+    Candidate original{.text = recovery->source, .path = {}};
+    original.score = CandidateScorer::score(original);
+    original.anomalies = CandidateScorer::anomalies(original.text);
+    Result result{.original = recovery->source, .candidates = {c, original}, .possibleLoss = true, .generated = 2};
+    judge(result);
+    return result;
+}
 // Lossy conversions write one '?' per unrepresentable character. A run of two or
 // more counts as possible loss unless it reads as emphatic punctuation: it follows
 // a letter or CJK character and ends the text or is followed by whitespace.
@@ -33,49 +65,23 @@ Result MojibakeAnalyzer::analyze(const QString& input, const Cancellation& cance
     if (input.isEmpty()) return result;
     // GBK bytes that were read as UTF-8 lost every byte that was not valid UTF-8.
     // Re-encoding cannot reach that text; rebuild the bytes instead.
-    std::optional<Candidate> lossy;
+    std::shared_ptr<const LossyRecovery> lossy;
     if (LossyGbkRecovery::applicable(input)) {
         const auto recovery = LossyGbkRecovery::recover(input, cancel, progress);
         if (recovery.cancelled || (cancel && cancel->load())) { result.cancelled = true; result.candidates.clear(); return result; }
         if (recovery.success && recovery.exact + recovery.partial > 0) {
-            Candidate c{.text = recovery.text, .path = {Transformation{.encodeAs = Encoding::Utf8, .decodeAs = Encoding::Gbk, .segmented = false, .partial = false, .lossy = true}}};
-            c.reversible = false;
-            c.evidence = recovery.evidence;
-            c.lossy = std::make_shared<const LossyRecovery>(recovery);
-            c.anomalies = CandidateScorer::anomalies(c.text);
-            c.score = lossyScore(c.text, recovery.partial, recovery.unknown);
-            lossy = c;
+            lossy = std::make_shared<const LossyRecovery>(recovery);
         }
     }
     // A reconstruction is the only candidate that explains the replacement pattern.
     // Whole-string conversions of such text merely re-encode U+FFFD (锟斤拷, 占쏙옙,
     // ï¿½...) and can look clean to the scorer, so they are not searched at all.
-    if (lossy) {
-        Candidate original{.text = input, .path = {}};
-        original.score = CandidateScorer::score(original);
-        original.anomalies = CandidateScorer::anomalies(input);
-        result.candidates = {*lossy, original};
-        result.generated = 2;
-    } else {
-        result.candidates = CandidateGenerator::generate(input, cancel, result.searchLimited);
-        result.generated = result.candidates.size();
-        if (cancel && cancel->load()) { result.cancelled = true; result.candidates.clear(); return result; }
-        std::ranges::stable_sort(result.candidates, [](const auto& a, const auto& b) { return a.score > b.score; });
-    }
-    const double originalScore = CandidateScorer::score(Candidate{.text = input, .path = {}});
-    const double gain = result.candidates.first().score - originalScore;
-    const bool partial = std::ranges::any_of(result.candidates.first().path, [](const auto& step) { return step.partial || step.lossy; });
-    result.possibleLoss = result.possibleLoss || partial;
-    result.likelyMojibake = result.candidates.first().text != input && (gain >= 8 || partial) &&
-                          result.candidates.first().anomalies < CandidateScorer::anomalies(input);
-    if (!result.likelyMojibake) {
-        if (auto it = std::ranges::find_if(result.candidates, [&](const auto& c) { return c.text == input; }); it != result.candidates.end())
-            std::rotate(result.candidates.begin(), it, it + 1);
-    } else if (!result.possibleLoss) {
-        const double gap = result.candidates.size() > 1 ? result.candidates[0].score - result.candidates[1].score : 100;
-        result.confidence = gap >= 8 && gain >= 20 && result.candidates[0].reversible ? Confidence::High : Confidence::Medium;
-    }
-    result.candidates = result.candidates.mid(0, 5);
+    if (lossy) return reconstructed(lossy);
+    result.candidates = CandidateGenerator::generate(input, cancel, result.searchLimited);
+    result.generated = result.candidates.size();
+    if (cancel && cancel->load()) { result.cancelled = true; result.candidates.clear(); return result; }
+    std::ranges::stable_sort(result.candidates, [](const auto& a, const auto& b) { return a.score > b.score; });
+    judge(result);
     return result;
 }
 }

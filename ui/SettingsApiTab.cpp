@@ -3,6 +3,7 @@
 #include "UiTheme.h"
 #include "services/AppSettings.h"
 
+#include <ElaCheckBox.h>
 #include <ElaComboBox.h>
 #include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
@@ -49,6 +50,18 @@ SettingsApiTab::SettingsApiTab(AppSettings& settings, QWidget* parent)
         }
         layout->addWidget(buildApiForm(form(api), api, api == Api::Text ? "ai" : "voice", cfg));
     }
+    auto* card = new QFrame(this);
+    ui::styleCard(card);
+    auto* box = new QVBoxLayout(card);
+    box->setContentsMargins(18, 18, 18, 18);
+    m_historyTitle = ui::label({}, 13, ui::Tone::Primary, card);
+    m_historyInfo = ui::label({}, 10, ui::Tone::Secondary, card);
+    m_history = new ElaCheckBox(card);
+    m_history->setObjectName("keepRepairHistory");
+    m_history->setChecked(m_settings.keepsRepairHistory());
+    for (QWidget* part : std::initializer_list<QWidget*>{m_historyTitle, m_historyInfo, m_history}) box->addWidget(part);
+    connect(m_history, &QCheckBox::toggled, &m_settings, &AppSettings::setKeepsRepairHistory);
+    layout->addWidget(card);
     layout->addStretch(1);
 }
 
@@ -238,6 +251,9 @@ void SettingsApiTab::modelsListed(const Api api, const QStringList& listed)
 
 void SettingsApiTab::retranslate()
 {
+    m_historyTitle->setText(tr("Mojibake repair history"));
+    m_historyInfo->setText(tr("Finished parts of an AI repair are kept on this computer, encrypted for your Windows account, so that closing the window does not lose them. Nothing is deleted automatically: use “History” in Mojibake Repair. Turning this off keeps the entries there are."));
+    m_history->setText(tr("Keep AI repairs"));
     m_text.title->setText(tr("AI API (OpenAI compatible)"));
     m_text.info->setText(tr("Used by the text AI tools. Requests are sent only when you click an AI button. The API key is encrypted for your Windows account."));
     m_voice.title->setText(tr("Voice API (MiMo VoiceDesign)"));

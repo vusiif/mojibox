@@ -8,6 +8,7 @@
 #include <memory>
 #include "TestHttpServer.h"
 #include "MojibakeAi.h"
+#include "RepairHistory.h"
 #include "services/AppSettings.h"
 
 namespace {
@@ -994,6 +995,35 @@ void TestAiRefinement::deepGuessStopsAndGoesOn() {
     const int left = ai.guessCount();
     QVERIFY2(left > 0 && left < all, qPrintable(QString("%1 of %2").arg(left).arg(all)));
     QCOMPARE(garbled(ai.guessText()), local->source);
+    // Kept on disk and taken up again: sections that failed, the guess and where it stopped.
+    const auto state = ai.saveState();
+    if (RepairHistory history(dir.filePath("history")); history.usable()) {
+        history.save({.summary = {.id = "one", .created = QDateTime::currentDateTime(), .updated = QDateTime::currentDateTime(), .title = "title"}, .state = state});
+        const auto record = history.load("one");
+        QVERIFY(record); QCOMPARE(record->state, state); QCOMPARE(record->summary.title, QString("title"));
+        QVERIFY(history.stored("one"));
+        // A damaged file is listed, so that it can be deleted, but not opened.
+        QFile broken(dir.filePath("history/two.repair")); QVERIFY(broken.open(QIODevice::WriteOnly)); broken.write("TBR1 nonsense"); broken.close();
+        QCOMPARE(history.list().size(), 2);
+        QVERIFY(!history.load("two"));
+        QCOMPARE(history.clear(), 0); QVERIFY(history.list().isEmpty()); QVERIFY(!history.stored("one"));
+    }
+    {
+        MojibakeAi later(&settings);
+        QVERIFY(later.restoreState(state));
+        QCOMPARE(later.text(), ai.text()); QCOMPARE(later.evidence(), ai.evidence());
+        QCOMPARE(later.guessText(), ai.guessText()); QCOMPARE(later.guessCount(), left); QCOMPARE(later.guessSections(), ai.guessSections());
+        QCOMPARE(later.guessExplanation().size() + 1, ai.guessExplanation().size());  // only how the last run ended is gone
+        QCOMPARE(later.saveState(), state);
+        // Text that no longer fits the damaged text is refused, and nothing changes.
+        auto changed = state;
+        auto damaged = changed[QStringLiteral("local")].toMap();
+        auto bytes = damaged[QStringLiteral("bytes")].toByteArray(); bytes[0] = bytes[0] == 'a' ? 'b' : 'a';
+        damaged[QStringLiteral("bytes")] = bytes; changed[QStringLiteral("local")] = damaged;
+        QVERIFY(!later.restoreState(changed)); QCOMPARE(later.text(), ai.text());
+        changed = state; auto chunks = changed[QStringLiteral("chunks")].toArray(); chunks.removeLast(); changed[QStringLiteral("chunks")] = chunks;
+        QVERIFY(!later.restoreState(changed)); QVERIFY(!later.restoreState({})); QCOMPARE(later.guessText(), ai.guessText());
+    }
     mode = Hold;
     ai.guess();
     QTRY_COMPARE_WITH_TIMEOUT(asked, 3, 10000);
@@ -1087,6 +1117,19 @@ void TestAiRefinement::voteSurvivesFailuresAndResumes() {
     QVERIFY(!ai.busy());
     server.hold = false;
     server.onRequest = [&](const QByteArray&) { server.response = sectionReply(VoteTruth); };
+    {
+        // The same after the program was closed in between.
+        MojibakeAi later(&settings);
+        QVERIFY(later.restoreState(ai.saveState()));
+        QCOMPARE(later.refinementMode(), MojibakeAi::RefinementMode::WholeSection); QCOMPARE(later.attempts(), 3);
+        QVERIFY(later.refinementIncomplete()); QCOMPARE(later.source(), local->source);
+        const int already = server.requests;
+        later.refine(later.local());
+        QTRY_VERIFY_WITH_TIMEOUT(!later.busy(), 10000);
+        QCOMPARE(server.requests - already, 1);
+        QCOMPARE(later.text(), VoteTruth);
+        QVERIFY(later.explanation().join('\n').contains("combine 3"));
+    }
     const int sent = server.requests;
     ai.refine(local);
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);

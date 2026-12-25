@@ -6,6 +6,7 @@
 #include <memory>
 #include "FoundSourceDialog.h"
 #include "RecoveryOperation.h"
+#include "RepairHistory.h"
 class AppSettings;
 class ElaPushButton;
 class ElaPlainTextEdit;
@@ -20,16 +21,23 @@ class DiagnosticReportWidget;
 class RecoveryWorkspace;
 class MojibakeAi;
 class MojibakeAiPanel;
+class RepairKeeper;
 class TextFileRecoveryPage : public QWidget {
     Q_OBJECT
 public:
-    explicit TextFileRecoveryPage(QWidget* parent = nullptr, AppSettings* settings = nullptr);
+    explicit TextFileRecoveryPage(QWidget* parent = nullptr, AppSettings* settings = nullptr, RepairHistory* history = nullptr);
     ~TextFileRecoveryPage() override;
     void openFile(const QString& path);
+    void openRecord(const RepairRecord& record);
     void exportCopy(const QString& destination);
     QString fileName() const;
     bool aiBusy() const;
+    bool busy() const { return m_analyzing || m_exporting || aiBusy(); }
+    bool aiWorkStored() const;  // in the history
     bool hasUnsavedAiResult() const;
+signals:
+    // The file of a repair from the history no longer has the damaged text it had.
+    void sourceChanged(const RepairRecord& record);
 protected:
     void changeEvent(QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -48,6 +56,8 @@ private:
     void aiChanged();
     void updateAiControls();
     bool lossyTop() const;
+    bool restore(const RepairRecord& record);
+    QString plainText() const;  // what the user would see when opening the file
     std::optional<mojibake::Encoding> forcedEncoding() const;
     mojibake::Encoding outputEncoding() const;
     ui::ToolFrame* m_frame;
@@ -66,6 +76,8 @@ private:
     DiagnosticReportWidget* m_report;
     MojibakeAi* m_ai;
     MojibakeAiPanel* m_aiPanel;
+    RepairKeeper* m_keeper = nullptr;
+    std::optional<RepairRecord> m_reopen;  // waits for the file to be read
     QFutureWatcher<mojibake::FileResult> m_analysis;
     QFutureWatcher<mojibake::SaveResult> m_export;
     // Until the result is taken over. QFutureWatcher::isRunning() ends earlier, when

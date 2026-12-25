@@ -5,6 +5,7 @@
 #include <QWidget>
 
 class AppSettings;
+class ElaCheckBox;
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPushButton;
@@ -53,6 +54,9 @@ private:
     AppSettings& m_settings;
     ApiForm m_text;
     ApiForm m_voice;
+    QLabel* m_historyTitle = nullptr;
+    QLabel* m_historyInfo = nullptr;
+    ElaCheckBox* m_history = nullptr;
     QString m_voiceSavedUrl;
     bool m_voiceKeyEdited = false;
 };

@@ -1,6 +1,7 @@
 #pragma once
 #include "LossyGbkRecovery.h"
 #include "ai/AiService.h"
+#include <QCborMap>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -164,6 +165,7 @@ public:
     static constexpr int VoteAttempts = 3;
     static constexpr int MaxAttempts = 5;
     void setAttempts(int attempts);
+    int chosenAttempts() const { return m_attempts; }
     int attempts() const { return m_mode == RefinementMode::WholeSection ? m_attempts : 1; }
     void cancel();
     void reset();  // cancel and forget any result
@@ -172,6 +174,19 @@ public:
     void setKept(const QString& text);
     // There is wording from the AI that the user would lose.
     bool hasUnkeptResult() const;
+    // There is a checked reply, a suggestion or a guess: something that was paid for.
+    bool hasWork() const;
+    quint64 workRevision() const { return m_revision + m_guessRevision + m_work; }  // changes whenever saveState() may
+    // The whole repair, to be continued after the program was closed. Empty without work.
+    // restoreState() accepts only what still fits the damaged text; otherwise nothing changes.
+    QCborMap saveState() const;
+    bool restoreState(const QCborMap& state);
+    static QString savedSource(const QCborMap& state);
+    // The reconstruction being refined: refine() continues only with this very one.
+    std::shared_ptr<const mojibake::LossyRecovery> local() const { return m_refining ? m_local : nullptr; }
+    QString source() const { return m_refining && m_local ? m_local->source : m_original; }  // the damaged text
+    int sectionsDone() const { return m_done; }
+    int sectionsNeeded() const { return m_needed; }
     bool refined() const { return m_refining; }
     // Stopped before every section was asked: refine() continues with the rest.
     bool refinementIncomplete() const { return !m_busy && m_refining && m_done + m_failed < m_needed; }
@@ -275,6 +290,7 @@ private:
     void updateDrafts();
     void stopOnRepeatedFailures(const QString& error);
     void updateStatus();
+    QString refinementSummary() const;
     void finish();
     struct EstimateCache {
         std::weak_ptr<const mojibake::LossyRecovery> local;
@@ -298,6 +314,7 @@ private:
     std::shared_ptr<const mojibake::LossyRecovery> m_local;
     QStringList m_glossary;
     Suggestion m_reply;
+    QString m_original;  // what suggest() was asked about
     QString m_text, m_status, m_lastError;
     QString m_keptText, m_keptGuess;
     QString m_received;
@@ -315,6 +332,7 @@ private:
     QTimer m_ticker;
     mutable EstimateCache m_estimateCache;
     quint64 m_generation = 0, m_revision = 0, m_draftRevision = 0;
+    quint64 m_work = 0;  // changes that neither m_revision nor m_guessRevision counts
     bool m_drafting = false;
     int m_done = 0, m_failed = 0, m_needed = 0, m_verifying = 0;
     int m_characters = 0;

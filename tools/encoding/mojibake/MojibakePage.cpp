@@ -6,6 +6,8 @@
 #include "LossyGbkRecovery.h"
 #include "MojibakeAi.h"
 #include "MojibakeAiPanel.h"
+#include "RepairHistoryDialog.h"
+#include "RepairKeeper.h"
 #include "RecoveryWorkspace.h"
 #include "TextFileRecoveryPage.h"
 #include "BatchFileRecoveryPage.h"
@@ -28,6 +30,7 @@
 #include <QTextDocument>
 #include <QVBoxLayout>
 #include <QDialog>
+#include <QDir>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -163,6 +166,8 @@ QStringList MojibakePage::processLines(const Candidate& candidate, const int exa
 MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     : ToolPage(parent), m_ai(new MojibakeAi(settings, this)), m_analysisProgress(std::make_shared<std::atomic_int>(0)), m_settings(settings) {
     setObjectName("mojibakePage");
+    m_history = new RepairHistory(settings ? QDir(settings->settingsDirectory()).filePath(QStringLiteral("repair-history")) : QString(), this);
+    m_keeper = new RepairKeeper(m_ai, m_history, settings, {}, this);
     m_clipboardWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
     m_pages = new QStackedWidget(this); m_pages->setObjectName("mojibakeSources");
     m_frame = new ui::ToolFrame(this, m_pages);
@@ -170,9 +175,16 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     for (const auto* name : {"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"}) m_modes->add(name);
     m_modes->onChanged = [this](const int mode) { ui::crossFade(m_pages, [this, mode] { m_pages->setCurrentIndex(mode); }); };
     m_frame->setMode(m_modes);
+    m_historyButton = ui::flatButton(this, "mojibakeHistory", ElaIconType::ClockRotateLeft);
+    m_historyButton->setVisible(m_history->usable());
+    m_frame->addAction(m_historyButton);
+    connect(m_historyButton, &QPushButton::clicked, this, &MojibakePage::openHistory);
 
     m_pages->addWidget(makeTextPage());
-    m_filePage = new TextFileRecoveryPage(m_pages, settings);
+    m_filePage = new TextFileRecoveryPage(m_pages, settings, m_history);
+    connect(m_filePage, &TextFileRecoveryPage::sourceChanged, this, [this](const RepairRecord& record) {
+        openRecord(record, tr("The file is gone or has changed since, so its damaged text was opened here instead."));
+    });
     m_pages->addWidget(m_filePage);
     m_batchPage = new BatchFileRecoveryPage(m_pages);
     m_pages->addWidget(m_batchPage);
@@ -200,6 +212,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         m_result = m_watcher.result();
         m_workspace->select(0);
         showResult();
+        if (const auto record = std::exchange(m_reopen, {}); record && !m_result.candidates.isEmpty()) m_keeper->restore(*record);
     });
     MojibakePage::retranslate();
 }
@@ -299,7 +312,7 @@ void MojibakePage::invalidate() {
     m_ai->reset();
     m_stale = true; m_copied = false;
     if (m_cancellation) m_cancellation->store(true);
-    m_result = {}; m_found.reset(); m_editing = false;
+    m_result = {}; m_found.reset(); m_editing = false; m_reopen.reset(); m_note.clear();
     m_details->setChecked(false);
     if (!m_analyzing) showResult();
     else {
@@ -356,6 +369,7 @@ void MojibakePage::showResult() {
     else if (!m_result.likelyMojibake) status = tr("No reliable improvement found. The original text is retained; alternatives may be incorrect.");
     else if (m_result.confidence == Confidence::High) status = tr("High confidence candidate. Check the meaning before using it.");
     else status = tr("Possible recovery. Several encodings may explain the same bytes; compare the candidates.");
+    if (!m_note.isEmpty()) status = m_note;
     if (m_copied) status += " " + tr("Copied to clipboard.");
     m_textFrame->setStatus(status);
     m_details->setEnabled(!m_result.candidates.isEmpty());
@@ -374,11 +388,37 @@ void MojibakePage::copyResult() {
     if (m_copied) m_ai->setKept(m_workspace->selected() == RecoveryWorkspace::FoundSlot && m_found && m_found->overAi ? m_ai->text() : text);
     showResult();
 }
+void MojibakePage::openHistory() {
+    const bool busy = m_analyzing || m_ai->busy() || m_filePage->busy();
+    QPointer<MojibakePage> safeThis(this);
+    const auto record = RepairHistoryDialog::ask(this, m_history, m_settings,
+        busy ? tr("Something is still running. Wait for it or cancel it before opening an entry.") : QString());
+    if (!safeThis || !record || m_analyzing || m_ai->busy() || m_filePage->busy()) return;
+    if (record->summary.path.isEmpty()) openRecord(*record);
+    else { selectMode(1); m_filePage->openRecord(*record); }
+}
+void MojibakePage::openRecord(const RepairRecord& record, const QString& note) {
+    selectMode(0);
+    const auto source = MojibakeAi::savedSource(record.state);
+    m_input->setPlainText(source);
+    invalidate();
+    if (!record.summary.needed) { analyze(); m_reopen = record; m_note = note; return; }
+    m_submitted = source; m_stale = false;
+    if (!m_keeper->restore(record)) { m_note = tr("This entry could not be opened: it does not fit its damaged text."); showResult(); return; }
+    m_result = MojibakeAnalyzer::reconstructed(m_ai->local());
+    m_note = note;
+    showResult();
+    m_workspace->select(RecoveryWorkspace::AiSlot);
+}
 QList<ToolPage::Unfinished> MojibakePage::unfinished() const {
     QList<Unfinished> parts;
-    if (m_ai->busy()) parts << Unfinished{tr("Pasted text: the AI is still working. What it has done so far will be lost."), true};
-    else if (m_ai->hasUnkeptResult()) parts << Unfinished{tr("Pasted text: the AI result was not copied and will be lost.")};
-    if (m_filePage->aiBusy()) parts << Unfinished{tr("Text file %1: the AI is still working. What it has done so far will be lost.").arg(m_filePage->fileName()), true};
+    const auto working = [](const bool stored) {
+        return stored ? tr("the AI is still working. What is finished stays in the history and can be continued; the part it is working on will be lost.")
+                      : tr("the AI is still working. What it has done so far will be lost.");
+    };
+    if (m_ai->busy()) parts << Unfinished{tr("Pasted text: %1").arg(working(m_keeper->stored())), true};
+    else if (m_ai->hasUnkeptResult() && !m_keeper->stored()) parts << Unfinished{tr("Pasted text: the AI result was not copied and will be lost.")};
+    if (m_filePage->aiBusy()) parts << Unfinished{tr("Text file %1: %2").arg(m_filePage->fileName(), working(m_filePage->aiWorkStored())), true};
     else if (m_filePage->hasUnsavedAiResult()) parts << Unfinished{tr("Text file %1: the AI result was not saved and will be lost.").arg(m_filePage->fileName())};
     const auto copying = tr("%1: the copy is still being written. It will stop halfway, and the files written so far stay in the target folder.");
     if (m_batchPage->exporting()) parts << Unfinished{copying.arg(tr("Batch files")), true};
@@ -436,7 +476,7 @@ void MojibakePage::requestFoundSource() {
     showSelection();
 }
 void MojibakePage::aiChanged() {
-    if (m_ai->busy()) m_copied = false;  // the news is what the AI does now
+    if (m_ai->busy()) { m_copied = false; m_note.clear(); }  // the news is what the AI does now
     if (m_ai->revision() != m_aiRevision) {
         const bool first = !m_workspace->card(RecoveryWorkspace::AiSlot)->isEnabled();
         refreshCards();
@@ -461,7 +501,7 @@ void MojibakePage::updateAiControls() {
         .canSuggest = !m_result.candidates.isEmpty(),
         .lossy = lossyTop ? m_result.candidates.first().lossy : nullptr,
         .editing = m_editing,
-        .localNews = m_copied,
+        .localNews = m_copied || !m_note.isEmpty(),
     });
     arrange();
 }
@@ -494,6 +534,7 @@ bool MojibakePage::eventFilter(QObject* watched, QEvent* event) {
 }
 void MojibakePage::retranslate() {
     m_frame->setTitle(tr("Mojibake Repair"), tr("Recover text that was saved or opened with the wrong encoding. Local analysis stays offline; AI is used only when you click it."));
+    m_historyButton->setText(tr("History")); m_historyButton->setToolTip(tr("AI repairs kept on this computer"));
     const std::pair<QString, QString> modes[]{{tr("Pasted text"), {}}, {tr("Text file"), {}}, {tr("Batch files"), {}},
         {tr("Names"), tr("File and folder names")}, {tr("ZIP"), tr("ZIP archive")}, {tr("Clipboard"), {}}};
     for (int i = 0; const auto& [text, tip] : modes) { m_modes->setText(i, text); m_modes->button(i)->setToolTip(tip); ++i; }

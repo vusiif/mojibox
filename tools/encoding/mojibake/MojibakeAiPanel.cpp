@@ -189,11 +189,16 @@ QString MojibakeAiPanel::hint(const State& state, const int chunks, const QStrin
 
 void MojibakeAiPanel::update(const State& state) {
     m_lastState = state;
+    // A repair opened from the history brings its own settings along.
+    for (const auto& [combo, value] : {std::pair(m_mode, static_cast<int>(m_ai->refinementMode())), std::pair(m_attempts, m_ai->chosenAttempts())})
+        if (const int at = combo->findData(value); at >= 0 && at != combo->currentIndex()) { const QSignalBlocker blocker(combo); combo->setCurrentIndex(at); }
     const bool configured = m_ai->configured();
     const bool busy = m_ai->busy();
     const bool lossyTop = state.lossy != nullptr;
     const bool ready = configured && !state.analyzing;
-    const int chunks = lossyTop ? m_ai->cachedChunkCount(state.lossy) : 0;
+    // Going on with a repair sends only what is not finished.
+    const bool goingOn = lossyTop && m_ai->local() == state.lossy && m_ai->refinementIncomplete();
+    const int chunks = goingOn ? m_ai->sectionsNeeded() - m_ai->sectionsDone() : lossyTop ? m_ai->cachedChunkCount(state.lossy) : 0;
     const auto config = m_ai->effectiveConfiguration();
     const auto reasoningOptions = configured ? ai::AiService::reasoningEfforts(config) : QStringList{};
     const auto selectedReasoning = configured ? ai::AiService::effectiveReasoningOption(config) : QString();

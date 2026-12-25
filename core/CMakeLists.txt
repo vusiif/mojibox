@@ -18,6 +18,7 @@ add_library(ToolboxCore STATIC
     tool/ToolPage.h tool/ToolPage.cpp
     tool/ToolDescriptor.h tool/ToolRegistry.h tool/ToolRegistry.cpp
     services/AppSettings.h services/AppSettings.cpp
+    services/DataProtection.h services/DataProtection.cpp
     theme/ThemeColorMath.h theme/ThemeColorMath.cpp
     theme/ThemeManifest.h theme/ThemeManifest.cpp
     theme/ThemePackage.h theme/ThemePackage.cpp

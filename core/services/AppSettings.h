@@ -46,6 +46,9 @@ public:
     void setActiveAccentId(const QString& accentId);
     QString progressBarStyle() const;
     void setProgressBarStyle(const QString& styleId);
+    // Whether AI repairs of the mojibake tool are kept on this computer (RepairHistory).
+    bool keepsRepairHistory() const;
+    void setKeepsRepairHistory(bool keep);
     QString settingsDirectory() const;
     QString themesDirectory() const;
     static constexpr qint64 MaxNavigationBytes = 512 * 1024;
@@ -72,6 +75,7 @@ signals:
     void themePreferenceChanged();
     void activeThemeChanged();
     void progressBarStyleChanged();
+    void repairHistoryChanged();
     void navigationConfigChanged();
     void localeChanged();
     void recentToolsChanged();

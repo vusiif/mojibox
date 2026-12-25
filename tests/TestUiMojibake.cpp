@@ -15,6 +15,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
+#include <QCheckBox>
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QSet>
@@ -34,6 +35,8 @@
 
 #include "TestHttpServer.h"
 #include "MainWindow.h"
+#include "RepairHistory.h"
+#include <functional>
 #include "LazyToolPage.h"
 #include <memory>
 #include "SettingsPage.h"
@@ -512,6 +515,7 @@ void TestUi::closingAsksBeforeWorkIsLost()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("close.ini")); QVERIFY(settings.setLocale("zh_CN"));
     settings.setLastPage("encoding.mojibake");
+    settings.setKeepsRepairHistory(false);  // see repairsAreKeptAndContinued()
     TestHttpServer server;
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
     const QString truth = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板娘正在收拾柜台。");
@@ -606,6 +610,181 @@ void TestUi::closingAsksBeforeWorkIsLost()
     QElapsedTimer timer; timer.start();
     window.reset();
     QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
+}
+void TestUi::repairsAreKeptAndContinued()
+{
+    if (!RepairHistory(".").usable()) QSKIP("Encryption for the user account is only available on Windows");
+    QTemporaryDir dir; AppSettings settings(dir.filePath("keep.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    const auto mode = eTheme->getThemeMode();
+    const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
+    QString truth;
+    const QString passage = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯，老板娘正在收拾柜台。\n");
+    while (truth.size() < 5 * MojibakeAi::SectionCharacters) truth += passage;
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const QByteArray damagedBytes = QString(utf8(gbk(truth))).toUtf8();
+    const QString damaged = QString::fromUtf8(damagedBytes);
+    // Answers each section with as many original paragraphs as it has.
+    int answers = 1000;
+    server.onRequest = [&](const QByteArray& body) {
+        const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
+        const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+        server.hold = answers-- <= 0;
+        server.response = TestHttpServer::success(passage.repeated(request.value("paragraphs").toInt()));
+    };
+    const auto historyDir = QDir(settings.settingsDirectory()).filePath("repair-history");
+    const auto files = [&] { return QDir(historyDir).entryList({"*.repair"}, QDir::Files); };
+    // Opens the history, does something with it and returns once it is closed.
+    const auto history = [](MojibakePage& page, const std::function<void(QDialog*)>& use) {
+        bool done = false;
+        QTimer watch; watch.setInterval(20);
+        connect(&watch, &QTimer::timeout, &watch, [&] {
+            auto* dialog = page.findChild<QDialog*>("repairHistory");
+            if (done || !dialog || !dialog->isVisible()) return;
+            done = true; use(dialog);
+            if (dialog->isVisible() && dialog->result() != QDialog::Accepted) dialog->reject();
+        });
+        watch.start();
+        page.findChild<QPushButton*>("mojibakeHistory")->click();
+        return done;
+    };
+    const auto openFirst = [](QDialog* dialog) { dialog->findChild<QPushButton*>("repairHistoryOpen")->click(); };
+    const auto makePage = [&] {
+        auto page = std::make_unique<MojibakePage>(nullptr, &settings);
+        page->setAttribute(Qt::WA_DontShowOnScreen); page->resize(1100, 800); page->show();
+        return page;
+    };
+    const auto start = [&](MojibakePage& page, const QString& text) {
+        page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(text);
+        page.findChild<QPushButton*>("mojibakeAnalyze")->click();
+        auto* ask = page.findChild<QAction*>("mojibakeAiAnalyze");
+        if (!QTest::qWaitFor([&] { return ask->isVisible() && ask->isEnabled() && page.findChild<QWidget*>("mojibakeOutput")->isVisible(); }, 60000)) return false;
+        ask->trigger();
+        return true;
+    };
+    int sections = 0;
+    {
+        // The page goes away while two sections are finished and the others are under way.
+        auto page = makePage();
+        QVERIFY(history(*page, [](QDialog* dialog) {
+            QVERIFY(!dialog->findChild<QPushButton*>("repairHistoryOpen")); QVERIFY(!dialog->findChild<QPushButton*>("repairHistoryClear")->isEnabled());
+        }));
+        answers = 2;
+        QVERIFY(start(*page, damaged));
+        auto* ai = page->findChild<MojibakeAi*>();
+        QTRY_COMPARE_WITH_TIMEOUT(ai->sectionsDone(), 2, 60000);
+        sections = ai->sectionsNeeded(); QVERIFY(sections > 3);
+        QVERIFY(ai->busy());
+        const auto lost = page->unfinished();
+        QCOMPARE(lost.size(), 1); QVERIFY(lost.first().running);
+        QVERIFY2(lost.first().text.contains(QString::fromUtf8("历史记录")), qPrintable(lost.first().text));
+        QCOMPARE(files().size(), 1);
+        QVERIFY(history(*page, [](QDialog* dialog) { QVERIFY(!dialog->findChild<QPushButton*>("repairHistoryOpen")->isEnabled()); }));
+    }
+    QFile kept(QDir(historyDir).filePath(files().first())); QVERIFY(kept.open(QIODevice::ReadOnly));
+    const auto stored = kept.readAll(); kept.close();
+    for (const auto& plain : {passage.left(8).toUtf8(), QByteArray(reinterpret_cast<const char*>(passage.utf16()), 16), QByteArray("test-only-key"), damagedBytes.left(20)}) QVERIFY(!stored.contains(plain));
+    {
+        auto page = makePage();
+        auto* ai = page->findChild<MojibakeAi*>();
+        server.requests = 0; answers = 1000;
+        QVERIFY(history(*page, [&](QDialog* dialog) {
+            const auto facts = dialog->findChild<QLabel*>("repairHistoryFacts")->text();
+            QVERIFY2(facts.contains(QString::fromUtf8("已修好 2/%1 段").arg(sections)), qPrintable(facts));
+            openFirst(dialog);
+        }));
+        QCOMPARE(server.requests, 0);
+        QCOMPARE(ai->sectionsDone(), 2); QVERIFY(ai->refinementIncomplete());
+        QCOMPARE(page->findChild<ElaPlainTextEdit*>("mojibakeInput")->toPlainText(), damaged);
+        QCOMPARE(page->findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), ai->text());
+        QVERIFY(page->unfinished().isEmpty());
+        QVERIFY(testui::saveUiShot(page.get(), "history-reopened.png"));
+        // Going on asks only for the sections that are missing, says so, and stays one entry.
+        QVERIFY(page->findChild<QPushButton*>("mojibakeAiMain")->text().contains(QString::number(sections - 2)));
+        page->findChild<QPushButton*>("mojibakeAiMain")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!ai->busy(), 60000);
+        QCOMPARE(server.requests, sections - 2); QCOMPARE(ai->sectionsDone(), sections);
+        QCOMPARE(ai->text(), truth);
+        QVERIFY(ai->hasUnkeptResult()); QVERIFY(page->unfinished().isEmpty());  // it is in the history
+        QCOMPARE(files().size(), 1);
+    }
+    const auto path = dir.filePath("damaged.txt");
+    {
+        // A file is opened again as a file, if it is still the same.
+        QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damagedBytes); file.close();
+        auto page = makePage();
+        auto* filePage = page->findChild<TextFileRecoveryPage*>();
+        filePage->openFile(path);
+        auto* ask = page->findChild<QAction*>("fileRecoveryAiAnalyze");
+        page->findChild<QPushButton*>("mojibakeFileMode")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(ask->isVisible() && ask->isEnabled(), 60000);
+        ask->trigger();
+        auto* ai = filePage->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly);
+        QTRY_VERIFY_WITH_TIMEOUT(ai->sectionsDone() == sections && !ai->busy(), 60000);
+        QVERIFY(page->unfinished().isEmpty());
+        QCOMPARE(files().size(), 2);
+    }
+    for (const bool gone : {false, true}) {
+        if (gone) { QFile file(path); QVERIFY(file.open(QIODevice::Append)); file.write("x"); file.close(); }
+        auto page = makePage();
+        server.requests = 0;
+        QVERIFY(history(*page, [&](QDialog* dialog) {
+            QVERIFY(dialog->findChild<QLabel*>("repairHistoryFacts")->text().contains("damaged.txt"));
+            openFirst(dialog);
+        }));
+        auto* filePage = page->findChild<TextFileRecoveryPage*>();
+        auto* fileAi = filePage->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly);
+        auto* textAi = page->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly);
+        QTRY_COMPARE_WITH_TIMEOUT((gone ? textAi : fileAi)->text(), truth, 60000);
+        QVERIFY(!(gone ? fileAi : textAi)->hasResult());
+        QTRY_COMPARE(filePage->isVisible(), !gone);
+        if (gone) QVERIFY(page->findChild<QLabel*>("mojibakeStatus")->isVisible() && page->findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("文件")));
+        QCOMPARE(server.requests, 0);
+    }
+    {
+        // An ordinary suggestion is kept too, and comes back with the local results.
+        const auto garbled = QString::fromLatin1(QString::fromUtf8("你好世界").toUtf8());
+        auto page = makePage();
+        auto* ai = page->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly);
+        server.onRequest = nullptr; server.response = TestHttpServer::success(QString::fromUtf8("你好世界")); server.hold = false;
+        QVERIFY(start(*page, garbled));
+        QTRY_VERIFY_WITH_TIMEOUT(ai->hasResult(), 10000);
+        QTRY_COMPARE(files().size(), 3); QVERIFY(page->unfinished().isEmpty());
+        page->findChild<QPushButton*>("mojibakeClear")->click(); QVERIFY(!ai->hasResult());
+        QVERIFY(history(*page, openFirst));
+        QTRY_COMPARE_WITH_TIMEOUT(ai->text(), QString::fromUtf8("你好世界"), 10000);
+        QCOMPARE(page->findChild<ElaPlainTextEdit*>("mojibakeInput")->document()->toRawText(), garbled);  // toPlainText() changes the no-break space
+        QCOMPARE(files().size(), 3);
+        for (const auto theme : {ElaThemeType::Light, ElaThemeType::Dark}) {
+            eTheme->setThemeMode(theme); QCoreApplication::processEvents();
+            QVERIFY(history(*page, [&](QDialog* dialog) { QVERIFY(testui::saveUiShot(dialog, theme == ElaThemeType::Light ? "history-light.png" : "history-dark.png")); }));
+        }
+        bool shown = false;
+        QTimer confirm; confirm.setInterval(20);
+        connect(&confirm, &QTimer::timeout, &confirm, [&] {
+            auto* dialog = page->findChild<QDialog*>("repairHistoryConfirm");
+            if (!dialog || !dialog->isVisible()) return;
+            if (!shown) { shown = true; testui::saveUiShot(dialog, "history-confirm.png"); dialog->findChild<QPushButton*>("dialogReject")->click(); return; }
+            dialog->findChild<QPushButton*>("repairHistoryConfirmed")->click();
+        });
+        confirm.start();
+        QVERIFY(history(*page, [&](QDialog* dialog) { dialog->findChild<QPushButton*>("repairHistoryDelete")->click(); }));
+        QVERIFY(shown); QCOMPARE(files().size(), 3);  // thought better of it
+        // Deleting one, then all. A result on show that is gone from the disk counts as unsaved again.
+        QVERIFY(history(*page, [&](QDialog* dialog) { dialog->findChild<QPushButton*>("repairHistoryDelete")->click(); }));
+        QCOMPARE(files().size(), 2); QCOMPARE(page->unfinished().size(), 1);
+        QVERIFY(history(*page, [&](QDialog* dialog) { dialog->findChild<QPushButton*>("repairHistoryClear")->click(); }));
+        QCOMPARE(files().size(), 0);
+    }
+    SettingsPage options(settings); options.setAttribute(Qt::WA_DontShowOnScreen); options.resize(900, 1200); options.show();
+    auto* keep = options.findChild<QCheckBox*>("keepRepairHistory"); QVERIFY(keep && keep->isChecked());
+    options.findChild<QPushButton*>("settingsTabApi")->click(); QVERIFY(testui::saveUiShot(&options, "history-settings.png"));
+    keep->click(); QVERIFY(!settings.keepsRepairHistory());
+    auto page = makePage();
+    QVERIFY(start(*page, damaged.left(600)));
+    QTRY_VERIFY_WITH_TIMEOUT(!page->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly)->busy(), 10000);
+    QCOMPARE(files().size(), 0); QCOMPARE(page->unfinished().size(), page->findChild<MojibakeAi*>(Qt::FindDirectChildrenOnly)->hasUnkeptResult() ? 1 : 0);
 }
 void TestUi::buttonsWrapInNarrowWindows()
 {

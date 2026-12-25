@@ -2,6 +2,91 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
     <context>
+        <name>RepairHistoryDialog</name>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Repair history</source>
+            <translation>修复历史</translation>
+        </message>
+        <message>
+            <source>Each part the AI finishes is kept here, so closing the window does not lose it.</source>
+            <translation>AI 每修好一段就存在这里，关掉窗口也不会丢。</translation>
+        </message>
+        <message>
+            <source>The history is turned off in Settings: new results are not kept.</source>
+            <translation>历史记录已在设置里关闭，新的结果不会保存。</translation>
+        </message>
+        <message>
+            <source>Entries are encrypted for your Windows account and stay until you delete them.</source>
+            <translation>内容已加密，只有你的 Windows 账户能打开；不会自动删除。</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Delete all</source>
+            <translation>全部删除</translation>
+        </message>
+        <message>
+            <source>Delete all repairs in the history? They cannot be restored.</source>
+            <translation>删除全部历史记录？删除后无法恢复。</translation>
+        </message>
+        <message>
+            <source>%1 entries could not be deleted. Another program may be using them.</source>
+            <translation>有 %1 条没能删除，可能正被别的程序占用。</translation>
+        </message>
+        <message>
+            <source>Cannot be read: damaged, or made by another Windows account</source>
+            <translation>无法读取：文件已损坏，或由别的 Windows 账户保存</translation>
+        </message>
+        <message>
+            <source>AI suggestion</source>
+            <translation>AI 建议</translation>
+        </message>
+        <message>
+            <source>All %1 sections repaired</source>
+            <translation>%1 段全部修好</translation>
+        </message>
+        <message>
+            <source>%1 of %2 sections repaired</source>
+            <translation>已修好 %1/%2 段</translation>
+        </message>
+        <message>
+            <source>with deep guess</source>
+            <translation>含深度猜测</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>打开</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <source>This entry could not be read.</source>
+            <translation>这条记录无法读取。</translation>
+        </message>
+        <message>
+            <source>Delete this repair from the history? It cannot be restored.</source>
+            <translation>删除这条历史记录？删除后无法恢复。</translation>
+        </message>
+        <message>
+            <source>Nothing here yet.</source>
+            <translation>还没有记录。</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n repair(s)</source>
+            <translation>
+                <numerusform>共 %n 条</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
         <name>ui::MoreOptions</name>
         <message>
             <source>More options</source>
@@ -2037,16 +2122,44 @@
     <context>
         <name>MojibakePage</name>
         <message>
-            <source>Pasted text: the AI is still working. What it has done so far will be lost.</source>
-            <translation>粘贴文本：AI 还在修复，已修好的部分会丢失。</translation>
+            <source>The file is gone or has changed since, so its damaged text was opened here instead.</source>
+            <translation>原文件已不在，或内容已改动，所以改在这里打开当时的乱码文本。</translation>
+        </message>
+        <message>
+            <source>Something is still running. Wait for it or cancel it before opening an entry.</source>
+            <translation>还有任务在进行。等它完成或先取消，才能打开记录。</translation>
+        </message>
+        <message>
+            <source>This entry could not be opened: it does not fit its damaged text.</source>
+            <translation>这条记录打不开：内容与当时的乱码文本对不上。</translation>
+        </message>
+        <message>
+            <source>the AI is still working. What is finished stays in the history and can be continued; the part it is working on will be lost.</source>
+            <translation>AI 还在修复。已修好的部分留在历史记录里，之后可以接着修；正在修的部分会丢失。</translation>
+        </message>
+        <message>
+            <source>the AI is still working. What it has done so far will be lost.</source>
+            <translation>AI 还在修复，已修好的部分会丢失。</translation>
+        </message>
+        <message>
+            <source>Pasted text: %1</source>
+            <translation>粘贴文本：%1</translation>
+        </message>
+        <message>
+            <source>Text file %1: %2</source>
+            <translation>文本文件 %1：%2</translation>
+        </message>
+        <message>
+            <source>History</source>
+            <translation>历史记录</translation>
+        </message>
+        <message>
+            <source>AI repairs kept on this computer</source>
+            <translation>保存在本机的 AI 修复结果</translation>
         </message>
         <message>
             <source>Pasted text: the AI result was not copied and will be lost.</source>
             <translation>粘贴文本：AI 结果还没复制，会丢失。</translation>
-        </message>
-        <message>
-            <source>Text file %1: the AI is still working. What it has done so far will be lost.</source>
-            <translation>文本文件 %1：AI 还在修复，已修好的部分会丢失。</translation>
         </message>
         <message>
             <source>Text file %1: the AI result was not saved and will be lost.</source>
@@ -10968,6 +11081,18 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
     </context>
     <context>
         <name>SettingsApiTab</name>
+        <message>
+            <source>Mojibake repair history</source>
+            <translation>乱码恢复的历史记录</translation>
+        </message>
+        <message>
+            <source>Finished parts of an AI repair are kept on this computer, encrypted for your Windows account, so that closing the window does not lose them. Nothing is deleted automatically: use “History” in Mojibake Repair. Turning this off keeps the entries there are.</source>
+            <translation>AI 修好的部分会加密保存在本机，只有你的 Windows 账户能打开，关掉窗口也不会丢。不会自动删除，请到乱码恢复的「历史记录」里清理。关闭后不再保存新的结果，已有的记录仍会保留。</translation>
+        </message>
+        <message>
+            <source>Keep AI repairs</source>
+            <translation>保存 AI 修复结果</translation>
+        </message>
         <message>
             <source>Model listing cancelled. You can enter a model ID manually.</source>
             <translation>模型获取已取消，仍可手动填写模型 ID。</translation>

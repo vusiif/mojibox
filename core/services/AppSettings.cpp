@@ -1,4 +1,5 @@
 #include "AppSettings.h"
+#include "DataProtection.h"
 #include <QApplication>
 #include <QLibraryInfo>
 #include <QSettings>
@@ -18,10 +19,6 @@
 #include <QUrl>
 #include <mutex>
 #include "theme/ThemeManifest.h"
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <dpapi.h>
-#endif
 
 namespace {
 // QTranslator::translate() of Qt 6.12.0 returns nothing when another thread is
@@ -306,6 +303,13 @@ void AppSettings::setProgressBarStyle(const QString& styleId)
     m_store->setValue("Appearance/progressBarStyle", clean);
     emit progressBarStyleChanged();
 }
+bool AppSettings::keepsRepairHistory() const { return m_store->value("Mojibake/repairHistory", true).toBool(); }
+void AppSettings::setKeepsRepairHistory(const bool keep)
+{
+    if (keepsRepairHistory() == keep) return;
+    m_store->setValue("Mojibake/repairHistory", keep);
+    emit repairHistoryChanged();
+}
 QString AppSettings::settingsDirectory() const
 {
     return m_settingsDir;
@@ -390,35 +394,20 @@ void AppSettings::clearNavigationConfig()
 }
 void AppSettings::sync() { m_store->sync(); }
 namespace {
-QString unprotectKey(QByteArray encrypted) {
-    QString key;
-#ifdef Q_OS_WIN
-    if (!encrypted.isEmpty()) {
-        DATA_BLOB input{.cbData = static_cast<DWORD>(encrypted.size()), .pbData = reinterpret_cast<BYTE*>(encrypted.data())}, output{};
-        if (CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)) {
-            key = QString::fromUtf8(reinterpret_cast<char*>(output.pbData), output.cbData);
-            SecureZeroMemory(output.pbData, output.cbData); LocalFree(output.pbData);
-        }
-    }
-#endif
+QString unprotectKey(const QByteArray& encrypted) {
+    auto bytes = protection::unprotect(encrypted);
+    const auto key = QString::fromUtf8(bytes);
+    bytes.fill('\0');
     return key;
 }
 // Empty key -> empty result. Returns false when a nonempty key cannot be protected.
 bool protectKey(const QString& key, QByteArray& encrypted) {
     encrypted.clear();
     if (key.isEmpty()) return true;
-#ifdef Q_OS_WIN
     auto bytes = key.toUtf8();
-    DATA_BLOB input{.cbData = static_cast<DWORD>(bytes.size()), .pbData = reinterpret_cast<BYTE*>(bytes.data())}, output{};
-    const auto success = CryptProtectData(&input, L"Toolbox API key", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output);
-    SecureZeroMemory(bytes.data(), bytes.size());
-    if (!success) return false;
-    encrypted = QByteArray(reinterpret_cast<char*>(output.pbData), output.cbData);
-    LocalFree(output.pbData);
-    return true;
-#else
-    return false; // Never fall back to storing plaintext credentials.
-#endif
+    encrypted = protection::protect(bytes, QStringLiteral("Toolbox API key"));
+    bytes.fill('\0');
+    return !encrypted.isEmpty();  // never fall back to storing plaintext credentials
 }
 }
 namespace {

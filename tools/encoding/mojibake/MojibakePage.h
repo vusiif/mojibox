@@ -2,6 +2,7 @@
 #include "tool/ToolPage.h"
 #include "FoundSourceDialog.h"
 #include "MojibakeCandidate.h"
+#include "RepairHistory.h"
 #include "ToolFrame.h"
 #include <QFutureWatcher>
 #include <QTimer>
@@ -20,6 +21,7 @@ class DiagnosticReportWidget;
 class RecoveryWorkspace;
 class MojibakeAi;
 class MojibakeAiPanel;
+class RepairKeeper;
 class TextFileRecoveryPage;
 class BatchFileRecoveryPage;
 class FilenameRecoveryPage;
@@ -57,6 +59,8 @@ private:
     void updateAiControls();
     void refreshCards();
     void selectMode(int index);
+    void openHistory();
+    void openRecord(const RepairRecord& record, const QString& note = {});
     bool openDroppedFile(const QMimeData* mime);
     QString inputText() const;
     QString selectedText() const;
@@ -80,12 +84,17 @@ private:
     DiagnosticReportWidget* m_report = nullptr;
     MojibakeAi* m_ai;
     MojibakeAiPanel* m_aiPanel = nullptr;
+    RepairHistory* m_history;
+    RepairKeeper* m_keeper;
+    std::optional<RepairRecord> m_reopen;  // a suggestion that waits for the local analysis
+    QPushButton* m_historyButton = nullptr;
     QFutureWatcher<mojibake::Result> m_watcher;
     mojibake::Cancellation m_cancellation;
     std::shared_ptr<std::atomic_int> m_analysisProgress;
     QTimer m_progressPoll;
     mojibake::Result m_result;
     QString m_submitted;
+    QString m_note;  // about an entry of the history, instead of the usual status
     std::optional<FoundSource> m_found;
     // Until the result is taken over. QFutureWatcher::isRunning() ends earlier, when
     // the worker is done but its result has not reached the page yet.

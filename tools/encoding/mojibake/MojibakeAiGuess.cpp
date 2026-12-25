@@ -383,6 +383,7 @@ void MojibakeAi::applyGuess(const QJsonObject& reply) {
             for (auto k = static_cast<size_t>(m_guessNext) + 1; k < m_guessQueue.size(); ++k) { m_guessQueue[k].textBegin += filled.grown; m_guessQueue[k].textEnd += filled.grown; }
             m_guessFilled += filled.byModel; m_guessLocal += filled.byWordModel; m_guessChanged += filled.changed;
         }
+        ++m_work;
         if (last || !filled.left) { m_guessChecked = std::max(m_guessChecked, m_guessQueue[m_guessNext].textEnd); ++m_guessNext; }
         else m_guessQueue[m_guessNext].hints = filled.hints;
         updateStatus(); emit changed();

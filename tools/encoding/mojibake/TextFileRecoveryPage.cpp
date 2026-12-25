@@ -4,6 +4,7 @@
 #include "MojibakeAi.h"
 #include "MojibakeAiPanel.h"
 #include "MojibakePage.h"
+#include "RepairKeeper.h"
 #include "RecoveryWorkspace.h"
 #include "ElidedLabel.h"
 #include "ToolFrame.h"
@@ -20,6 +21,7 @@
 #include <QFrame>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <utility>
 #include <QDir>
 #include <QEvent>
 #include <QDragEnterEvent>
@@ -37,8 +39,9 @@ QString singleFile(const QMimeData* mime) {
     return mime->urls().first().toLocalFile();
 }
 }
-TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* settings)
+TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* settings, RepairHistory* history)
     : QWidget(parent), m_ai(new MojibakeAi(settings, this)), m_analysisProgress(std::make_shared<std::atomic_int>(0)), m_settings(settings) {
+    if (history) m_keeper = new RepairKeeper(m_ai, history, settings, [this] { return m_path; }, this);
     setAcceptDrops(true);
     m_frame = new ui::ToolFrame(this);
     m_frame->hideTitle();
@@ -128,6 +131,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
             m_newlines->setCurrentIndex(0); m_bom->setChecked(m_result.bomEncoding.has_value());
         }
         refreshCards(); m_workspace->select(0); refresh();
+        if (const auto record = std::exchange(m_reopen, {}); record && !m_result.cancelled && !restore(*record)) emit sourceChanged(*record);
     });
     connect(&m_export, &QFutureWatcher<SaveResult>::finished, this, [this] {
         m_exporting = false;
@@ -169,7 +173,7 @@ Encoding TextFileRecoveryPage::outputEncoding() const { return static_cast<Encod
 bool TextFileRecoveryPage::lossyTop() const { return !m_result.candidates.isEmpty() && lossy(m_result.candidates.first()); }
 void TextFileRecoveryPage::openFile(const QString& path) {
     if (path.isEmpty() || m_analyzing || m_exporting) return;
-    m_ai->reset();
+    m_ai->reset(); m_reopen.reset();
     m_resetOutput = m_path != path || m_result.bytes.isEmpty();
     m_path = path; m_result = {}; m_found.reset(); m_savedPath.clear(); m_saveError.clear();
     m_cancelToken = std::make_shared<std::atomic_bool>(false);
@@ -181,6 +185,28 @@ void TextFileRecoveryPage::openFile(const QString& path) {
         return ByteEncodingAnalyzer::load(path, forced, cancel, [progress](const double fraction) { progress->store(std::max(1, static_cast<int>(fraction * 1000))); });
     }));
     refreshCards(); refresh();
+}
+void TextFileRecoveryPage::openRecord(const RepairRecord& record) {
+    if (busy()) return;
+    if (!QFileInfo(record.summary.path).isFile()) { emit sourceChanged(record); return; }
+    { const QSignalBlocker block(m_source); m_source->setCurrentIndex(0); }
+    openFile(record.summary.path);
+    m_reopen = record;
+}
+bool TextFileRecoveryPage::restore(const RepairRecord& record) {
+    if (!m_keeper || m_result.candidates.isEmpty() || !m_keeper->restore(record)) return false;
+    if (const auto local = m_ai->local()) {
+        if (!lossyTop() || m_result.candidates.first().lossy->source != local->source) { m_ai->reset(); return false; }
+        // refine() goes on with the reconstruction the repair was made from.
+        auto& top = m_result.candidates.first();
+        top.lossy = local; top.text = local->text; top.evidence = local->evidence;
+    } else if (plainText() != m_ai->source()) { m_ai->reset(); return false; }
+    refreshCards(); m_workspace->select(RecoveryWorkspace::AiSlot); refresh();
+    return true;
+}
+QString TextFileRecoveryPage::plainText() const {
+    const auto plain = std::ranges::find_if(m_result.candidates, [](const auto& c) { return c.repairPath.isEmpty(); });
+    return plain != m_result.candidates.end() ? plain->text : m_result.candidates.isEmpty() ? QString() : m_result.candidates.first().text;
 }
 void TextFileRecoveryPage::exportCopy(const QString& destination) {
     const int selected = m_workspace->selected();
@@ -207,7 +233,8 @@ void TextFileRecoveryPage::exportCopy(const QString& destination) {
 }
 QString TextFileRecoveryPage::fileName() const { return QFileInfo(m_path).fileName(); }
 bool TextFileRecoveryPage::aiBusy() const { return m_ai->busy(); }
-bool TextFileRecoveryPage::hasUnsavedAiResult() const { return m_ai->hasUnkeptResult(); }
+bool TextFileRecoveryPage::hasUnsavedAiResult() const { return m_ai->hasUnkeptResult() && !aiWorkStored(); }
+bool TextFileRecoveryPage::aiWorkStored() const { return m_keeper && m_keeper->stored(); }
 void TextFileRecoveryPage::refreshCards() {
     QList<WorkspaceCandidate> cards;
     for (int i = 0; i < m_result.candidates.size(); ++i) {
@@ -336,9 +363,7 @@ void TextFileRecoveryPage::requestAi() {
     }
     QList<Candidate> candidates;
     for (const auto& c : m_result.candidates) candidates << Candidate{.text = c.text, .path = c.repairPath, .score = c.score, .anomalies = c.anomalies, .reversible = c.reversible};
-    // The plain decoding is what the user would see when opening the file.
-    const auto plain = std::ranges::find_if(m_result.candidates, [](const auto& c) { return c.repairPath.isEmpty(); });
-    const auto original = plain != m_result.candidates.end() ? plain->text : m_result.candidates.first().text;
+    const auto original = plainText();
     m_ai->suggest(original, candidates, original.contains(QChar(0xfffd)));
 }
 void TextFileRecoveryPage::requestFoundSource() {
@@ -375,9 +400,7 @@ void TextFileRecoveryPage::aiChanged() {
 }
 void TextFileRecoveryPage::updateAiControls() {
     const bool lossyFile = lossyTop();
-    const auto plain = std::ranges::find_if(m_result.candidates, [](const auto& c) { return c.repairPath.isEmpty(); });
-    const bool small = !m_result.candidates.isEmpty() &&
-        (plain != m_result.candidates.end() ? plain->text : m_result.candidates.first().text).toUtf8().size() <= MaxSuggestionBytes;
+    const bool small = !m_result.candidates.isEmpty() && plainText().toUtf8().size() <= MaxSuggestionBytes;
     m_foundSource->setVisible(lossyFile && !m_analyzing);
     m_aiPanel->update({
         .analyzing = m_analyzing,

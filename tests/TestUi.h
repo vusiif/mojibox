@@ -76,6 +76,7 @@ private slots:
     void detailsOpenInOneStep();
     void optionsSlideOutBelowTheirButton();
     void closingAsksBeforeWorkIsLost();
+    void repairsAreKeptAndContinued();
     void buttonsWrapInNarrowWindows();
     void mojibakeDialogsAreThemed();
     void foundSourceWorkflow();
