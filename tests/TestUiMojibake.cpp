@@ -1792,7 +1792,7 @@ void TestUi::zipArchiveRecoveryWorkflow()
 
     const QString out = dir.filePath("extracted");
     zipPage->extractTo(out);
-    QTRY_VERIFY_WITH_TIMEOUT(zipPage->findChild<QLabel*>("zipStatus")->text().contains(QString::fromUtf8("安全解压")), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(zipPage->findChild<QLabel*>("zipStatus")->text().contains(QString::fromUtf8("已安全解压至")), 8000);
     { QFile f(out + QString::fromUtf8("/日本語/表示テスト.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("sjis data")); }
     { QFile f(out + QString::fromUtf8("/日本語/中文说明.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("gbk data")); }
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents();
