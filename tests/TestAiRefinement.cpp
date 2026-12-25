@@ -78,6 +78,8 @@ private slots:
     void residualPolishImprovesAndGuardsRegression();
     void deepGuessFillsWhatIsLeft();
     void deepGuessStopsAndGoesOn();
+    void findsDoubtfulMarks();
+    void deepGuessReadsDoubtfulMarksAgain();
     void deepGuessMayChangeTheLength();
     void deepGuessRewordsWrongGuesses();
     void sectionsAreVoted();
@@ -830,7 +832,9 @@ void TestAiRefinement::deepGuessFillsWhatIsLeft() {
     ai.guess();
     QVERIFY(ai.busy());
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
-    QCOMPARE(server.requests - before, MojibakeAi::GuessRounds);
+    // The word model began the text with a punctuation mark in gap 1, so it is read once more.
+    QCOMPARE(server.requests - before, MojibakeAi::GuessRequests);
+    QCOMPARE(asked.last().value("task").toString(), QStringLiteral("lossy_gbk_proof"));
     QCOMPARE(asked[0].value("task").toString(), QStringLiteral("lossy_gbk_guess"));
     QVERIFY(asked[0].value("text").toString().contains(QStringLiteral("⟦1:□")));
     QVERIFY(!asked[0].value("gaps").toArray()[0].toObject().contains("rejected"));
@@ -962,6 +966,80 @@ void TestAiRefinement::deepGuessMayChangeTheLength() {
         const QByteArray again = gbk(guess);
         if (!guess.contains(QChar(LossyGbkRecovery::UnknownMark))) QCOMPARE(LossyGbkRecovery::lossyUtf8(again), local->source);
         QCOMPARE(ai.text(), refined);
+    }
+}
+void TestAiRefinement::findsDoubtfulMarks() {
+    using mojibake::MarkCheck, mojibake::LossyGbkRecovery, mojibake::Utf8Replacement;
+    // Everything in the text was guessed, so that every finding is reported.
+    const auto found = [](const QString& text, const qsizetype begin = 0, qsizetype end = -1) {
+        QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+        mojibake::LossyRecovery r;
+        r.text = text; r.bytes = gbk(text); r.replacement = Utf8Replacement::PerByte;
+        r.source = LossyGbkRecovery::lossyUtf8(r.bytes, r.replacement);
+        r.evidence = QByteArray(text.size(), static_cast<char>(mojibake::CharEvidence::Guided));
+        r.spans = {{.damagedBegin = 0, .damagedEnd = r.source.size(), .textBegin = 0, .textEnd = text.size()}};
+        r.success = true;
+        QStringList list;
+        for (const auto& s : MarkCheck::suspects(r, begin, end < 0 ? text.size() : end)) list << QString::number(s.at) + s.mark + (s.missing.isNull() ? QString() : QString(s.missing));
+        return list;
+    };
+    for (const auto* fine : {u"他说：“好，《书》（第一版）‘很好’。”", u"真的吗？！太好了！！", u"他想了想。。。", u"1）第一\n（2）第二\n一）第三", u"见(附录）。",
+                             u"“第一段。\n“第二段。”", u"参见《很长的\n书名》一书。", u"他说「你好『世界』」。", u"亦有异者\n。至于指纹"})
+        QVERIFY2(found(QString::fromUtf16(fine)).isEmpty(), qPrintable(QString::fromUtf16(fine) + found(QString::fromUtf16(fine)).join(u' ')));
+    QCOMPARE(found(QStringLiteral("我碳中和”目标")), QStringList{QStringLiteral("4”“")});
+    QCOMPARE(found(QStringLiteral("他“说好\n\n然后走了")), QStringList{QStringLiteral("1“”")});
+    QCOMPARE(found(QStringLiteral("“好“坏”")), QStringList{QStringLiteral("0“”")});
+    QCOMPARE(found(QStringLiteral("承诺，，是")), QStringList{QStringLiteral("3，")});
+    QCOMPARE(found(QStringLiteral("好。\n，然后")), QStringList{QStringLiteral("3，")});
+    // The rest of a paragraph may still close it, and what was in an earlier part is not reported again.
+    QVERIFY(found(QStringLiteral("他说：“好，我去。”"), 0, 6).isEmpty());
+    QVERIFY(found(QStringLiteral("他说：“好，我去。”"), 6).isEmpty());
+    QVERIFY(found(QStringLiteral("我好”，他走了"), 4).isEmpty());
+}
+void TestAiRefinement::deepGuessReadsDoubtfulMarksAgain() {
+    // The user's case: a gap before 碳 was filled with 我, and nobody looked at the finished text.
+    const QString truth = QStringLiteral("在这样的背景下，“碳达峰、碳中和”目标的提出，是我国的庄严承诺。");
+    const auto at = truth.indexOf(u'“');
+    auto wrong = truth; wrong[at] = u'我';
+    const auto local = std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(garbled(truth)));
+    QVERIFY(local->success); QCOMPARE(local->text.size(), truth.size());
+    enum { Corrects, LeavesAlone, MakesWorse, TooLong, Fine };
+    for (const int answer : {Corrects, LeavesAlone, MakesWorse, TooLong, Fine}) {
+        QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+        TestHttpServer server;
+        QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+        MojibakeAi ai(&settings);
+        server.response = sectionReply(answer == Fine ? truth : wrong);
+        ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+        ai.refine(local);
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+        const auto refined = ai.text();
+        QCOMPARE(refined, answer == Fine ? truth : wrong);
+        QList<QJsonObject> asked;
+        server.onRequest = [&](const QByteArray& body) {
+            asked << refinementPrompt(body);
+            QJsonArray fixes;
+            if (asked.size() == 2 && answer == TooLong) { server.response = limitResponse(); return; }
+            if (asked.size() == 2 && answer == Corrects) fixes = {QJsonObject{{"from", QStringLiteral("下，我碳达")}, {"to", QJsonArray{QStringLiteral("下，“碳达")}}}};
+            if (asked.size() == 2 && answer == MakesWorse) fixes = {QJsonObject{{"from", QStringLiteral("下，我碳达")}, {"to", QJsonArray{QStringLiteral("下，，碳达"), QStringLiteral("下，”碳达")}}}};
+            server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"fills", QJsonObject{}}, {"fixes", fixes}}).toJson(QJsonDocument::Compact)));
+        };
+        ai.guess();
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+        QCOMPARE(asked.size(), answer == Fine ? 1 : 2);  // never more than once more
+        QCOMPARE(ai.text(), refined);
+        QCOMPARE(ai.hasGuess(), answer == Corrects);
+        if (answer == Fine) continue;
+        QCOMPARE(asked[1].value("task").toString(), QStringLiteral("lossy_gbk_proof"));
+        QCOMPARE(asked[1].value("text").toString(), wrong);
+        const auto suspects = asked[1].value("suspects").toArray();
+        QCOMPARE(suspects.size(), 1);
+        const auto suspect = suspects.first().toObject();
+        QVERIFY(suspect.value("where").toString().contains(QStringLiteral("碳中和⟦”⟧目标")));
+        QVERIFY(suspect.value("places").toVariant().toStringList().join(u' ').contains(QStringLiteral("下，⟦我⟧碳达峰")));
+        if (answer != Corrects) continue;
+        QCOMPARE(ai.guessText(), truth); QCOMPARE(ai.guessEvidence()[at], MojibakeAi::GuessMark);
+        QCOMPARE(garbled(ai.guessText()), local->source);
     }
 }
 void TestAiRefinement::deepGuessStopsAndGoesOn() {

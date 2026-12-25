@@ -235,7 +235,7 @@ void MojibakeAiPanel::update(const State& state) {
     if (offered && !busy) {
         if (!configured) notice = lossyTop ? MojibakePage::tr("AI can fill lost characters from context. Set the API address and model in Settings first; local analysis never uploads text.") : QString();
         else if (m_lead == m_analyze) notice = MojibakePage::tr("AI refinement sends the damaged text to %1 (about %2 requests) and costs API fees.").arg(m_ai->target()).arg(chunks * m_ai->attempts());
-        else if (m_lead == m_guess) notice = MojibakePage::tr("The deep guess sends the refined text to %1 in up to %2 requests and costs API fees. It makes up wording for what is left, only so that the text can be read; that is not the original.").arg(m_ai->target()).arg(m_ai->guessSections() * MojibakeAi::GuessRounds);
+        else if (m_lead == m_guess) notice = MojibakePage::tr("The deep guess sends the refined text to %1 in up to %2 requests and costs API fees. It makes up wording for what is left, only so that the text can be read; that is not the original.").arg(m_ai->target()).arg(m_ai->guessSections() * MojibakeAi::GuessRequests);
         else notice = state.limit.isEmpty() ? MojibakePage::tr("The steps in the AI menu send the text to %1 and cost API fees.").arg(m_ai->target()) : state.limit;
     }
     m_notice->setText(notice);
@@ -253,7 +253,7 @@ void MojibakeAiPanel::update(const State& state) {
     m_guessHint->setVisible(guessable);
     if (guessable)
         m_guessHint->setText(MojibakePage::tr("AI deep guess lets %1 make up wording for the remaining □ and replace guessed characters that read wrongly, so that the text can be read. Characters whose bytes survived never change. Only wording that gives the same garbled text is used, and it appears as a separate result; it is not the original. It sends the refined text in %2 part(s), each in up to %3 requests, and costs API fees.")
-            .arg(m_ai->target()).arg(m_ai->guessSections()).arg(MojibakeAi::GuessRounds));
+            .arg(m_ai->target()).arg(m_ai->guessSections()).arg(MojibakeAi::GuessRequests));
 
     // One status at a time: that of the AI from its start until the page has news of its own.
     const bool aiStatus = !m_ai->status().isEmpty() && !state.localNews;

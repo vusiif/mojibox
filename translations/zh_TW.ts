@@ -1633,6 +1633,10 @@
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>Deep guess: reading part %1 of %2 again because of doubtful punctuation, %3 s elapsed.</source>
+            <translation>深度猜測：第 %1/%2 段有可疑的標點，正在再讀一遍，用時 %3 秒。</translation>
+        </message>
+        <message>
             <source>AI refinement stopped: %1 of %2 chunks verified. What was written of the others is kept; running it again asks for those chunks again from their start.</source>
             <translation>AI 精修已停止：%2 段中已校驗 %1 段。其餘段落已寫出的字也保留了；再次執行時，這些段落會從頭重新請求。</translation>
         </message>

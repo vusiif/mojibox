@@ -1,5 +1,6 @@
 #pragma once
 #include "LossyGbkRecovery.h"
+#include "MarkCheck.h"
 #include "ai/AiService.h"
 #include <QCborMap>
 #include <QElapsedTimer>
@@ -84,6 +85,10 @@ public:
     static QList<mojibake::RepairUnit> guessGaps(const mojibake::LossyRecovery& base, qsizetype textBegin, qsizetype textEnd);
     static QJsonObject guessRequest(const mojibake::LossyRecovery& base, qsizetype textBegin, qsizetype textEnd,
                                     const QHash<qsizetype, GuessHint>& hints, const QStringList& glossary);
+    // The finished text of a part whose punctuation looks wrong, to be read once more.
+    // Answered with fixes like a guess; the suspects say what the bytes allow.
+    static QJsonObject proofRequest(const mojibake::LossyRecovery& base, qsizetype textBegin, qsizetype textEnd,
+                                    const QList<mojibake::MarkSuspect>& suspects);
     static ai::Request buildGuessRequest(const QJsonObject& context, const QString& localeOrLanguage);
     // Alternatives by gap id; empty if the reply has no usable fills object.
     static QHash<int, QStringList> parseGuesses(const QJsonObject& json);
@@ -134,8 +139,9 @@ public:
     static constexpr int GuessCharacters = 1200;  // text and gaps per request
     static constexpr int GuessGaps = 40;
     static constexpr int GuessRounds = 3;         // requests per part, while gaps are left
+    static constexpr int GuessRequests = GuessRounds + 1;  // with the one that reads doubtful punctuation again
     int guessCount() const;     // □ a guess would fill now; it may have only earlier guesses to check
-    int guessSections() const { return m_guessSections; }  // parts it would send, each in up to GuessRounds requests
+    int guessSections() const { return m_guessSections; }  // parts it would send, each in up to GuessRequests requests
     bool canGuess() const { return !m_busy && !m_verifying && m_refining && hasResult() && m_guessSections > 0; }
     void guess();
     bool hasGuess() const { return m_guess != nullptr; }
@@ -274,6 +280,7 @@ private:
         qsizetype textBegin = 0, textEnd = 0;
         int rounds = 0;
         QHash<qsizetype, GuessHint> hints;
+        QList<mojibake::MarkSuspect> suspects;  // set once the gaps are done: read it again
     };
     static std::vector<GuessSection> planGuess(const mojibake::LossyRecovery& base);
     void dispatchGuess();
