@@ -170,7 +170,7 @@ RenamePage::RenamePage(QWidget* parent)
         updateTableDisplay();
         m_executeBtn->setEnabled(false);
 
-        if (outcome.cancelled) {
+        if (result.cancelled) {
             m_frame->setStatus(tr("Batch rename cancelled. Completed items were rolled back where possible."),
                                m_lastHistory.isEmpty() ? ui::Tone::Secondary : ui::Tone::Danger);
         } else if (result.failCount == 0) {
@@ -781,7 +781,6 @@ void RenamePage::onExecuteClicked() {
         ExecutionOutcome outcome;
         outcome.items = std::move(itemsCopy);
         outcome.result = RenameEngine::execute(outcome.items, token.get());
-        outcome.cancelled = token->load(std::memory_order_relaxed);
         return outcome;
     }));
 }

@@ -8,4 +8,5 @@ toolbox_add_tool(
     LOGIC_PRIVATE_LIBS ${vault_private_libs}
     UI ToolVault
     UI_SOURCES VaultPage.h VaultPage.cpp
+    UI_LIBS Qt6::Concurrent
 )

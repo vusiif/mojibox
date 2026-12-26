@@ -61,6 +61,8 @@ private slots:
     void sidebarFollowsPageAndWidth();
     void homeShowsShortLists();
     void renamePage();
+    void renameLateCancelReportsRealOutcome();
+    void vaultPageAsyncWorkflow();
     void phantomPage();
     void densityChangesToolPages();
     void labelsFollowThemeMode();

@@ -367,6 +367,196 @@ private slots:
         QCOMPARE(res2.images.size(), 2);
         QVERIFY(!res2.truncated);
     }
+
+    void directJpegWithSoftMaskPreservesTransparency() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        QImage redImg(16, 16, QImage::Format_RGB32);
+        redImg.fill(QColor(255, 0, 0));
+        QByteArray jpeg;
+        QBuffer jpegBuf(&jpeg);
+        QVERIFY(jpegBuf.open(QIODevice::WriteOnly));
+        QVERIFY(redImg.save(&jpegBuf, "JPEG", 100));
+
+        // 16x16 DeviceGray soft mask: top-left transparent (0), top-right semi (128), bottom opaque (255).
+        QByteArray smask(16 * 16, '\0');
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                unsigned char a = 255;
+                if (y < 8) a = (x < 8) ? 0 : 128;
+                smask[y * 16 + x] = static_cast<char>(a);
+            }
+        }
+
+        const QByteArray pdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 16 16] /Contents 4 0 R "
+            "/Resources << /XObject << /Im0 5 0 R >> >> >>",
+            pdfStream({}, "q 16 0 0 16 0 0 cm /Im0 Do Q"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode /SMask 6 0 R", jpeg),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceGray "
+                      "/BitsPerComponent 8", smask)
+        });
+
+        QFile file(dir.filePath("jpeg_smask.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf), pdf.size());
+        file.close();
+
+        QString ext;
+        const QByteArray bytes = PdfImageExtractor::extractImageBytes(file.fileName(), 1, 0, ext);
+        QCOMPARE(ext, QStringLiteral("png"));
+        const QImage exported = QImage::fromData(bytes, "PNG");
+        QVERIFY(!exported.isNull());
+        QVERIFY(exported.hasAlphaChannel());
+        QCOMPARE(exported.size(), QSize(16, 16));
+        QCOMPARE(exported.pixelColor(2, 2).alpha(), 0);
+        const QColor semi = exported.pixelColor(12, 2);
+        QVERIFY2(qAbs(semi.alpha() - 128) <= 2, qPrintable(QString("semi alpha=%1").arg(semi.alpha())));
+        QVERIFY2(semi.red() > 220 && semi.green() < 30 && semi.blue() < 30,
+                 qPrintable(QString("semi rgb=(%1,%2,%3)").arg(semi.red()).arg(semi.green()).arg(semi.blue())));
+        const QColor opaque = exported.pixelColor(8, 12);
+        QCOMPARE(opaque.alpha(), 255);
+        QVERIFY(opaque.red() > 220 && opaque.green() < 30 && opaque.blue() < 30);
+
+        const QImage full = PdfImageExtractor::extractFullImage(file.fileName(), 1, 0);
+        QVERIFY(!full.isNull());
+        QVERIFY(full.hasAlphaChannel());
+        QCOMPARE(full.pixelColor(2, 2).alpha(), 0);
+        QVERIFY(qAbs(full.pixelColor(12, 2).alpha() - 128) <= 2);
+        QCOMPARE(full.pixelColor(8, 12).alpha(), 255);
+    }
+
+    void directJpegHonorsPlainAndRejectsDecodeAndNonRgbColorSpace() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        QImage redImg(16, 16, QImage::Format_RGB32);
+        redImg.fill(QColor(255, 0, 0));
+        QByteArray rgbJpeg;
+        {
+            QBuffer buf(&rgbJpeg);
+            QVERIFY(buf.open(QIODevice::WriteOnly));
+            QVERIFY(redImg.save(&buf, "JPEG", 100));
+        }
+
+        QImage grayImg(16, 16, QImage::Format_Grayscale8);
+        grayImg.fill(180);
+        QByteArray grayJpeg;
+        {
+            QBuffer buf(&grayJpeg);
+            QVERIFY(buf.open(QIODevice::WriteOnly));
+            QVERIFY(grayImg.save(&buf, "JPEG", 100));
+        }
+
+        // Objects:
+        // 5: plain DeviceRGB JPEG -> direct byte-for-byte jpg
+        // 6: plain DeviceGray JPEG -> direct byte-for-byte jpg
+        // 7: ICCBased (N=3) JPEG -> direct byte-for-byte jpg
+        // 8: ICC profile stream (/N 3 /Alternate /DeviceRGB)
+        // 9: DeviceRGB JPEG with inverted /Decode [1 0 1 0 1 0] -> must decode to png (cyan)
+        // 10: DeviceRGB JPEG with color-key /Mask [200 255 0 40 0 40] -> must decode to png (transparent)
+        // 11: ICCBased (N=4) CMYK -> must not take direct jpg path
+        // 12: ICC profile stream (/N 4 /Alternate /DeviceCMYK)
+        const QByteArray pdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 16 16] /Contents 4 0 R "
+            "/Resources << /XObject << /A 5 0 R /B 6 0 R /C 7 0 R /D 9 0 R /E 10 0 R /F 11 0 R >> >> >>",
+            pdfStream({}, "/A Do /B Do /C Do /D Do /E Do /F Do"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", rgbJpeg),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceGray "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", grayJpeg),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace [/ICCBased 8 0 R] "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", rgbJpeg),
+            pdfStream("/N 3 /Alternate /DeviceRGB", QByteArray("fakeicc")),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Decode [1 0 1 0 1 0] /Filter /DCTDecode", rgbJpeg),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Mask [200 255 0 40 0 40] /Filter /DCTDecode", rgbJpeg),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace [/ICCBased 12 0 R] "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", rgbJpeg),
+            pdfStream("/N 4 /Alternate /DeviceCMYK", QByteArray("fakeicc4"))
+        });
+
+        QFile file(dir.filePath("jpeg_variants.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf), pdf.size());
+        file.close();
+
+        QString ext;
+        // 0: plain DeviceRGB
+        const QByteArray bytes0 = PdfImageExtractor::extractImageBytes(file.fileName(), 1, 0, ext);
+        QCOMPARE(ext, QStringLiteral("jpg"));
+        QCOMPARE(bytes0, rgbJpeg);
+
+        // 1: plain DeviceGray
+        const QByteArray bytes1 = PdfImageExtractor::extractImageBytes(file.fileName(), 1, 1, ext);
+        QCOMPARE(ext, QStringLiteral("jpg"));
+        QCOMPARE(bytes1, grayJpeg);
+
+        // 2: ICCBased N=3
+        const QByteArray bytes2 = PdfImageExtractor::extractImageBytes(file.fileName(), 1, 2, ext);
+        QCOMPARE(ext, QStringLiteral("jpg"));
+        QCOMPARE(bytes2, rgbJpeg);
+
+        // 3: inverted /Decode -> PNG with inverted color (cyan)
+        const QByteArray bytes3 = PdfImageExtractor::extractImageBytes(file.fileName(), 1, 3, ext);
+        QCOMPARE(ext, QStringLiteral("png"));
+        const QImage inv = QImage::fromData(bytes3, "PNG");
+        QVERIFY(!inv.isNull());
+        const QColor invPx = inv.pixelColor(8, 8);
+        QVERIFY2(invPx.red() < 30 && invPx.green() > 220 && invPx.blue() > 220,
+                 qPrintable(QString("inv rgb=(%1,%2,%3)").arg(invPx.red()).arg(invPx.green()).arg(invPx.blue())));
+
+        // 4: color-key /Mask -> PNG with transparency
+        const QByteArray bytes4 = PdfImageExtractor::extractImageBytes(file.fileName(), 1, 4, ext);
+        QCOMPARE(ext, QStringLiteral("png"));
+        const QImage masked = QImage::fromData(bytes4, "PNG");
+        QVERIFY(!masked.isNull());
+        QVERIFY(masked.hasAlphaChannel());
+        QCOMPARE(masked.pixelColor(8, 8).alpha(), 0);
+
+        // 5: ICCBased N=4 -> must NOT return raw jpg
+        PdfImageExtractor::extractImageBytes(file.fileName(), 1, 5, ext);
+        QVERIFY(ext != QStringLiteral("jpg"));
+
+        // Explicit 1-bit stencil /Mask stream on a JPEG must also preserve transparency.
+        // 16x16 1-bit mask: top 8 rows 0x00 (masked/transparent), bottom 8 rows 0xFF (painted/opaque)
+        // Note: in PDF ImageMask default Decode [0 1], 0 paints and 1 masks out!
+        QByteArray stencilMask(16 * 2, '\0');
+        for (int y = 0; y < 8; ++y) {
+            stencilMask[y * 2 + 0] = static_cast<char>(0xFF); // 1 = transparent
+            stencilMask[y * 2 + 1] = static_cast<char>(0xFF);
+        }
+        const QByteArray stencilPdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 16 16] /Contents 4 0 R "
+            "/Resources << /XObject << /Im0 5 0 R >> >> >>",
+            pdfStream({}, "q 16 0 0 16 0 0 cm /Im0 Do Q"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode /Mask 6 0 R", rgbJpeg),
+            pdfStream("/Type /XObject /Subtype /Image /ImageMask true /Width 16 /Height 16 "
+                      "/BitsPerComponent 1", stencilMask)
+        });
+        QFile stencilFile(dir.filePath("jpeg_stencil_mask.pdf"));
+        QVERIFY(stencilFile.open(QIODevice::WriteOnly));
+        QCOMPARE(stencilFile.write(stencilPdf), stencilPdf.size());
+        stencilFile.close();
+
+        const QByteArray stencilBytes = PdfImageExtractor::extractImageBytes(stencilFile.fileName(), 1, 0, ext);
+        QCOMPARE(ext, QStringLiteral("png"));
+        const QImage stencilImg = QImage::fromData(stencilBytes, "PNG");
+        QVERIFY(!stencilImg.isNull());
+        QVERIFY(stencilImg.hasAlphaChannel());
+        QCOMPARE(stencilImg.pixelColor(8, 2).alpha(), 0);
+        QCOMPARE(stencilImg.pixelColor(8, 12).alpha(), 255);
+    }
 };
 
 } // namespace

@@ -606,6 +606,10 @@ void TestTheme::qssSanitizerAndTokens() {
     // Comments containing URLs are stripped before scanning and should not false-positive.
     QVERIFY(ThemePackage::validateSafeQss(
         QStringLiteral("/* https://example.com/docs */ QLabel { color: {{text_primary}}; }"), &err));
+    // Quoted strings containing comment delimiters without forbidden rules remain valid.
+    QVERIFY2(ThemePackage::validateSafeQss(
+        QStringLiteral("QLabel { font-family: \"/*safe*/\"; color: {{text_primary}}; }"), &err),
+        qPrintable(err));
 
     const QStringList blocked = {
         QStringLiteral("QLabel { image: url(\"assets/bg.png\"); }"),
@@ -617,10 +621,32 @@ void TestTheme::qssSanitizerAndTokens() {
         QStringLiteral("QWidget { background: url(\\\\server\\share\\x.png); }"),
         QStringLiteral("QWidget { border-image: \\75rl(x.png); }"),
         QStringLiteral("QLineEdit { lineedit-password-character: 42; }"),
+        QStringLiteral("QLineEdit { lineedit-password-mask-delay: 999999; }"),
+        QStringLiteral("QLineEdit { qproperty-echoMode: Normal; }"),
+        QStringLiteral("QLineEdit { QProperty-EchoMode: Normal; }"),
+        QStringLiteral("QLabel { qproperty-openExternalLinks: true; }"),
+        QStringLiteral("QLineEdit { qproperty/*bypass*/-echoMode: Normal; }"),
+        QStringLiteral("QLineEdit { qp/*bypass*/roperty-echoMode: Normal; }"),
         QStringLiteral("@import \"other.qss\";"),
         QStringLiteral("@/*bypass*/import 'other.qss';"),
         QStringLiteral("QWidget { background: url(../secret.png); }"),
         QStringLiteral("QWidget { /* unclosed comment"),
+        // Quoted string containing /* must not hide subsequent forbidden rules.
+        QStringLiteral("QWidget { font-family: \"/*\"; } QLineEdit { qproperty-echoMode: Normal; } QWidget { font-family: \"*/\"; }"),
+        QStringLiteral("QWidget { font-family: \"/*\"; } QLineEdit { lineedit-password-character: 42; } QWidget { font-family: \"*/\"; }"),
+        QStringLiteral("QWidget { font-family: '/*'; } QWidget { image: url(https://evil.com/x.png); } QWidget { font-family: '*/'; }"),
+        // Unclosed quotes and raw newlines inside quotes must be rejected.
+        QStringLiteral("QWidget { font-family: \"unclosed; }"),
+        QStringLiteral("QWidget { font-family: 'unclosed; }"),
+        QStringLiteral("QWidget { font-family: \"line1\nline2\"; }"),
+        // Comments act as token separators in Qt QSS and must not hide url(...) behind an adjacent identifier.
+        QStringLiteral("QWidget { background: red/*sep*/url(C:/Windows/win.ini); }"),
+        QStringLiteral("QWidget { background: red/*sep*/url(//attacker/share/x.png); }"),
+        QStringLiteral("QWidget { background: red/*sep*/url(assets/local.png); }"),
+        // Unclosed url( and quoted ')' inside url(...) must not bypass validation.
+        QStringLiteral("QWidget { image: url(C:/Windows/win.ini; }"),
+        QStringLiteral("QWidget { image: url(\"C:/evil)x.png\"); }"),
+        QStringLiteral("QWidget { image: url(\":/ok)/../evil.png\"); }"),
     };
     for (const QString& qss : blocked) {
         QVERIFY2(!ThemePackage::validateSafeQss(qss, &err), qPrintable(QStringLiteral("Should block: %1").arg(qss)));
@@ -644,6 +670,25 @@ void TestTheme::qssSanitizerAndTokens() {
     QVERIFY(resolved.contains(QStringLiteral("border-width: 2px")));
     QVERIFY(!resolved.contains(QStringLiteral("evil.com")));
     QVERIFY(resolved.contains(QStringLiteral("image: none")));
+
+    // resolveQssTokens strips comments (quote-aware) and sanitizes tricky url(...) targets cleanly.
+    const QString resolvedTricky = ThemePackage::resolveQssTokens(
+        QStringLiteral("QFrame { background: red/*sep*/url(C:/Windows/win.ini); "
+                       "image: url(\"https://evil.com/a)b.png\"); }"),
+        p, metrics);
+    QVERIFY(!resolvedTricky.contains(QStringLiteral("win.ini")));
+    QVERIFY(!resolvedTricky.contains(QStringLiteral("evil.com")));
+    QVERIFY(!resolvedTricky.contains(QStringLiteral("b.png")));
+    QVERIFY(!resolvedTricky.contains(QStringLiteral("/*")));
+
+    // Built-in themes all load cleanly under the stricter validator.
+    ThemeManager builtinMgr;
+    QCOMPARE(builtinMgr.themes().size(), 5);
+    for (const QString& id : {QStringLiteral("classic"), QStringLiteral("obsidian-workbench"),
+                              QStringLiteral("editorial-paper"), QStringLiteral("braun-instrument"),
+                              QStringLiteral("zenith-inset")}) {
+        QVERIFY2(builtinMgr.findTheme(id).has_value(), qPrintable(id));
+    }
 }
 
 void TestTheme::managerLifecycleAndPreview() {

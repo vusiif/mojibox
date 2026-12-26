@@ -1,10 +1,10 @@
 #include "VaultPage.h"
 #include "VaultCore.h"
+#include "fun_progress/FunProgressBar.h"
 
 #include <ElaPushButton.h>
 #include <ElaLineEdit.h>
 
-#include <QApplication>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QDir>
@@ -18,10 +18,37 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QTextBoundaryFinder>
+#include <QtConcurrentRun>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace vault {
 
 namespace {
+
+struct PasswordWiper {
+    QString& text;
+    explicit PasswordWiper(QString& s) : text(s) {}
+    ~PasswordWiper() {
+        if (!text.isEmpty()) {
+            QChar* data = text.data();
+#ifdef _WIN32
+            SecureZeroMemory(data, static_cast<size_t>(text.size()) * sizeof(QChar));
+#else
+            volatile char16_t* p = reinterpret_cast<volatile char16_t*>(data);
+            for (qsizetype i = 0; i < text.size(); ++i) p[i] = 0;
+#endif
+            text.clear();
+        }
+    }
+    PasswordWiper(const PasswordWiper&) = delete;
+    PasswordWiper& operator=(const PasswordWiper&) = delete;
+};
 
 QString formatBytes(qint64 bytes) {
     if (bytes < 1024) return QString("%1 B").arg(bytes);
@@ -132,6 +159,12 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     decrypt->addWidget(decryptBox);
     decrypt->addStretch();
 
+    m_progressBar = new ui::FunProgressBar(this);
+    m_progressBar->setObjectName(QStringLiteral("vaultProgress"));
+    m_progressBar->setRange(0, 0);
+    m_progressBar->hide();
+    m_frame->addProgress(m_progressBar);
+
     m_encryptBtn = new ElaPushButton(this);
     m_encryptBtn->setObjectName("vaultEncrypt");
     m_decryptBtn = new ElaPushButton(this);
@@ -145,8 +178,11 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     m_frame->onModeChanged = [this](const int mode) {
         m_encryptBtn->setVisible(mode == Encrypt);
         m_decryptBtn->setVisible(mode == Decrypt);
-        m_frame->setStatus({});
+        if (!m_busy) m_frame->setStatus({});
     };
+
+    m_watcher = new QFutureWatcher<VaultResult>(this);
+    connect(m_watcher, &QFutureWatcher<VaultResult>::finished, this, &VaultPage::onWorkFinished);
 
     connect(m_source.browse, &QPushButton::clicked, this, &VaultPage::chooseSourceFile);
     connect(m_destBrowseBtn, &QPushButton::clicked, this, &VaultPage::chooseDestRpxFile);
@@ -166,6 +202,25 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     connect(m_decryptBtn, &ElaPushButton::clicked, this, &VaultPage::runDecrypt);
 
     retranslate();
+}
+
+VaultPage::~VaultPage() {
+    if (m_watcher) {
+        m_watcher->disconnect(this);
+        if (m_watcher->isRunning()) {
+            m_watcher->waitForFinished();
+        }
+    }
+}
+
+QList<ToolPage::Unfinished> VaultPage::unfinished() const {
+    if (m_busy) {
+        return {{m_busyMode == Encrypt
+                     ? tr("A file is still being encrypted. Wait until it finishes so the container is written cleanly.")
+                     : tr("A file is still being decrypted. Wait until it finishes so the extracted file is written cleanly."),
+                 true}};
+    }
+    return {};
 }
 
 VaultPage::FileBox VaultPage::makeFileBox(const char* browseName) {
@@ -201,6 +256,26 @@ void VaultPage::showPasswords(const bool shown) {
 void VaultPage::setStatus(const QString& text, const ui::Tone tone) {
     setFileDetails(m_frame->status(), text, 160);
     ui::setTone(m_frame->status(), tone);
+}
+
+void VaultPage::setBusy(const bool busy) {
+    m_busy = busy;
+    if (auto* modes = findChild<QWidget*>("toolModes")) {
+        modes->setEnabled(!busy);
+    }
+    for (QWidget* w : std::initializer_list<QWidget*>{
+             m_source.browse, m_encPasswordEdit, m_encConfirmEdit,
+             m_randomPwdBtn, m_showPwdBtn, m_copyPwdBtn,
+             m_destRpxEdit, m_destBrowseBtn,
+             m_container.browse, m_decPasswordEdit, m_showDecPwdBtn,
+             m_decOutputDirEdit, m_decOutputDirBrowseBtn}) {
+        if (w) w->setEnabled(!busy);
+    }
+    if (m_progressBar) {
+        m_progressBar->setVisible(busy);
+    }
+    updateEncryptControls();
+    updateDecryptControls();
 }
 
 void VaultPage::retranslate() {
@@ -259,6 +334,7 @@ void VaultPage::showContainer() {
 }
 
 void VaultPage::chooseSourceFile() {
+    if (m_busy) return;
     const QString file = QFileDialog::getOpenFileName(
         this, tr("Select File to Encrypt"), QString(),
         tr("All Files (*.*)"));
@@ -268,6 +344,7 @@ void VaultPage::chooseSourceFile() {
 }
 
 void VaultPage::loadEncryptSource(const QString& path) {
+    if (m_busy) return;
     m_sourceFilePath = path;
     QFileInfo fi(path);
     m_frame->setStatus({});
@@ -281,6 +358,7 @@ void VaultPage::loadEncryptSource(const QString& path) {
 }
 
 void VaultPage::chooseDestRpxFile() {
+    if (m_busy) return;
     const QString dest = QFileDialog::getSaveFileName(
         this, tr("Save Encrypted Container (.rpx)"), m_destRpxEdit->text(),
         tr("RePix Container (*.rpx);;All Files (*.*)"), nullptr, QFileDialog::DontConfirmOverwrite);
@@ -291,6 +369,7 @@ void VaultPage::chooseDestRpxFile() {
 }
 
 void VaultPage::generateRandomPassword() {
+    if (m_busy) return;
     const QString pwd = VaultCore::generateStrongPassword(16);
     m_encPasswordEdit->setText(pwd);
     m_encConfirmEdit->setText(pwd);
@@ -323,29 +402,29 @@ void VaultPage::updateEncryptControls() {
     const bool pwdMatch = m_encPasswordEdit->text() == m_encConfirmEdit->text();
     const bool destNotEmpty = !m_destRpxEdit->text().trimmed().isEmpty();
 
-    m_encryptBtn->setEnabled(hasFile && pwdNotEmpty && pwdMatch && destNotEmpty);
+    m_encryptBtn->setEnabled(!m_busy && hasFile && pwdNotEmpty && pwdMatch && destNotEmpty);
 }
 
 void VaultPage::runEncrypt() {
-    if (!m_encryptBtn->isEnabled()) return;
+    if (m_busy || !m_encryptBtn->isEnabled() || !m_watcher) return;
 
+    const QString sourcePath = m_sourceFilePath;
+    const QString destPath = m_destRpxEdit->text().trimmed();
+    QString password = m_encPasswordEdit->text();
+    password.detach();
+
+    m_busyMode = Encrypt;
+    setBusy(true);
     setStatus(tr("Encrypting and packing container..."));
-    QApplication::processEvents();
 
-    const auto res = VaultCore::encryptFile(m_sourceFilePath, m_destRpxEdit->text().trimmed(),
-                                           m_encPasswordEdit->text(), PBKDF2_ITERATIONS_V2);
-
-    if (res.success) {
-        setStatus(tr("Encrypted successfully in %1 ms | Output: %2 (%3)")
-                                          .arg(res.elapsedMs)
-                                          .arg(res.outputPath)
-                                          .arg(formatBytes(res.processedBytes)), ui::Tone::Success);
-    } else {
-        setStatus(tr("Encryption failed: %1").arg(res.errorMessage), ui::Tone::Danger);
-    }
+    m_watcher->setFuture(QtConcurrent::run([sourcePath, destPath, password = std::move(password)]() mutable {
+        PasswordWiper wiper(password);
+        return VaultCore::encryptFile(sourcePath, destPath, password, PBKDF2_ITERATIONS_V2);
+    }));
 }
 
 void VaultPage::chooseRpxFile() {
+    if (m_busy) return;
     const QString file = QFileDialog::getOpenFileName(
         this, tr("Select Encrypted Container (.rpx)"), QString(),
         tr("RePix Container (*.rpx);;All Files (*.*)"));
@@ -355,6 +434,7 @@ void VaultPage::chooseRpxFile() {
 }
 
 void VaultPage::loadDecryptRpx(const QString& path) {
+    if (m_busy) return;
     m_rpxFilePath = path;
     QFileInfo fi(path);
     m_inspectedHeader = VaultCore::inspectFile(path);
@@ -365,6 +445,7 @@ void VaultPage::loadDecryptRpx(const QString& path) {
 }
 
 void VaultPage::chooseDecOutputDir() {
+    if (m_busy) return;
     const QString dir = QFileDialog::getExistingDirectory(
         this, tr("Select Extraction Destination Folder"), m_decOutputDirEdit->text());
     if (!dir.isEmpty()) {
@@ -378,35 +459,61 @@ void VaultPage::updateDecryptControls() {
     const bool pwdNotEmpty = !m_decPasswordEdit->text().isEmpty();
     const bool directoryExists = QFileInfo(m_decOutputDirEdit->text().trimmed()).isDir();
 
-    m_decryptBtn->setEnabled(hasFile && pwdNotEmpty && directoryExists);
+    m_decryptBtn->setEnabled(!m_busy && hasFile && pwdNotEmpty && directoryExists);
 }
 
 void VaultPage::runDecrypt() {
-    if (!m_decryptBtn->isEnabled()) return;
+    if (m_busy || !m_decryptBtn->isEnabled() || !m_watcher) return;
 
+    const QString rpxPath = m_rpxFilePath;
+    const QString outputDir = m_decOutputDirEdit->text().trimmed();
+    QString password = m_decPasswordEdit->text();
+    password.detach();
+
+    m_busyMode = Decrypt;
+    setBusy(true);
     setStatus(tr("Authenticating credentials and decrypting payload..."));
-    QApplication::processEvents();
 
-    const auto res = VaultCore::decryptFile(m_rpxFilePath, m_decOutputDirEdit->text().trimmed(),
-                                           m_decPasswordEdit->text());
+    m_watcher->setFuture(QtConcurrent::run([rpxPath, outputDir, password = std::move(password)]() mutable {
+        PasswordWiper wiper(password);
+        return VaultCore::decryptFile(rpxPath, outputDir, password);
+    }));
+}
 
-    if (res.success) {
-        setStatus(tr("Decrypted successfully in %1 ms | Extracted: %2 (%3)")
-                                          .arg(res.elapsedMs)
-                                          .arg(res.outputPath)
-                                          .arg(formatBytes(res.processedBytes)), ui::Tone::Success);
+void VaultPage::onWorkFinished() {
+    const VaultResult res = m_watcher->result();
+    const Mode mode = m_busyMode;
+    setBusy(false);
+
+    if (mode == Encrypt) {
+        if (res.success) {
+            setStatus(tr("Encrypted successfully in %1 ms | Output: %2 (%3)")
+                          .arg(res.elapsedMs)
+                          .arg(res.outputPath)
+                          .arg(formatBytes(res.processedBytes)), ui::Tone::Success);
+        } else {
+            setStatus(tr("Encryption failed: %1").arg(res.errorMessage), ui::Tone::Danger);
+        }
     } else {
-        setStatus(tr("Decryption failed: %1").arg(res.errorMessage), ui::Tone::Danger);
+        if (res.success) {
+            setStatus(tr("Decrypted successfully in %1 ms | Extracted: %2 (%3)")
+                          .arg(res.elapsedMs)
+                          .arg(res.outputPath)
+                          .arg(formatBytes(res.processedBytes)), ui::Tone::Success);
+        } else {
+            setStatus(tr("Decryption failed: %1").arg(res.errorMessage), ui::Tone::Danger);
+        }
     }
 }
 
 void VaultPage::dragEnterEvent(QDragEnterEvent* event) {
-    if (event->mimeData()->hasUrls()) {
+    if (!m_busy && event->mimeData()->hasUrls()) {
         event->acceptProposedAction();
     }
 }
 
 void VaultPage::dropEvent(QDropEvent* event) {
+    if (m_busy) return;
     const auto urls = event->mimeData()->urls();
     if (urls.isEmpty()) return;
 

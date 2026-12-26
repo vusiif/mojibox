@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QUuid>
 #include <QtEndian>
 #include <algorithm>
 #include <limits>
@@ -102,6 +103,32 @@ QByteArray serializeHeaderV2(const QByteArray& salt,
     header.append(reinterpret_cast<const char*>(&lenBe), 8);
 
     return header;
+}
+
+toolbox::SaveBytesStatus saveBytesAtomicNewOnly(const QString& destination, const QByteArray& data) {
+    const QFileInfo destInfo(destination);
+    if (destInfo.exists() || destInfo.isSymLink()) {
+        return toolbox::SaveBytesStatus::AlreadyExists;
+    }
+    const QDir dir = destInfo.dir();
+    if (!dir.exists()) {
+        return toolbox::SaveBytesStatus::OpenFailed;
+    }
+    const QString tempPath = dir.filePath(
+        QStringLiteral(".tmp_vault_%1").arg(QUuid::createUuid().toString(QUuid::Id128)));
+    const auto writeStatus = toolbox::saveBytesNewOnly(tempPath, data);
+    if (writeStatus != toolbox::SaveBytesStatus::Saved) {
+        return writeStatus;
+    }
+    // QFile::rename does not overwrite an existing destination file.
+    if (!QFile::rename(tempPath, destination)) {
+        QFile::remove(tempPath);
+        const QFileInfo retryInfo(destination);
+        return (retryInfo.exists() || retryInfo.isSymLink())
+            ? toolbox::SaveBytesStatus::AlreadyExists
+            : toolbox::SaveBytesStatus::OpenFailed;
+    }
+    return toolbox::SaveBytesStatus::Saved;
 }
 
 } // namespace
@@ -534,7 +561,7 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
         return res;
     }
 
-    const auto saveStatus = toolbox::saveBytesNewOnly(destRpxPath, encryptedRpx);
+    const auto saveStatus = saveBytesAtomicNewOnly(destRpxPath, encryptedRpx);
     if (saveStatus != toolbox::SaveBytesStatus::Saved) {
         res.errorMessage = saveStatus == toolbox::SaveBytesStatus::WriteFailed
             ? QStringLiteral("Incomplete disk write error.")
@@ -594,7 +621,7 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
         finalOutputPath = dir.filePath(decRes.originalFilename);
     }
 
-    const auto saveStatus = toolbox::saveBytesNewOnly(finalOutputPath, plainData);
+    const auto saveStatus = saveBytesAtomicNewOnly(finalOutputPath, plainData);
     if (saveStatus != toolbox::SaveBytesStatus::Saved) {
         res.errorMessage = saveStatus == toolbox::SaveBytesStatus::WriteFailed
             ? QStringLiteral("Disk write failure while extracting decrypted payload.")

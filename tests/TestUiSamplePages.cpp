@@ -11,6 +11,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
@@ -22,7 +23,9 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
+#include <memory>
 #include <thread>
 #ifdef Q_OS_WIN
 #define NOMINMAX
@@ -39,6 +42,8 @@
 #include "NoteCalcRates.h"
 #include "PhantomTankPage.h"
 #include "RenamePage.h"
+#include "VaultCore.h"
+#include "VaultPage.h"
 #include "TestHttpServer.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
@@ -191,6 +196,160 @@ void TestUi::renamePage()
     QVERIFY(undo->isHidden());
     page.findChild<QPushButton*>("renameClear")->click();
     QVERIFY(zone->isVisible());
+}
+
+void TestUi::renameLateCancelReportsRealOutcome()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr int kCount = 80;
+    QStringList paths;
+    paths.reserve(kCount);
+    for (int i = 0; i < kCount; ++i) {
+        paths << dir.filePath(QStringLiteral("file_%1.txt").arg(i, 3, 10, QLatin1Char('0')));
+        QFile f(paths.last());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("data");
+    }
+
+    batch_rename::RenamePage page;
+    showHidden(page);
+    auto* execute = page.findChild<ElaPushButton*>("renameExecute");
+    auto* cancel = page.findChild<ElaPushButton*>("renameCancel");
+    auto* undo = page.findChild<QPushButton*>("renameUndo");
+    auto* find = page.findChild<ElaLineEdit*>("renameFind");
+    auto* replace = page.findChild<ElaLineEdit*>("renameReplace");
+    QVERIFY(execute && cancel && undo && find && replace);
+
+    drop(&page, paths);
+    find->setText(QStringLiteral("file_"));
+    replace->setText(QStringLiteral("done_"));
+    QVERIFY(execute->isEnabled());
+
+    execute->click();
+    QVERIFY(cancel->isVisible());
+
+    // Wait without running the Qt event loop until Stage 1 has moved the last original file
+    // to its temp name, so the engine is in Stage 2 (which commits without checking cancel).
+    QElapsedTimer timer;
+    timer.start();
+    while (QFile::exists(paths.last()) && timer.elapsed() < 5000) {
+        std::this_thread::yield();
+    }
+    QVERIFY2(!QFile::exists(paths.last()), "Stage 1 did not finish within timeout");
+
+    // Trigger cancel after Stage 1 completed, before finished() is delivered on the UI thread.
+    cancel->click();
+
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isVisible(), 10000);
+    for (int i = 0; i < kCount; ++i) {
+        QVERIFY(QFile::exists(dir.filePath(QStringLiteral("done_%1.txt").arg(i, 3, 10, QLatin1Char('0')))));
+    }
+    const QString status = state(page);
+    QVERIFY2(!status.contains(QStringLiteral("cancelled"), Qt::CaseInsensitive), qPrintable(status));
+    QCOMPARE(status, QStringLiteral("Renamed %1 file(s)").arg(kCount));
+    QVERIFY(undo->isVisible());
+
+    undo->click();
+    for (const QString& original : paths) {
+        QVERIFY(QFile::exists(original));
+    }
+    QVERIFY(undo->isHidden());
+}
+
+void TestUi::vaultPageAsyncWorkflow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString srcPath = dir.filePath(QStringLiteral("secret.bin"));
+    const QByteArray payload = QByteArray("vault async payload ").repeated(4096);
+    {
+        QFile f(srcPath);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QCOMPARE(f.write(payload), payload.size());
+    }
+
+    const QString rpxPath = dir.filePath(QStringLiteral("secret.bin.rpx"));
+    const QString outDir = dir.filePath(QStringLiteral("out"));
+    QVERIFY(QDir().mkpath(outDir));
+
+    vault::VaultPage page;
+    showHidden(page);
+    auto* encPwd = page.findChild<ElaLineEdit*>("vaultPassword");
+    auto* encConfirm = page.findChild<ElaLineEdit*>("vaultConfirm");
+    auto* destEdit = page.findChild<ElaLineEdit*>("vaultDestination");
+    auto* encryptBtn = page.findChild<ElaPushButton*>("vaultEncrypt");
+    auto* decPwd = page.findChild<ElaLineEdit*>("vaultDecryptPassword");
+    auto* decDirEdit = page.findChild<ElaLineEdit*>("vaultOutputFolder");
+    auto* decryptBtn = page.findChild<ElaPushButton*>("vaultDecrypt");
+    auto* modes = page.findChild<QWidget*>("toolModes");
+    QVERIFY(encPwd && encConfirm && destEdit && encryptBtn && decPwd && decDirEdit && decryptBtn && modes);
+
+    drop(&page, {srcPath});
+    encPwd->setText(QStringLiteral("VaultTestPass#2026"));
+    encConfirm->setText(QStringLiteral("VaultTestPass#2026"));
+    destEdit->setText(rpxPath);
+    QVERIFY(encryptBtn->isEnabled());
+    QVERIFY(page.unfinished().isEmpty());
+
+    // Clicking Encrypt must return immediately while work runs off the UI thread.
+    bool timerFiredWhileBusy = false;
+    QTimer::singleShot(0, &page, [&] {
+        if (!page.unfinished().isEmpty()) timerFiredWhileBusy = true;
+    });
+    encryptBtn->click();
+    QVERIFY2(!encryptBtn->isEnabled(), "Encrypt button must be disabled while work runs off the UI thread");
+    QVERIFY2(!page.unfinished().isEmpty(), "VaultPage::unfinished() must report active encryption");
+    QVERIFY(page.unfinished().first().running);
+    QVERIFY(!encPwd->isEnabled());
+    QVERIFY(!destEdit->isEnabled());
+    QVERIFY(!modes->isEnabled());
+
+    QTRY_VERIFY_WITH_TIMEOUT(page.unfinished().isEmpty(), 15000);
+    QVERIFY2(timerFiredWhileBusy, "UI event loop must remain responsive during encryption");
+    QVERIFY(encryptBtn->isEnabled());
+    QVERIFY(modes->isEnabled());
+    QVERIFY(QFile::exists(rpxPath));
+    QVERIFY(state(page).contains(QStringLiteral("Encrypted successfully")));
+
+    // Decrypt off the UI thread as well.
+    drop(&page, {rpxPath});
+    decPwd->setText(QStringLiteral("VaultTestPass#2026"));
+    decDirEdit->setText(outDir);
+    QVERIFY(decryptBtn->isEnabled());
+
+    decryptBtn->click();
+    QVERIFY2(!decryptBtn->isEnabled(), "Decrypt button must be disabled while work runs off the UI thread");
+    QVERIFY2(!page.unfinished().isEmpty(), "VaultPage::unfinished() must report active decryption");
+    QVERIFY(!decPwd->isEnabled());
+    QVERIFY(!modes->isEnabled());
+
+    QTRY_VERIFY_WITH_TIMEOUT(page.unfinished().isEmpty(), 15000);
+    QVERIFY(decryptBtn->isEnabled());
+    QVERIFY(state(page).contains(QStringLiteral("Decrypted successfully")));
+    QFile extracted(QDir(outDir).filePath(QStringLiteral("secret.bin")));
+    QVERIFY(extracted.open(QIODevice::ReadOnly));
+    QCOMPARE(extracted.readAll(), payload);
+
+    // Destroying the page while encryption is in progress must wait cleanly without crashing
+    // or leaving a partial/corrupt container file.
+    const QString closeRpxPath = dir.filePath(QStringLiteral("closed_mid_work.rpx"));
+    {
+        auto closingPage = std::make_unique<vault::VaultPage>();
+        showHidden(*closingPage);
+        drop(closingPage.get(), {srcPath});
+        closingPage->findChild<ElaLineEdit*>("vaultPassword")->setText(QStringLiteral("VaultTestPass#2026"));
+        closingPage->findChild<ElaLineEdit*>("vaultConfirm")->setText(QStringLiteral("VaultTestPass#2026"));
+        closingPage->findChild<ElaLineEdit*>("vaultDestination")->setText(closeRpxPath);
+        auto* btn = closingPage->findChild<ElaPushButton*>("vaultEncrypt");
+        QVERIFY(btn && btn->isEnabled());
+        btn->click();
+        QVERIFY(!closingPage->unfinished().isEmpty());
+    }
+    if (QFile::exists(closeRpxPath)) {
+        const auto header = vault::VaultCore::inspectFile(closeRpxPath);
+        QVERIFY2(header.valid, qPrintable(header.errorMessage));
+    }
 }
 
 void TestUi::phantomPage()

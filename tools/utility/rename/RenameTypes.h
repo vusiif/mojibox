@@ -94,6 +94,7 @@ struct RenameBatchResult {
     int totalCount = 0;
     int successCount = 0;
     int failCount = 0;
+    bool cancelled = false;
     QList<RenameHistoryEntry> history;
 };
 

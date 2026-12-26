@@ -18,6 +18,7 @@ private slots:
     void testPreviewAndCollisionDetection();
     void testSafeExecutionAndRollback();
     void testCaseOnlyRenameAndBlockedRollback();
+    void testCancelReportsEngineOutcome();
 };
 
 void TestRename::testFileNameValidation()
@@ -368,6 +369,46 @@ void TestRename::testCaseOnlyRenameAndBlockedRollback()
     QVERIFY(retried.pending.isEmpty());
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), QByteArray("original"));
+}
+
+void TestRename::testCancelReportsEngineOutcome()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("alpha.txt");
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello");
+    }
+
+    RenameRule rule;
+    rule.mode = RenameMode::Replace;
+    rule.findText = "alpha";
+    rule.replaceText = "beta";
+
+    // Pre-set cancel token: engine cancels cleanly and reports cancelled == true.
+    auto items = RenameEngine::generatePreview({path}, rule);
+    std::atomic_bool cancel{true};
+    const auto cancelledRes = RenameEngine::execute(items, &cancel);
+    QVERIFY(cancelledRes.cancelled);
+    QCOMPARE(cancelledRes.successCount, 0);
+    QVERIFY(cancelledRes.history.isEmpty());
+    QVERIFY(QFile::exists(path));
+    QVERIFY(!QFile::exists(dir.filePath("beta.txt")));
+
+    // Unset cancel token: engine completes and reports cancelled == false with undo history.
+    cancel.store(false);
+    items = RenameEngine::generatePreview({path}, rule);
+    const auto doneRes = RenameEngine::execute(items, &cancel);
+    QVERIFY(!doneRes.cancelled);
+    QCOMPARE(doneRes.successCount, 1);
+    QCOMPARE(doneRes.history.size(), 1);
+    QVERIFY(QFile::exists(dir.filePath("beta.txt")));
+
+    const auto undone = RenameEngine::rollback(doneRes.history);
+    QCOMPARE(undone.restoredCount, 1);
+    QVERIFY(QFile::exists(path));
 }
 
 QTEST_MAIN(TestRename)

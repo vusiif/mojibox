@@ -271,8 +271,6 @@ public:
         std::array<std::vector<Hyp>, Ring> buckets;
         std::array<double, Ring> best{}; best.fill(-1e300);
         const auto progress = [this](const Cursor& c) { return 4 * (c.token - begin) + c.pending.length; };
-        buckets[0].push_back({.score = 0.0, .key = 0, .parent = -1, .cursor = {.token = begin, .pending = {}}, .guide = 0, .lm = Root, .step = {}, .matched = false});
-        best[0] = 0;
         const int last = 4 * (end - begin) + 3;
         double finalScore = -1e300; int finalNode = -1;
         std::vector<Hyp> kept;
@@ -280,10 +278,15 @@ public:
         constexpr int Reach = 12;
         constexpr int Back = 2;  // states in a row; other readings may not have one at the first level
         const int resumeAt = resumed ? std::max(0, 4 * (splitToken - begin) - Reach) : 0;
+        const int startLevel = std::max(0, resumeAt - Reach);
+        if (startLevel == 0) {
+            buckets[0].push_back({.score = 0.0, .key = 0, .parent = -1, .cursor = {.token = begin, .pending = {}}, .guide = 0, .lm = Root, .step = {}, .matched = false});
+            best[0] = 0;
+        }
         if (recording) { recording->kept.assign(static_cast<size_t>(last) + 1, {}); recording->best.assign(static_cast<size_t>(last) + 1, -1e300); recording->chosen.assign(static_cast<size_t>(last) + 1, {}); }
         std::vector<Trace::State> states;  // of each node, when recording
         int back = 0;
-        for (int level = std::max(0, resumeAt - Reach); level <= last; ++level) {
+        for (int level = startLevel; level <= last; ++level) {
             if ((level & 255) == 0 && cancel && cancel->load()) return {};
             auto& bucket = buckets[level % Ring];
             if (resumed && level < resumeAt) {

@@ -48,6 +48,7 @@ private slots:
     void fitsAndCandidates();
     void fillsOfAnotherLength();
     void marksDoubtfulLetters();
+    void doubtfulMarksNotMissedOnResumeWrap();
     void repairSessionChecksEdits();
     void repairSessionSearchFits();
     void combinesAttemptsByVote();
@@ -726,6 +727,22 @@ void TestLossyGbk::marksDoubtfulLetters() {
     QVERIFY(marked > 0 && marked * 8 <= certain);
     // A marked letter is much more often wrong than the others.
     QVERIFY(markedWrong * (certain - marked) > 4 * (wrong - markedWrong) * marked);
+}
+void TestLossyGbk::doubtfulMarksNotMissedOnResumeWrap() {
+    // When Search::run() resumes from a trace at startLevel > 0 and wraps back to
+    // ring bucket 0 at a level >= resumeAt, a stale root (score 0) in buckets[0]
+    // previously pruned all real hypotheses and caused findDoubtful() to miss marks.
+    const auto prose = readFixture("lossy_gbk_prose.txt");
+    const auto proseRec = LossyGbkRecovery::recover(damage(prose));
+    QVERIFY(proseRec.success);
+    QVERIFY2(proseRec.doubtful.contains(103), "Offset 103 in prose should be marked doubtful");
+
+    const auto essay = readFixture("lossy_gbk_essay.txt");
+    const auto essayRec = LossyGbkRecovery::recover(damage(essay));
+    QVERIFY(essayRec.success);
+    QVERIFY2(essayRec.doubtful.contains(100), "Offset 100 in essay should be marked doubtful");
+    QVERIFY2(essayRec.doubtful.contains(1439), "Offset 1439 in essay should be marked doubtful");
+    QVERIFY2(essayRec.doubtful.contains(1640), "Offset 1640 in essay should be marked doubtful");
 }
 void TestLossyGbk::foundSourceIsNotTrustedBlindly() {
     const auto truth = readFixture("lossy_gbk_prose.txt");

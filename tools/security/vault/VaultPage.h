@@ -4,10 +4,13 @@
 #include "ToolFrame.h"
 #include "VaultTypes.h"
 
+#include <QFutureWatcher>
+
 class ElaPushButton;
 class ElaLineEdit;
 class QLabel;
 class QPushButton;
+namespace ui { class FunProgressBar; }
 
 namespace vault {
 
@@ -16,7 +19,8 @@ class VaultPage : public ToolPage {
 
 public:
     explicit VaultPage(QWidget* parent = nullptr);
-    ~VaultPage() override = default;
+    ~VaultPage() override;
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -32,6 +36,7 @@ private slots:
     void chooseRpxFile();
     void chooseDecOutputDir();
     void runDecrypt();
+    void onWorkFinished();
 
 private:
     void retranslate() override;
@@ -39,6 +44,7 @@ private:
     void showSource();
     void showContainer();
     void setStatus(const QString& text, ui::Tone tone = ui::Tone::Secondary);
+    void setBusy(bool busy);
     void updateEncryptControls();
     void updateDecryptControls();
     void loadEncryptSource(const QString& path);
@@ -80,10 +86,14 @@ private:
     ElaLineEdit* m_decOutputDirEdit{nullptr};
     QPushButton* m_decOutputDirBrowseBtn{nullptr};
     ElaPushButton* m_decryptBtn{nullptr};
+    ui::FunProgressBar* m_progressBar{nullptr};
 
     QString m_sourceFilePath;
     QString m_rpxFilePath;
     RpxHeader m_inspectedHeader;
+    QFutureWatcher<VaultResult>* m_watcher{nullptr};
+    bool m_busy{false};
+    Mode m_busyMode{Encrypt};
 };
 
 } // namespace vault

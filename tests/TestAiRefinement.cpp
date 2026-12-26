@@ -88,6 +88,7 @@ private slots:
     void partialReplies();
     void draftsFollowTheAnswer();
     void interruptedAnswersAreKept();
+    void splitChunkKeepsParentPartialWhenChildrenFail();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -704,6 +705,92 @@ void TestAiRefinement::interruptedAnswersAreKept() {
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
     QVERIFY(!ai.hasDraft()); QCOMPARE(ai.text(), checkedText(*local, draftTruth, mojibake::Utf8Replacement::PerByte)); QCOMPARE(ai.displayText(), ai.text()); QCOMPARE(ai.text(), draftTruth);  // the indent of its second paragraph included
     QVERIFY(ai.text().endsWith(draftTruth.section(u'\n', -1))); QVERIFY(!ai.displayEvidence().contains(MojibakeAi::DraftMark));
+}
+void TestAiRefinement::splitChunkKeepsParentPartialWhenChildrenFail() {
+    const auto local = damagedLocal(draftTruth);
+    QVERIFY(local->success);
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    const auto event = [](const QJsonObject& delta, const QJsonValue& finish = {}) {
+        return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
+    };
+    const auto json = QString::fromUtf8(QJsonDocument(QJsonObject{{"recovered_text", draftTruth}}).toJson(QJsonDocument::Compact));
+
+    // Request 1 streams enough of paragraph 1 for updateDrafts() to capture a checked partial,
+    // then hits finish_reason="length" (output limit) so the section splits into two children.
+    // Both children then fail (HTTP 500): the parent's byte-checked recovered text must survive.
+    QList<QByteArray> streamParts;
+    streamParts << event({{"content", json.left(40)}});
+    for (int i = 0; i < 130; ++i) streamParts << ": wait\n\n";
+    streamParts << event({{"content", ""}}, "length") << "data: [DONE]\n\n";
+
+    QString capturedDraft;
+    server.onRequest = [&](const QByteArray&) {
+        if (server.requests == 1) {
+            server.status = 200;
+            server.contentType = "text/event-stream";
+            server.omitContentLength = true;
+            server.keepOpen = false;
+            server.chunks = streamParts;
+            server.response.clear();
+        } else {
+            server.status = 500;
+            server.contentType = "application/json";
+            server.omitContentLength = false;
+            server.chunks.clear();
+            server.response = R"({"error":{"message":"backend failure"}})";
+        }
+    };
+
+    MojibakeAi ai(&settings);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(ai.hasDraft(), 8000);
+    capturedDraft = ai.displayText();
+    QVERIFY(capturedDraft != local->text);
+
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 15000);
+    QVERIFY2(server.requests >= 3, qPrintable(QString("requests=%1").arg(server.requests)));
+    QCOMPARE(ai.text(), capturedDraft);
+    QVERIFY(!ai.evidence().contains(MojibakeAi::DraftMark));
+    const auto rec = ai.recovery();
+    QVERIFY(rec);
+    QCOMPARE(rec->text, capturedDraft);
+    QCOMPARE(mojibake::LossyGbkRecovery::lossyUtf8(rec->bytes, rec->replacement), local->source);
+    QVERIFY(rec->guided > 0);
+
+    // When a subsequent answer succeeds for one child while the other fails,
+    // the succeeded child replaces its inherited partial and the failed sibling keeps its own.
+    const QString firstPara = draftTruth.section(u'\n', 0, 0);
+    const QString restParas = draftTruth.section(u'\n', 1);
+    server.onRequest = [&](const QByteArray& body) {
+        server.contentType = "application/json";
+        server.omitContentLength = false;
+        server.chunks.clear();
+        const auto req = refinementPrompt(body);
+        const QString chunkDmg = req.value("damaged").toString();
+        if (chunkDmg.startsWith(local->source.left(8))) {
+            // Left child fails again: must retain its inherited partial from parent.
+            server.status = 500;
+            server.response = R"({"error":{"message":"left failed"}})";
+        } else {
+            // Right child succeeds with full recovery for its half.
+            server.status = 200;
+            server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"status", "recovered"}, {"confidence", "medium"}, {"reason", "Split."}, {"recovered_text", restParas}
+            }).toJson(QJsonDocument::Compact)));
+        }
+    };
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(ai.text().startsWith(capturedDraft.section(u'\n', 0, 0)));
+    QVERIFY(ai.text().endsWith(firstPara.isEmpty() ? QString() : draftTruth.section(u'\n', -1)));
+    QVERIFY(!ai.evidence().contains(MojibakeAi::DraftMark));
+    const auto rec2 = ai.recovery();
+    QVERIFY(rec2);
+    QCOMPARE(rec2->text, ai.text());
+    QCOMPARE(mojibake::LossyGbkRecovery::lossyUtf8(rec2->bytes, rec2->replacement), local->source);
 }
 void TestAiRefinement::residualPolishImprovesAndGuardsRegression() {
     const QString truth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");

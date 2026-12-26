@@ -434,7 +434,11 @@ QString ThemeManager::effectiveOverrideQss(bool dark) const {
     if (!m_cachedQssValid) {
         return {};
     }
-    return ThemePackage::resolveQssTokens(theme.overrideQss, effectivePalette(dark), theme.metrics);
+    const QString resolved = ThemePackage::resolveQssTokens(theme.overrideQss, effectivePalette(dark), theme.metrics);
+    if (!ThemePackage::validateSafeQss(resolved)) {
+        return {};
+    }
+    return resolved;
 }
 
 void ThemeManager::reload() {

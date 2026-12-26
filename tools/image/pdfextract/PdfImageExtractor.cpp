@@ -35,6 +35,84 @@ struct ContextGuard {
     operator fz_context*() const { return ctx; }
 };
 
+enum class XObjectKind { Skip, Image, Form };
+
+bool tryPageResources(fz_context* ctx, pdf_page* page, pdf_obj*& outResources) {
+    pdf_obj* resources = nullptr;
+    fz_var(resources);
+    fz_try(ctx) {
+        resources = pdf_page_resources(ctx, page);
+    }
+    fz_catch(ctx) {
+        return false;
+    }
+    outResources = resources;
+    return true;
+}
+
+bool tryFormResources(fz_context* ctx, pdf_obj* form, pdf_obj*& outResources) {
+    pdf_obj* resources = nullptr;
+    fz_var(resources);
+    fz_try(ctx) {
+        resources = pdf_dict_get(ctx, form, PDF_NAME(Resources));
+    }
+    fz_catch(ctx) {
+        return false;
+    }
+    outResources = resources;
+    return true;
+}
+
+bool tryXObjectDict(fz_context* ctx, pdf_obj* resources, pdf_obj*& outDict, int& outCount) {
+    pdf_obj* objects = nullptr;
+    int count = 0;
+    fz_var(objects);
+    fz_var(count);
+    fz_try(ctx) {
+        objects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
+        if (pdf_is_dict(ctx, objects)) {
+            count = pdf_dict_len(ctx, objects);
+        } else {
+            objects = nullptr;
+        }
+    }
+    fz_catch(ctx) {
+        return false;
+    }
+    outDict = objects;
+    outCount = count;
+    return true;
+}
+
+bool tryInspectXObject(fz_context* ctx, pdf_obj* dict, int index, XObjectKind& outKind, pdf_obj*& outObj) {
+    XObjectKind kind = XObjectKind::Skip;
+    pdf_obj* resultObj = nullptr;
+    fz_var(kind);
+    fz_var(resultObj);
+    fz_try(ctx) {
+        pdf_obj* obj = pdf_dict_get_val(ctx, dict, index);
+        if (pdf_is_dict(ctx, obj)) {
+            pdf_obj* type = pdf_dict_get(ctx, obj, PDF_NAME(Subtype));
+            if (pdf_name_eq(ctx, type, PDF_NAME(Image))) {
+                kind = XObjectKind::Image;
+                resultObj = obj;
+            } else if (pdf_name_eq(ctx, type, PDF_NAME(Form))) {
+                pdf_obj* form = pdf_resolve_indirect_chain(ctx, obj);
+                if (form) {
+                    kind = XObjectKind::Form;
+                    resultObj = form;
+                }
+            }
+        }
+    }
+    fz_catch(ctx) {
+        return false;
+    }
+    outKind = kind;
+    outObj = resultObj;
+    return true;
+}
+
 QList<pdf_obj*> pageImages(fz_context* ctx, pdf_page* page, const Cancellation& cancel) {
     struct Frame {
         pdf_obj* objects;
@@ -44,42 +122,46 @@ QList<pdf_obj*> pageImages(fz_context* ctx, pdf_page* page, const Cancellation& 
     QList<pdf_obj*> images;
     QList<Frame> frames;
     QSet<pdf_obj*> visitedForms;
-    const auto pushResources = [&](pdf_obj* resources) {
-        pdf_obj* objects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
-        if (pdf_is_dict(ctx, objects)) frames.append(Frame{objects, 0, pdf_dict_len(ctx, objects)});
+    const auto pushResources = [&](pdf_obj* resources) -> bool {
+        pdf_obj* objects = nullptr;
+        int count = 0;
+        if (!tryXObjectDict(ctx, resources, objects, count)) return false;
+        if (objects && count > 0) frames.append(Frame{objects, 0, count});
+        return true;
     };
 
-    fz_var(images);
-    fz_try(ctx) {
-        pushResources(pdf_page_resources(ctx, page));
-        while (!frames.isEmpty() && !(cancel && cancel->load())) {
-            auto& frame = frames.last();
-            if (frame.index == frame.count) {
-                frames.removeLast();
-                continue;
-            }
+    pdf_obj* rootResources = nullptr;
+    if (!tryPageResources(ctx, page, rootResources)) return images;
+    if (!pushResources(rootResources)) return images;
 
-            pdf_obj* obj = pdf_dict_get_val(ctx, frame.objects, frame.index++);
-            if (!pdf_is_dict(ctx, obj)) continue;
-            pdf_obj* type = pdf_dict_get(ctx, obj, PDF_NAME(Subtype));
-            if (pdf_name_eq(ctx, type, PDF_NAME(Image))) {
-                images.append(obj);
-            } else if (pdf_name_eq(ctx, type, PDF_NAME(Form))) {
-                pdf_obj* form = pdf_resolve_indirect_chain(ctx, obj);
-                if (form && !visitedForms.contains(form)) {
-                    visitedForms.insert(form);
-                    pushResources(pdf_dict_get(ctx, form, PDF_NAME(Resources)));
-                }
+    while (!frames.isEmpty() && !(cancel && cancel->load())) {
+        auto& frame = frames.last();
+        if (frame.index == frame.count) {
+            frames.removeLast();
+            continue;
+        }
+
+        const int idx = frame.index++;
+        XObjectKind kind = XObjectKind::Skip;
+        pdf_obj* obj = nullptr;
+        if (!tryInspectXObject(ctx, frame.objects, idx, kind, obj)) {
+            // Preserve entries already collected from this page.
+            break;
+        }
+        if (kind == XObjectKind::Image) {
+            images.append(obj);
+        } else if (kind == XObjectKind::Form && obj && !visitedForms.contains(obj)) {
+            visitedForms.insert(obj);
+            pdf_obj* formResources = nullptr;
+            if (!tryFormResources(ctx, obj, formResources) || !pushResources(formResources)) {
+                break;
             }
         }
-    }
-    fz_catch(ctx) {
-        // Preserve entries already collected from this page.
     }
     return images;
 }
 
-QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
+QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix, fz_pixmap* maskPix = nullptr) {
     if (!ctx || !pix || pix->w <= 0 || pix->h <= 0 ||
         pix->w > MaxImageDimension || pix->h > MaxImageDimension || !pix->samples) {
         return {};
@@ -115,9 +197,40 @@ QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
     const int stride = rgbPix->stride;
     const unsigned char* samples = rgbPix->samples;
 
+    const bool applyMask = maskPix && !rgbPix->alpha && maskPix->samples &&
+                           maskPix->w == w && maskPix->h == h && maskPix->n == 1 && maskPix->stride > 0;
+
     if (w > 0 && h > 0 && w <= MaxImageDimension && h <= MaxImageDimension &&
         stride > 0 && samples && static_cast<qint64>(h) * stride <= MaxImageBytes) {
-        if (n == 4 && rgbPix->alpha) {
+        if (applyMask && (n == 3 || n == 1)) {
+            if (static_cast<qint64>(w) * h <= MaxImageBytes / 4) {
+                QImage tmp(w, h, QImage::Format_RGBA8888);
+                if (!tmp.isNull()) {
+                    for (int y = 0; y < h; ++y) {
+                        const unsigned char* src = samples + static_cast<qsizetype>(y) * stride;
+                        const unsigned char* msrc = maskPix->samples + static_cast<qsizetype>(y) * maskPix->stride;
+                        unsigned char* dst = tmp.scanLine(y);
+                        if (n == 3) {
+                            for (int x = 0; x < w; ++x) {
+                                dst[x * 4 + 0] = src[x * 3 + 0];
+                                dst[x * 4 + 1] = src[x * 3 + 1];
+                                dst[x * 4 + 2] = src[x * 3 + 2];
+                                dst[x * 4 + 3] = msrc[x];
+                            }
+                        } else {
+                            for (int x = 0; x < w; ++x) {
+                                const unsigned char g = src[x];
+                                dst[x * 4 + 0] = g;
+                                dst[x * 4 + 1] = g;
+                                dst[x * 4 + 2] = g;
+                                dst[x * 4 + 3] = msrc[x];
+                            }
+                        }
+                    }
+                    result = tmp;
+                }
+            }
+        } else if (n == 4 && rgbPix->alpha) {
             const QImage view(samples, w, h, stride, QImage::Format_RGBA8888_Premultiplied);
             if (!view.isNull()) result = view.copy();
         } else if (n == 3) {
@@ -165,8 +278,10 @@ QImage loadImage(fz_context* ctx, pdf_document* doc, pdf_obj* obj,
 
     fz_image* image = nullptr;
     fz_pixmap* pixmap = nullptr;
+    fz_pixmap* maskPixmap = nullptr;
     fz_var(image);
     fz_var(pixmap);
+    fz_var(maskPixmap);
 
     fz_try(ctx) {
         image = pdf_load_image(ctx, doc, obj);
@@ -183,49 +298,142 @@ QImage loadImage(fz_context* ctx, pdf_document* doc, pdf_obj* obj,
             }
             if (image) {
                 pixmap = fz_get_pixmap_from_image(ctx, image, nullptr, nullptr, targetWidth, targetHeight);
+                if (pixmap && !pixmap->alpha && image->mask &&
+                    image->mask->w > 0 && image->mask->h > 0 &&
+                    image->mask->w <= MaxImageDimension && image->mask->h <= MaxImageDimension) {
+                    int mw = pixmap->w;
+                    int mh = pixmap->h;
+                    maskPixmap = fz_get_pixmap_mask_from_image(
+                        ctx, image->mask, nullptr, nullptr, &mw, &mh, image->mask->imagemask ? 0 : 1);
+                    if (maskPixmap && (maskPixmap->w != pixmap->w || maskPixmap->h != pixmap->h)) {
+                        fz_pixmap* scaled = fz_scale_pixmap(ctx, maskPixmap, 0.0f, 0.0f,
+                                                            static_cast<float>(pixmap->w),
+                                                            static_cast<float>(pixmap->h), nullptr);
+                        fz_drop_pixmap(ctx, maskPixmap);
+                        maskPixmap = scaled;
+                    }
+                }
             }
         }
     }
     fz_catch(ctx) {
+        fz_drop_pixmap(ctx, maskPixmap);
+        fz_drop_pixmap(ctx, pixmap);
         fz_drop_image(ctx, image);
         return {};
     }
 
     if (!pixmap) {
+        fz_drop_pixmap(ctx, maskPixmap);
         fz_drop_image(ctx, image);
         return {};
     }
 
-    const QImage result = pixmapToQImage(ctx, pixmap);
+    const QImage result = pixmapToQImage(ctx, pixmap, maskPixmap);
+    fz_drop_pixmap(ctx, maskPixmap);
     fz_drop_pixmap(ctx, pixmap);
     fz_drop_image(ctx, image);
     return result;
 }
 
+int directJpegColorComponents(fz_context* ctx, pdf_obj* obj) {
+    pdf_obj* cs = pdf_dict_get(ctx, obj, PDF_NAME(ColorSpace));
+    if (!cs || pdf_is_null(ctx, cs)) return 0;
+    if (pdf_is_array(ctx, cs) && pdf_array_len(ctx, cs) == 1) {
+        cs = pdf_array_get(ctx, cs, 0);
+    }
+    if (pdf_name_eq(ctx, cs, PDF_NAME(DeviceRGB))) return 3;
+    if (pdf_name_eq(ctx, cs, PDF_NAME(DeviceGray))) return 1;
+    if (pdf_is_array(ctx, cs) && pdf_array_len(ctx, cs) == 2 &&
+        pdf_name_eq(ctx, pdf_array_get(ctx, cs, 0), PDF_NAME(ICCBased))) {
+        pdf_obj* profile = pdf_array_get(ctx, cs, 1);
+        if (pdf_is_stream(ctx, profile)) {
+            const int n = pdf_to_int(ctx, pdf_dict_get(ctx, profile, PDF_NAME(N)));
+            if (n == 1 || n == 3) return n;
+        }
+    }
+    return 0;
+}
+
+bool hasDefaultDecode(fz_context* ctx, pdf_obj* obj, int components) {
+    pdf_obj* decode = pdf_dict_get(ctx, obj, PDF_NAME(Decode));
+    if (!decode || pdf_is_null(ctx, decode)) return true;
+    if (!pdf_is_array(ctx, decode) || pdf_array_len(ctx, decode) != components * 2) return false;
+    for (int i = 0; i < components; ++i) {
+        if (pdf_to_real(ctx, pdf_array_get(ctx, decode, i * 2)) != 0.0f ||
+            pdf_to_real(ctx, pdf_array_get(ctx, decode, i * 2 + 1)) != 1.0f) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool canCopyDirectJpeg(fz_context* ctx, pdf_obj* obj) {
+    const int w = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
+    const int h = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
+    if (w <= 0 || h <= 0 || w > MaxImageDimension || h > MaxImageDimension) return false;
+
+    if (pdf_to_bool(ctx, pdf_dict_get(ctx, obj, PDF_NAME(ImageMask)))) return false;
+
+    pdf_obj* smask = pdf_dict_get(ctx, obj, PDF_NAME(SMask));
+    if (smask && !pdf_is_null(ctx, smask)) return false;
+
+    pdf_obj* mask = pdf_dict_get(ctx, obj, PDF_NAME(Mask));
+    if (mask && !pdf_is_null(ctx, mask)) return false;
+
+    if (pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(SMaskInData))) != 0) return false;
+
+    pdf_obj* bpc = pdf_dict_get(ctx, obj, PDF_NAME(BitsPerComponent));
+    if (bpc && !pdf_is_null(ctx, bpc) && pdf_to_int(ctx, bpc) != 8) return false;
+
+    pdf_obj* filter = pdf_dict_get(ctx, obj, PDF_NAME(Filter));
+    if (pdf_is_array(ctx, filter) && pdf_array_len(ctx, filter) == 1) {
+        filter = pdf_array_get(ctx, filter, 0);
+    }
+    if (!pdf_name_eq(ctx, filter, PDF_NAME(DCTDecode))) return false;
+
+    const int components = directJpegColorComponents(ctx, obj);
+    if (components == 0) return false;
+
+    return hasDefaultDecode(ctx, obj, components);
+}
+
 QByteArray loadDirectJpeg(fz_context* ctx, pdf_obj* obj) {
+    fz_stream* stm = nullptr;
     fz_buffer* buffer = nullptr;
-    bool validDims = false;
+    fz_var(stm);
     fz_var(buffer);
-    fz_var(validDims);
 
     fz_try(ctx) {
-        const int w = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
-        const int h = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
-        validDims = (w > 0 && h > 0 && w <= MaxImageDimension && h <= MaxImageDimension);
-        if (validDims) {
-            pdf_obj* filter = pdf_dict_get(ctx, obj, PDF_NAME(Filter));
-            if (pdf_is_array(ctx, filter) && pdf_array_len(ctx, filter) == 1) {
-                filter = pdf_array_get(ctx, filter, 0);
+        if (canCopyDirectJpeg(ctx, obj)) {
+            stm = pdf_open_raw_stream(ctx, obj);
+            const size_t maxBytes = static_cast<size_t>(std::min<qint64>(
+                MaxImageBytes, static_cast<qint64>(std::numeric_limits<qsizetype>::max())));
+            buffer = fz_new_buffer(ctx, 4096);
+            unsigned char chunk[65536];
+            size_t total = 0;
+            while (true) {
+                const size_t want = std::min<size_t>(sizeof(chunk), (maxBytes - total) + 1);
+                const size_t got = fz_read(ctx, stm, chunk, want);
+                if (got == 0) break;
+                total += got;
+                if (total > maxBytes) {
+                    fz_drop_buffer(ctx, buffer);
+                    buffer = nullptr;
+                    break;
+                }
+                fz_append_data(ctx, buffer, chunk, got);
             }
-            if (pdf_name_eq(ctx, filter, PDF_NAME(DCTDecode))) {
-                buffer = pdf_load_raw_stream(ctx, obj);
-            }
+            fz_drop_stream(ctx, stm);
+            stm = nullptr;
         }
     }
     fz_catch(ctx) {
+        fz_drop_stream(ctx, stm);
+        fz_drop_buffer(ctx, buffer);
         return {};
     }
-    if (!validDims || !buffer) return {};
+    if (!buffer) return {};
 
     QByteArray result;
     unsigned char* data = nullptr;
@@ -290,9 +498,9 @@ Result readPageImage(const QString& path, int pageNumber, int objectIndex,
     return result;
 }
 
-ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, QString& formatName) {
+ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, const char*& formatName) {
     pdf_obj* filter = pdf_dict_get(ctx, imageObj, PDF_NAME(Filter));
-    formatName = QStringLiteral("PNG");
+    formatName = "PNG";
 
     if (!filter) {
         return ImageFormat::RawBitmap;
@@ -301,19 +509,19 @@ ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, QString& formatName
     if (pdf_is_name(ctx, filter)) {
         const char* name = pdf_to_name(ctx, filter);
         if (std::strcmp(name, "DCTDecode") == 0) {
-            formatName = QStringLiteral("JPEG");
+            formatName = "JPEG";
             return ImageFormat::Jpeg;
         }
         if (std::strcmp(name, "JPXDecode") == 0) {
-            formatName = QStringLiteral("JPEG2000");
+            formatName = "JPEG2000";
             return ImageFormat::Jpeg;
         }
         if (std::strcmp(name, "CCITTFaxDecode") == 0 || std::strcmp(name, "JBIG2Decode") == 0) {
-            formatName = QStringLiteral("TIFF");
+            formatName = "TIFF";
             return ImageFormat::Tiff;
         }
         if (std::strcmp(name, "FlateDecode") == 0 || std::strcmp(name, "LZWDecode") == 0) {
-            formatName = QStringLiteral("PNG");
+            formatName = "PNG";
             return ImageFormat::Png;
         }
     } else if (pdf_is_array(ctx, filter)) {
@@ -323,7 +531,7 @@ ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, QString& formatName
             if (pdf_is_name(ctx, item)) {
                 const char* name = pdf_to_name(ctx, item);
                 if (std::strcmp(name, "DCTDecode") == 0) {
-                    formatName = QStringLiteral("JPEG");
+                    formatName = "JPEG";
                     return ImageFormat::Jpeg;
                 }
             }
@@ -334,23 +542,39 @@ ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, QString& formatName
 }
 
 bool loadImageMetadata(fz_context* ctx, pdf_obj* obj, ImageEntry& entry) {
+    bool isMask = false;
+    int width = 0;
+    int height = 0;
+    ImageFormat format = ImageFormat::Unknown;
+    const char* formatName = "PNG";
+    fz_var(isMask);
+    fz_var(width);
+    fz_var(height);
+    fz_var(format);
+    fz_var(formatName);
+
     fz_try(ctx) {
-        entry.isMask = pdf_to_bool(ctx, pdf_dict_get(ctx, obj, PDF_NAME(ImageMask)));
-        entry.width = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
-        entry.height = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
-        entry.format = detectFormat(ctx, obj, entry.formatName);
+        isMask = pdf_to_bool(ctx, pdf_dict_get(ctx, obj, PDF_NAME(ImageMask))) != 0;
+        width = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
+        height = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
+        format = detectFormat(ctx, obj, formatName);
     }
     fz_catch(ctx) {
         return false;
     }
 
-    if (entry.width <= 0 || entry.height <= 0 ||
-        entry.width > MaxImageDimension || entry.height > MaxImageDimension) {
+    if (width <= 0 || height <= 0 ||
+        width > MaxImageDimension || height > MaxImageDimension) {
         return false;
     }
-    const auto pixels = static_cast<qint64>(entry.width) * entry.height;
-    const int bytesPerPixel = entry.format == ImageFormat::Jpeg ? 1 : 3;
+    const auto pixels = static_cast<qint64>(width) * height;
+    const int bytesPerPixel = format == ImageFormat::Jpeg ? 1 : 3;
     if (pixels > MaxImageBytes / bytesPerPixel) return false;
+    entry.isMask = isMask;
+    entry.width = width;
+    entry.height = height;
+    entry.format = format;
+    entry.formatName = QString::fromLatin1(formatName);
     entry.byteSize = pixels * bytesPerPixel;
     return true;
 }

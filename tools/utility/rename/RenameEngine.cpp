@@ -336,6 +336,7 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items, const std:
     result.totalCount = items.size();
 
     if (cancel && cancel->load(std::memory_order_relaxed)) {
+        result.cancelled = true;
         result.failCount = items.size();
         return result;
     }
@@ -380,6 +381,7 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items, const std:
                     item.statusMessage = "Cancelled";
                 }
             }
+            result.cancelled = true;
             result.successCount = 0;
             result.failCount = items.size();
             return result;

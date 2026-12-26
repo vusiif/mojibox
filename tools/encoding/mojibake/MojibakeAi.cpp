@@ -1317,7 +1317,7 @@ void MojibakeAi::settleChunk(const int index) {
         proceed(); return;
     }
     if (chunk.replies.empty()) {
-        if (chunk.truncated && !m_queueStopped && splitChunk(index)) { proceed(); return; }
+        if (chunk.truncated && !m_queueStopped && splitChunk(index)) { rebuild(); proceed(); return; }
         chunk.state = Chunk::Failed; ++m_failed;
         if (chunk.truncated) ++m_consecutiveFailures;
     } else if (chunk.replies.size() == 1) {
@@ -1430,13 +1430,48 @@ bool MojibakeAi::splitChunk(const int index) {
         if (difference < best) { best = difference; boundary = span; bestIsNewline = isNewline; }
     }
     if (!boundary) return false;
+    auto childPartial = [&](const Chunk& child) -> std::optional<LossyRecovery> {
+        if (!parent.partial) return std::nullopt;
+        const auto& src = *parent.partial;
+        const qsizetype parentLen = parent.textEnd - parent.textBegin;
+        if (src.text.size() != parentLen || src.evidence.size() != parentLen) return std::nullopt;
+        const qsizetype relBegin = child.textBegin - parent.textBegin;
+        const qsizetype relLen = child.textEnd - child.textBegin;
+        if (relBegin < 0 || relLen <= 0 || relBegin + relLen > parentLen) return std::nullopt;
+
+        qsizetype byteBegin = 0, byteLen = 0;
+        for (qsizetype i = 0; i < relBegin; ++i) byteBegin += src.text[i].unicode() < 0x80 ? 1 : 2;
+        for (qsizetype i = relBegin; i < relBegin + relLen; ++i) byteLen += src.text[i].unicode() < 0x80 ? 1 : 2;
+        if (byteBegin + byteLen > src.bytes.size()) return std::nullopt;
+
+        const QString subText = src.text.mid(relBegin, relLen);
+        const QByteArray subEvidence = src.evidence.mid(relBegin, relLen);
+        if (subEvidence.contains(DraftMark)) return std::nullopt;
+        if (subText == m_local->text.mid(child.textBegin, relLen) &&
+            subEvidence == m_local->evidence.mid(child.textBegin, relLen)) {
+            return std::nullopt;
+        }
+
+        LossyRecovery sub;
+        sub.source = m_local->source.mid(child.damagedBegin, child.damagedEnd - child.damagedBegin);
+        sub.text = subText;
+        sub.evidence = subEvidence;
+        sub.bytes = src.bytes.mid(byteBegin, byteLen);
+        sub.replacement = src.replacement;
+        if (LossyGbkRecovery::lossyUtf8(sub.bytes, sub.replacement) != sub.source) return std::nullopt;
+        sub.spans = {{.damagedBegin = 0, .damagedEnd = sub.source.size(), .textBegin = 0, .textEnd = relLen}};
+        sub.count();
+        sub.success = true;
+        return sub;
+    };
     Chunk left = parent, right = parent;
     left.textEnd = boundary->textBegin; left.damagedEnd = boundary->damagedBegin;
     right.textBegin = boundary->textBegin; right.damagedBegin = boundary->damagedBegin;
     for (auto* child : {&left, &right}) {
         child->state = Chunk::Pending; child->result.reset(); child->answered = child->wrongLength = 0;
         child->outputLimited = child->truncated = false;
-        child->replies.clear(); child->sent = child->active = 0; child->draft.reset(); child->partial.reset();
+        child->replies.clear(); child->sent = child->active = 0; child->draft.reset();
+        child->partial = childPartial(*child);
         child->splitDepth = parent.splitDepth + 1;
         child->units = LossyGbkRecovery::repairUnits(*m_local, child->textBegin, child->textEnd, UnitCharacters);
     }

@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <zlib.h>
 
 #include "util/CoreUtils.h"
@@ -299,13 +300,42 @@ bool inflateBounded(const QByteArray& archive, qsizetype dataOffset, std::uint32
     return true;
 }
 
-QString stripCssComments(const QString& qss, bool* unclosed = nullptr) {
+std::optional<QString> stripCssComments(const QString& qss, bool replaceWithSpace, QString* error = nullptr) {
     QString out;
     out.reserve(qss.size());
     const qsizetype n = qss.size();
     qsizetype i = 0;
     while (i < n) {
-        if (i + 1 < n && qss.at(i) == u'/' && qss.at(i + 1) == u'*') {
+        const QChar ch = qss.at(i);
+        if (ch == u'"' || ch == u'\'') {
+            const QChar quote = ch;
+            out.append(ch);
+            ++i;
+            bool closed = false;
+            while (i < n) {
+                const QChar c = qss.at(i);
+                if (c == u'\\') {
+                    if (error) *error = QStringLiteral("Backslash escapes and UNC paths are forbidden in QSS.");
+                    return std::nullopt;
+                }
+                if (c == u'\n' || c == u'\r' || c == u'\f' || c == QChar(0x2028) || c == QChar(0x2029)) {
+                    if (error) *error = QStringLiteral("QSS contains unclosed quoted string.");
+                    return std::nullopt;
+                }
+                out.append(c);
+                ++i;
+                if (c == quote) {
+                    closed = true;
+                    break;
+                }
+            }
+            if (!closed) {
+                if (error) *error = QStringLiteral("QSS contains unclosed quoted string.");
+                return std::nullopt;
+            }
+            continue;
+        }
+        if (i + 1 < n && ch == u'/' && qss.at(i + 1) == u'*') {
             i += 2;
             bool closed = false;
             while (i + 1 < n) {
@@ -317,17 +347,122 @@ QString stripCssComments(const QString& qss, bool* unclosed = nullptr) {
                 ++i;
             }
             if (!closed) {
-                if (unclosed) {
-                    *unclosed = true;
-                }
-                break;
+                if (error) *error = QStringLiteral("QSS contains unclosed comment.");
+                return std::nullopt;
+            }
+            if (replaceWithSpace) {
+                out.append(u' ');
             }
             continue;
         }
-        out.append(qss.at(i));
+        out.append(ch);
         ++i;
     }
     return out;
+}
+
+bool isCssIdentChar(QChar ch) {
+    return (ch >= u'a' && ch <= u'z') || (ch >= u'A' && ch <= u'Z') ||
+           (ch >= u'0' && ch <= u'9') || ch == u'_' || ch == u'-';
+}
+
+bool isCssAsciiSpace(QChar ch) {
+    return ch == u' ' || ch == u'\t' || ch == u'\n' || ch == u'\r' || ch == u'\f';
+}
+
+struct UrlCallSpan {
+    qsizetype start = 0;
+    qsizetype end = 0;
+    QString inner;
+    bool malformed = false;
+};
+
+// Scans comment-stripped QSS (with balanced quotes) for every url(...) call outside quoted strings.
+QList<UrlCallSpan> findUrlCalls(const QString& text) {
+    QList<UrlCallSpan> calls;
+    const qsizetype n = text.size();
+    qsizetype i = 0;
+    while (i < n) {
+        const QChar ch = text.at(i);
+        if (ch == u'"' || ch == u'\'') {
+            const QChar quote = ch;
+            ++i;
+            while (i < n && text.at(i) != quote) {
+                ++i;
+            }
+            if (i < n) ++i;
+            continue;
+        }
+        if ((ch == u'u' || ch == u'U') && i + 3 < n &&
+            (text.at(i + 1) == u'r' || text.at(i + 1) == u'R') &&
+            (text.at(i + 2) == u'l' || text.at(i + 2) == u'L') &&
+            (i == 0 || !isCssIdentChar(text.at(i - 1)))) {
+            qsizetype p = i + 3;
+            while (p < n && isCssAsciiSpace(text.at(p))) ++p;
+            if (p < n && text.at(p) == u'(') {
+                UrlCallSpan span;
+                span.start = i;
+                qsizetype argStart = p + 1;
+                qsizetype q = argStart;
+                while (q < n && isCssAsciiSpace(text.at(q))) ++q;
+                if (q < n && (text.at(q) == u'"' || text.at(q) == u'\'')) {
+                    const QChar quote = text.at(q);
+                    ++q;
+                    while (q < n && text.at(q) != quote) ++q;
+                    if (q >= n) {
+                        span.end = n;
+                        span.malformed = true;
+                        calls.append(span);
+                        return calls;
+                    }
+                    ++q;
+                    while (q < n && isCssAsciiSpace(text.at(q))) ++q;
+                    if (q >= n || text.at(q) != u')') {
+                        span.end = q;
+                        span.malformed = true;
+                        calls.append(span);
+                        i = q;
+                        continue;
+                    }
+                    span.inner = text.mid(argStart, q - argStart);
+                    span.end = q + 1;
+                    calls.append(span);
+                    i = q + 1;
+                    continue;
+                }
+                bool badUnquoted = false;
+                bool sawTrailingSpace = false;
+                while (q < n && text.at(q) != u')') {
+                    const QChar c = text.at(q);
+                    if (c == u'"' || c == u'\'' || c == u'(' || c == u';' || c == u'{' || c == u'}') {
+                        badUnquoted = true;
+                        break;
+                    }
+                    if (isCssAsciiSpace(c)) {
+                        sawTrailingSpace = true;
+                    } else if (sawTrailingSpace) {
+                        badUnquoted = true;
+                        break;
+                    }
+                    ++q;
+                }
+                if (badUnquoted || q >= n || text.at(q) != u')') {
+                    span.end = q;
+                    span.malformed = true;
+                    calls.append(span);
+                    i = q + (q < n ? 1 : 0);
+                    continue;
+                }
+                span.inner = text.mid(argStart, q - argStart);
+                span.end = q + 1;
+                calls.append(span);
+                i = q + 1;
+                continue;
+            }
+        }
+        ++i;
+    }
+    return calls;
 }
 
 bool isUnsafeUrlTarget(const QString& rawInner) {
@@ -358,6 +493,18 @@ bool isUnsafeUrlTarget(const QString& rawInner) {
     return false;
 }
 
+QString substituteQssTokens(QString out, const ThemePalette& palette, const ThemeMetrics& metrics) {
+    const auto tokens = palette.tokenMap();
+    for (auto it = tokens.cbegin(); it != tokens.cend(); ++it) {
+        out.replace(QStringLiteral("{{%1}}").arg(it.key()), it.value());
+    }
+    out.replace(QStringLiteral("{{radius_sm}}"), QString::number(metrics.radiusSm));
+    out.replace(QStringLiteral("{{radius_md}}"), QString::number(metrics.radiusMd));
+    out.replace(QStringLiteral("{{radius_lg}}"), QString::number(metrics.radiusLg));
+    out.replace(QStringLiteral("{{border_width}}"), QString::number(metrics.borderWidth));
+    return out;
+}
+
 bool containsUnsafeQssPattern(const QString& text, QString* reason) {
     if (text.contains(u'\\')) {
         if (reason) *reason = QStringLiteral("Backslash escapes and UNC paths are forbidden in QSS.");
@@ -372,9 +519,18 @@ bool containsUnsafeQssPattern(const QString& text, QString* reason) {
     }
 
     static const QRegularExpression kPasswordMask(
-        QStringLiteral("\\blineedit-password-character\\b"), QRegularExpression::CaseInsensitiveOption);
+        QStringLiteral("\\blineedit-password-(?:character|mask-delay)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
     if (kPasswordMask.match(text).hasMatch()) {
-        if (reason) *reason = QStringLiteral("QSS 'lineedit-password-character' override is forbidden.");
+        if (reason) *reason = QStringLiteral("QSS password mask overrides are forbidden.");
+        return true;
+    }
+
+    static const QRegularExpression kQProperty(
+        QStringLiteral("(?<![A-Za-z0-9_-])qproperty\\s*-"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (kQProperty.match(text).hasMatch()) {
+        if (reason) *reason = QStringLiteral("QSS 'qproperty-*' declarations are forbidden.");
         return true;
     }
 
@@ -386,13 +542,8 @@ bool containsUnsafeQssPattern(const QString& text, QString* reason) {
         return true;
     }
 
-    static const QRegularExpression kUrlCall(
-        QStringLiteral("\\burl\\s*\\(([^)]*)\\)"),
-        QRegularExpression::CaseInsensitiveOption);
-    auto it = kUrlCall.globalMatch(text);
-    while (it.hasNext()) {
-        const QRegularExpressionMatch m = it.next();
-        if (isUnsafeUrlTarget(m.captured(1))) {
+    for (const auto& call : findUrlCalls(text)) {
+        if (call.malformed || isUnsafeUrlTarget(call.inner)) {
             if (reason) *reason = QStringLiteral("Unsafe url(...) target in QSS.");
             return true;
         }
@@ -529,19 +680,39 @@ bool ThemePackage::validateSafeQss(const QString& qss, QString* error) {
         if (error) *error = QStringLiteral("QSS exceeds maximum allowed size.");
         return false;
     }
-    if (qss.contains(u'\0')) {
-        if (error) *error = QStringLiteral("QSS contains NUL byte.");
+    if (!qss.isValidUtf16()) {
+        if (error) *error = QStringLiteral("QSS contains invalid UTF-16.");
+        return false;
+    }
+    for (const QChar ch : qss) {
+        const char16_t u = ch.unicode();
+        if (u == 0) {
+            if (error) *error = QStringLiteral("QSS contains NUL byte.");
+            return false;
+        }
+        if ((u < 0x20 && u != u'\t' && u != u'\n' && u != u'\r') || u == 0x7F) {
+            if (error) *error = QStringLiteral("QSS contains disallowed control character.");
+            return false;
+        }
+    }
+
+    const auto strippedSpaced = stripCssComments(qss, true, error);
+    if (!strippedSpaced.has_value()) {
+        return false;
+    }
+    const auto strippedCompact = stripCssComments(qss, false, error);
+    if (!strippedCompact.has_value()) {
         return false;
     }
 
-    bool unclosed = false;
-    const QString stripped = stripCssComments(qss, &unclosed);
-    if (unclosed) {
-        if (error) *error = QStringLiteral("QSS contains unclosed comment.");
+    if (containsUnsafeQssPattern(*strippedSpaced, error) ||
+        containsUnsafeQssPattern(*strippedCompact, error)) {
         return false;
     }
 
-    if (containsUnsafeQssPattern(stripped, error)) {
+    // Re-check after substituting known {{token}} placeholders so resolved text cannot introduce unsafe patterns.
+    const QString simulated = substituteQssTokens(*strippedSpaced, ThemePalette::classicLight(), ThemeMetrics{});
+    if (simulated != *strippedSpaced && containsUnsafeQssPattern(simulated, error)) {
         return false;
     }
     return true;
@@ -550,33 +721,34 @@ bool ThemePackage::validateSafeQss(const QString& qss, QString* error) {
 QString ThemePackage::resolveQssTokens(const QString& qss,
                                        const ThemePalette& palette,
                                        const ThemeMetrics& metrics) {
-    QString out = qss;
-    const auto tokens = palette.tokenMap();
-    for (auto it = tokens.cbegin(); it != tokens.cend(); ++it) {
-        out.replace(QStringLiteral("{{%1}}").arg(it.key()), it.value());
+    // Strip comments with the same quote-aware scanner used by validateSafeQss so Qt
+    // parses the exact comment-free text that was validated.
+    const auto stripped = stripCssComments(qss, true);
+    if (!stripped.has_value()) {
+        return {};
     }
-    out.replace(QStringLiteral("{{radius_sm}}"), QString::number(metrics.radiusSm));
-    out.replace(QStringLiteral("{{radius_md}}"), QString::number(metrics.radiusMd));
-    out.replace(QStringLiteral("{{radius_lg}}"), QString::number(metrics.radiusLg));
-    out.replace(QStringLiteral("{{border_width}}"), QString::number(metrics.borderWidth));
+
+    const QString out = substituteQssTokens(*stripped, palette, metrics);
 
     // Defense-in-depth: strip any unsafe url(...) target before applying.
-    static const QRegularExpression kUrlCall(
-        QStringLiteral("\\burl\\s*\\(([^)]*)\\)"),
-        QRegularExpression::CaseInsensitiveOption);
+    const auto calls = findUrlCalls(out);
+    if (calls.isEmpty()) {
+        return out;
+    }
     QString sanitized;
     sanitized.reserve(out.size());
     qsizetype lastPos = 0;
-    auto it = kUrlCall.globalMatch(out);
-    while (it.hasNext()) {
-        const QRegularExpressionMatch m = it.next();
-        sanitized.append(out.mid(lastPos, m.capturedStart() - lastPos));
-        if (isUnsafeUrlTarget(m.captured(1))) {
+    for (const auto& call : calls) {
+        if (call.malformed) {
+            return {};
+        }
+        sanitized.append(out.mid(lastPos, call.start - lastPos));
+        if (isUnsafeUrlTarget(call.inner)) {
             sanitized.append(QLatin1String("none"));
         } else {
-            sanitized.append(m.captured(0));
+            sanitized.append(out.mid(call.start, call.end - call.start));
         }
-        lastPos = m.capturedEnd();
+        lastPos = call.end;
     }
     sanitized.append(out.mid(lastPos));
     return sanitized;

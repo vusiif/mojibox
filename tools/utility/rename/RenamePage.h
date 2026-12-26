@@ -49,7 +49,6 @@ private:
     struct ExecutionOutcome {
         QList<FileRenameItem> items;
         RenameBatchResult result;
-        bool cancelled = false;
     };
 
     void setupUi();

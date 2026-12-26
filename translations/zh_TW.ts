@@ -9617,6 +9617,14 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <source>Without the password the file cannot be opened again.</source>
             <translation>丟了密碼，檔案就再也打不開。</translation>
         </message>
+        <message>
+            <source>A file is still being encrypted. Wait until it finishes so the container is written cleanly.</source>
+            <translation>檔案仍在加密中。請等待完成，以確保容器完整寫入。</translation>
+        </message>
+        <message>
+            <source>A file is still being decrypted. Wait until it finishes so the extracted file is written cleanly.</source>
+            <translation>檔案仍在解密中。請等待完成，以確保還原的檔案完整寫入。</translation>
+        </message>
     </context>
     <context>
         <name>mojibake::BatchFileRecovery</name>
