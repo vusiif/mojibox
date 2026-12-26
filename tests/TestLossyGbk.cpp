@@ -732,17 +732,18 @@ void TestLossyGbk::doubtfulMarksNotMissedOnResumeWrap() {
     // When Search::run() resumes from a trace at startLevel > 0 and wraps back to
     // ring bucket 0 at a level >= resumeAt, a stale root (score 0) in buckets[0]
     // previously pruned all real hypotheses and caused findDoubtful() to miss marks.
-    const auto prose = readFixture("lossy_gbk_prose.txt");
+    // The offsets below count line feeds only; a checkout may have added carriage returns.
+    const auto prose = readFixture("lossy_gbk_prose.txt").remove(u'\r');
     const auto proseRec = LossyGbkRecovery::recover(damage(prose));
     QVERIFY(proseRec.success);
     QVERIFY2(proseRec.doubtful.contains(103), "Offset 103 in prose should be marked doubtful");
 
-    const auto essay = readFixture("lossy_gbk_essay.txt");
+    const auto essay = readFixture("lossy_gbk_essay.txt").remove(u'\r');
     const auto essayRec = LossyGbkRecovery::recover(damage(essay));
     QVERIFY(essayRec.success);
-    QVERIFY2(essayRec.doubtful.contains(100), "Offset 100 in essay should be marked doubtful");
-    QVERIFY2(essayRec.doubtful.contains(1439), "Offset 1439 in essay should be marked doubtful");
-    QVERIFY2(essayRec.doubtful.contains(1640), "Offset 1640 in essay should be marked doubtful");
+    QVERIFY2(essayRec.doubtful.contains(98), "Offset 98 in essay should be marked doubtful");
+    QVERIFY2(essayRec.doubtful.contains(1429), "Offset 1429 in essay should be marked doubtful");
+    QVERIFY2(essayRec.doubtful.contains(1630), "Offset 1630 in essay should be marked doubtful");
 }
 void TestLossyGbk::foundSourceIsNotTrustedBlindly() {
     const auto truth = readFixture("lossy_gbk_prose.txt");
