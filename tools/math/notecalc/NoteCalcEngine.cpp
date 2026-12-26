@@ -60,7 +60,11 @@ struct EvalContext {
     int callDepth = 0;
     bool usedBlockSummary = false;
     bool usedColSummary = false;
+    int nesting = 0;  // brackets, signs and powers inside each other, through called functions too
 };
+
+// Every level takes stack space; far deeper input would end the program.
+constexpr int kMaxNesting = 64;
 
 class ExprEvaluator {
 public:
@@ -465,6 +469,14 @@ private:
     }
 
     Value parseUnary() {
+        if (m_ctx.nesting >= kMaxNesting) return Value::makeError(QStringLiteral("Expression is nested too deeply"));
+        ++m_ctx.nesting;
+        Value v = parseSigned();
+        --m_ctx.nesting;
+        return v;
+    }
+
+    Value parseSigned() {
         if (peek().kind == TokenKind::Plus) {
             advance();
             return parseUnary();
@@ -636,6 +648,7 @@ private:
             false,
             false
         };
+        childCtx.nesting = m_ctx.nesting;
         ExprEvaluator childEval(exprTokens, childCtx);
         return childEval.parseAll();
     }
@@ -858,6 +871,7 @@ private:
 
         if (tok.kind == TokenKind::PrefixCurrency) {
             const QString code = advance().text;
+            if (peek().kind == TokenKind::PrefixCurrency) return Value::makeError(QStringLiteral("Expected number after %1").arg(code));
             Value inner = parsePrimary();
             if (inner.isError()) return inner;
             if (inner.kind != ValueKind::Number) {

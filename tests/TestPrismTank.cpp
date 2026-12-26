@@ -14,6 +14,7 @@ private slots:
     void testGratingMask();
     void testGratingPhaseRevealsAAndB();
     void testAlignModes();
+    void veryLongImages();
     void testContrastRevealer();
 };
 
@@ -247,6 +248,29 @@ void TestPrismTank::testContrastRevealer() {
     cfg.invert = true;
     QImage inverted = PrismTank::applyContrastRevealer(img, cfg);
     QVERIFY(qRed(inverted.pixel(0, 0)) < 225);
+}
+
+void TestPrismTank::veryLongImages() {
+    QImage other(100, 100, QImage::Format_RGB32);
+    other.fill(Qt::gray);
+    for (const QSize size : {QSize(10000, 1), QSize(1, 10000)}) {
+        QImage line(size, QImage::Format_RGB32);
+        line.fill(Qt::red);
+        for (int i = -5; i < 5; ++i) line.setPixelColor(size.width() > 1 ? 5000 + i : 0, size.height() > 1 ? 5000 + i : 0, Qt::blue);
+        const auto cropped = PrismTank::alignImage(line, {100, 100}, AlignMode::CropCenter);
+        QCOMPARE(cropped.size(), QSize(100, 100));
+        QCOMPARE(cropped.pixelColor(50, 50), QColor(Qt::blue));  // the middle of the line
+        // As the size of the result it is scaled down to a line, not to nothing.
+        for (const auto align : {AlignMode::KeepAspectRatio, AlignMode::CropCenter, AlignMode::Stretch}) {
+            PrismOptions options;
+            options.sizeMode = SizeMode::CustomSize;
+            options.customSize = size;
+            options.alignMode = align;
+            const auto result = PrismTank::generate(line, other, options);
+            QVERIFY(result.success);
+            QCOMPARE(result.resultImage.size(), size.scaled(1920, 1920, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
+        }
+    }
 }
 
 QTEST_MAIN(TestPrismTank)

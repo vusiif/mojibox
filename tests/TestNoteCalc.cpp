@@ -25,6 +25,7 @@ private slots:
     void currenciesAndRateOverrides();
     void datesAndWorkdays();
     void functionsAndErrors();
+    void deepNestingIsRefused();
     void customUserFunctions();
     void markdownTableFormulas();
     void liveRatesParsingCacheAndFetcher();
@@ -263,6 +264,20 @@ void TestNoteCalc::functionsAndErrors() {
     QVERIFY(res.lines[6].isError);
     QVERIFY(res.lines[7].isError);
     QVERIFY(res.lines[8].isError);
+}
+
+void TestNoteCalc::deepNestingIsRefused() {
+    const auto last = [](const QString& text) { return NoteCalcEngine::evaluateDocument(text).lines.last().value; };
+    QCOMPARE(last(QString(40, '(') + '7' + QString(40, ')')).number, 7.0);
+    constexpr int many = 20000;
+    for (const auto& text : {QString(many, '(') + '1' + QString(many, ')'), QString(many, '-') + '1', QStringLiteral("2^").repeated(many) + '1',
+                             QStringLiteral("abs(").repeated(many) + '1' + QString(many, ')'), QString(many, '$') + '1'}) {
+        QVERIFY(last(text).isError());
+    }
+    // Levels add up across functions that call each other.
+    const auto wrap = [](const QString& inner) { return QString(50, '(') + inner + QString(50, ')'); };
+    QVERIFY(last("f(x) = " + wrap("x") + "\ng(x) = " + wrap("f(x)") + "\ng(1)").isError());
+    QCOMPARE(last("f(x) = " + wrap("x") + "\nf(1) + f(2)").number, 3.0);
 }
 
 void TestNoteCalc::customUserFunctions() {

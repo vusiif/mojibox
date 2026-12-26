@@ -3,6 +3,7 @@
 #include "PolynomialTypes.h"
 #include <cmath>
 #include <limits>
+#include <random>
 
 using namespace poly;
 
@@ -23,6 +24,7 @@ private slots:
     void testQuarticGeneralFerrari();
     void testQuarticMultiplicityAndScaling();
     void testNonFiniteCoefficients();
+    void rootsOfVeryDifferentSize();
 };
 
 void TestPolynomial::testLinear() {
@@ -233,6 +235,52 @@ void TestPolynomial::testNonFiniteCoefficients() {
     QVERIFY(PolynomialSolver::solve({1.0, nan, 1.0}).roots.isEmpty());
     QVERIFY(PolynomialSolver::solve({1.0, 0.0, inf, 0.0}).roots.isEmpty());
     QVERIFY(PolynomialSolver::solveQuartic(1.0, 0.0, nan, 0.0, 1.0).roots.isEmpty());
+}
+
+void TestPolynomial::rootsOfVeryDifferentSize() {
+    const auto check = [](const QList<double>& coefficients, const QList<std::complex<double>>& expected) {
+        const auto result = PolynomialSolver::solve(coefficients);
+        QStringList got;
+        int count = 0;
+        for (const auto& root : result.roots) { got << root.formatted; count += root.multiplicity; }
+        if (!result.reliable || result.degree != coefficients.size() - 1 || count != result.degree
+            || result.realRootCount + 2 * result.complexPairCount != count) return "count: " + got.join(", ");
+        for (const auto& want : expected) {
+            if (std::ranges::none_of(result.roots, [&](const ComplexRoot& root) {
+                    return std::abs(root.value - want) <= 1e-6 * std::abs(want) && root.isReal == (want.imag() == 0.0);
+                })) return QString("%1 missing in ").arg(want.real()) + got.join(", ");
+        }
+        return QString();
+    };
+    using namespace std::complex_literals;
+    // A small first coefficient is still there: it stands for a large root.
+    for (const double a : {1e-6, 1e-9, 1e-11, 1e-13, 1e-20, 1e-100}) {
+        const double large = -1.0 / a;
+        QCOMPARE(check({a, 1.0, 0.0, 0.0}, {0.0, large}), QString());
+        if (a < 1e-7) QCOMPARE(check({a, 1.0, -3.0, 0.0}, {0.0, 3.0, large}), QString());
+        if (a < 1e-7) QCOMPARE(check({a, 1.0, -3.0, 2.0}, {1.0, 2.0, large}), QString());
+        QCOMPARE(check({a, 0.0, 1.0, 0.0}, {0.0, 1i * std::sqrt(1.0 / a), -1i * std::sqrt(1.0 / a)}), QString());
+        QCOMPARE(check({a, 1.0, 0.0, 0.0, 0.0}, {0.0, large}), QString());
+        if (a < 1e-7) QCOMPARE(check({a, 1.0, -6.0, 11.0, -6.0}, {1.0, 2.0, 3.0, large}), QString());
+    }
+    QCOMPARE(PolynomialSolver::solve({0.0, 1.0, -3.0, 2.0}).degree, 2);
+    // Roots spread over many sizes: always found, and the equation is met.
+    std::mt19937 random(7);
+    std::uniform_real_distribution<double> exponent(-9.0, 9.0), sign(-1.0, 1.0);
+    for (int i = 0; i < 4000; ++i) {
+        QList<double> coefficients{std::pow(10.0, exponent(random))};
+        for (int k = 0; k < 3 + i % 2; ++k) {
+            const double root = std::copysign(std::pow(10.0, exponent(random)), sign(random));
+            coefficients.append(0.0);
+            for (qsizetype j = coefficients.size() - 1; j > 0; --j) coefficients[j] -= root * coefficients[j - 1];
+        }
+        const auto result = PolynomialSolver::solve(coefficients);
+        QVERIFY2(result.reliable && result.realRootCount == result.degree, qPrintable(QString("case %1: %2").arg(i).arg(result.equationString)));
+    }
+    // Beyond what a double can hold: said, not passed off as an answer.
+    const auto beyond = PolynomialSolver::solve({1e-320, 1.0, 0.0, 0.0});
+    QVERIFY(!beyond.reliable);
+    for (const auto& root : beyond.roots) QVERIFY(std::isfinite(std::abs(root.value)));
 }
 
 QTEST_MAIN(TestPolynomial)

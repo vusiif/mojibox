@@ -11,6 +11,7 @@ private slots:
     void testGrayscaleAlphaMath();
     void testColorModes();
     void testAlignModes();
+    void veryLongImages();
     void testBrightnessContrast();
     void testRenderOnBackground();
     void testLuminanceStats();
@@ -294,6 +295,29 @@ void TestPhantomTank::testColorModesCompositeRecoveryNonHalfAlpha() {
             const QRgb px = res.resultImage.pixel(0, 0);
             QCOMPARE(qAlpha(px), expectedAlpha);
             verifyComposite(qRed(px), qAlpha(px), wMin + (255.0 - wMin) * (200.0 / 255.0), bMax * (200.0 / 255.0));
+        }
+    }
+}
+
+void TestPhantomTank::veryLongImages() {
+    QImage other(100, 100, QImage::Format_RGB32);
+    other.fill(Qt::gray);
+    for (const QSize size : {QSize(10000, 1), QSize(1, 10000)}) {
+        QImage line(size, QImage::Format_RGB32);
+        line.fill(Qt::red);
+        for (int i = -5; i < 5; ++i) line.setPixelColor(size.width() > 1 ? 5000 + i : 0, size.height() > 1 ? 5000 + i : 0, Qt::blue);
+        const auto cropped = PhantomTank::alignImage(line, {100, 100}, AlignMode::CropCenter, true);
+        QCOMPARE(cropped.size(), QSize(100, 100));
+        QCOMPARE(cropped.pixelColor(50, 50), QColor(Qt::blue));  // the middle of the line
+        // As the size of the result it is scaled down to a line, not to nothing.
+        for (const auto align : {AlignMode::KeepAspectRatio, AlignMode::CropCenter, AlignMode::Stretch}) {
+            PhantomOptions options;
+            options.sizeMode = SizeMode::CustomSize;
+            options.customSize = size;
+            options.alignMode = align;
+            const auto result = PhantomTank::generate(line, other, options);
+            QVERIFY(result.success);
+            QCOMPARE(result.resultImage.size(), size.scaled(1920, 1920, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
         }
     }
 }

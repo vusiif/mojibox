@@ -20,6 +20,7 @@ public:
 
 private:
     static void groupRoots(QList<ComplexRoot>& roots, double tolerance = 1e-6);
+    static void verify(PolynomialResult& result);
 };
 
 } // namespace poly

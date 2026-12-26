@@ -1,4 +1,5 @@
 #include "PhantomTank.h"
+#include "../common/ImageIoHelpers.h"
 
 #include <QPainter>
 #include <QColor>
@@ -49,7 +50,7 @@ PhantomResult PhantomTank::generate(const QImage& surfaceImage,
         targetSize = QSize(800, 800);
     }
     if (targetSize.width() > options.maxDimension || targetSize.height() > options.maxDimension) {
-        targetSize = targetSize.scaled(options.maxDimension, options.maxDimension, Qt::KeepAspectRatio);
+        targetSize = targetSize.scaled(options.maxDimension, options.maxDimension, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
     }
 
     QImage surfaceAligned = alignImage(surfaceImage, targetSize, options.alignMode, true);
@@ -220,16 +221,7 @@ QImage PhantomTank::alignImage(const QImage& src,
     }
 
     // CropCenter
-    const double scale = std::max(static_cast<double>(targetSize.width()) / converted.width(),
-                                  static_cast<double>(targetSize.height()) / converted.height());
-    const int scaledW = std::max(1, static_cast<int>(std::round(converted.width() * scale)));
-    const int scaledH = std::max(1, static_cast<int>(std::round(converted.height() * scale)));
-
-    const QImage scaled = converted.scaled(scaledW, scaledH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    const int cropX = std::max(0, (scaledW - targetSize.width()) / 2);
-    const int cropY = std::max(0, (scaledH - targetSize.height()) / 2);
-
-    return scaled.copy(cropX, cropY, targetSize.width(), targetSize.height());
+    return image_common::scaledToCover(converted, targetSize);
 }
 
 QImage PhantomTank::adjustBrightnessContrast(const QImage& src,

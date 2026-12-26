@@ -634,6 +634,7 @@ bool KMapSolver::parseExpression(int varCount,
         QString& error;
         qsizetype pos = 0;
         bool ok = true;
+        int nesting = 0;
 
         int matchVarAt(qsizetype at) const {
             int matchedVar = -1;
@@ -683,6 +684,19 @@ bool KMapSolver::parseExpression(int varCount,
 
         uint64_t parseUnary() {
             if (!ok) return 0;
+            // Every level takes stack space; far deeper input would end the program.
+            if (nesting >= 256) {
+                error = QCoreApplication::translate("KMapSolver", "The expression is nested too deeply.");
+                ok = false;
+                return 0;
+            }
+            ++nesting;
+            const uint64_t val = parseNegation();
+            --nesting;
+            return val;
+        }
+
+        uint64_t parseNegation() {
             if (pos < input.size() && (input[pos] == '!' || input[pos] == '~')) {
                 ++pos;
                 if (pos >= input.size()) {

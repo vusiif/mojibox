@@ -1568,6 +1568,10 @@
             <translation>運算式意外結束。</translation>
         </message>
         <message>
+            <source>The expression is nested too deeply.</source>
+            <translation>運算式的括號或取反巢狀太深。</translation>
+        </message>
+        <message>
             <location filename="../tools/dev/kmap/KMapSolver.cpp" line="715" />
             <source>Missing closing parenthesis ')'.</source>
             <translation>缺少右括號 ')'。</translation>
@@ -7355,6 +7359,14 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <source>Every x is a solution.</source>
             <translation>任意 x 都是解。</translation>
+        </message>
+        <message>
+            <source>Only approximate</source>
+            <translation>結果僅為近似值</translation>
+        </message>
+        <message>
+            <source>The roots are too large or too small to be calculated.</source>
+            <translation>根太大或太小，超出了能計算的範圍。</translation>
         </message>
         <message>
             <source>There is no solution.</source>

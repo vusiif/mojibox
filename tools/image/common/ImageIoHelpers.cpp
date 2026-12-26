@@ -4,6 +4,8 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QObject>
+#include <algorithm>
+#include <cmath>
 
 namespace image_common {
 
@@ -112,6 +114,20 @@ QPixmap loadScaledPreview(const QString& path, const QSize& maxSize) {
         pix = pix.scaled(maxSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
     return pix;
+}
+
+QImage scaledToCover(const QImage& image, const QSize& size)
+{
+    if (image.isNull() || size.isEmpty()) return {};
+    const double scale = std::max(static_cast<double>(size.width()) / image.width(), static_cast<double>(size.height()) / image.height());
+    // The same whole number of pixels goes on both sides, so the middle stays the middle.
+    const int cutX = std::max(0, static_cast<int>((image.width() - size.width() / scale) / 2));
+    const int cutY = std::max(0, static_cast<int>((image.height() - size.height() / scale) / 2));
+    const QImage visible = image.copy(cutX, cutY, image.width() - 2 * cutX, image.height() - 2 * cutY);
+    const QSize scaledSize(std::max(size.width(), static_cast<int>(std::round(visible.width() * scale))),
+                           std::max(size.height(), static_cast<int>(std::round(visible.height() * scale))));
+    const QImage scaled = visible.scaled(scaledSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    return scaled.copy((scaledSize.width() - size.width()) / 2, (scaledSize.height() - size.height()) / 2, size.width(), size.height());
 }
 
 } // namespace image_common

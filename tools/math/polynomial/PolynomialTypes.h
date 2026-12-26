@@ -21,6 +21,7 @@ struct PolynomialResult {
     int complexPairCount{0};
     double discriminant{0.0};
     bool hasDiscriminant{false};
+    bool reliable{true};  // false: multiplied out, the roots do not give the equation back
     QString equationString;
     QString summary;
 };

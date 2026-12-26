@@ -14,7 +14,8 @@ public:
     // Parse EXIF from raw image data
     static ExifMetadata parseData(const QByteArray& data, const QString& filePath = QString());
 
-    // Losslessly strip all EXIF, XMP, IPTC, ICC, and privacy metadata
+    // Losslessly strip all EXIF, XMP, IPTC, ICC, and privacy metadata.
+    // Of the EXIF data only the orientation stays, so that the picture is not shown turned.
     static StripResult strip(const QString& inputPath, const QString& outputPath);
 
     // Strip metadata from in-memory byte buffer

@@ -323,6 +323,24 @@ bool parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
     return true;
 }
 
+// How the picture has to be turned for display, or 0 if it needs no turning.
+quint8 orientationOf(QByteArrayView tiff)
+{
+    if (tiff.startsWith(QByteArrayView("Exif\0\0", 6))) tiff = tiff.sliced(6);
+    ExifMetadata meta;
+    parseTiffBlock(reinterpret_cast<const quint8*>(tiff.data()), tiff.size(), meta);
+    const int value = meta.rawTags.value("Orientation").toInt();
+    return value >= 2 && value <= 8 ? static_cast<quint8>(value) : 0;
+}
+
+// Metadata that holds the orientation and nothing else.
+QByteArray orientationOnly(quint8 orientation)
+{
+    auto tiff = QByteArray::fromHex("49492a0008000000" "0100" "1201030001000000" "00000000" "00000000");
+    tiff[18] = static_cast<char>(orientation);
+    return tiff;
+}
+
 template<class Visitor>
 bool visitJpegSegments(QByteArrayView input, Visitor visit)
 {
@@ -381,12 +399,21 @@ QPair<QByteArray, QStringList> stripJpeg(const QByteArray& input)
     QStringList removed;
     QByteArray output = input.left(2); // SOI
     output.reserve(input.size());
+    bool turned = false;
 
     const bool parsed = visitJpegSegments(input, [&](quint8 marker, QByteArrayView segment, QByteArrayView payload) {
         QString description;
         if (marker == 0xE1) {
             if (payload.startsWith(QByteArrayView("Exif\0\0", 6))) {
                 description = "EXIF (APP1)";
+                // Without it a photo taken upright would lie on its side.
+                if (const auto orientation = turned ? quint8(0) : orientationOf(payload)) {
+                    const auto kept = QByteArray("Exif\0\0", 6) + orientationOnly(orientation);
+                    output.append("\xFF\xE1\x00", 3);
+                    output.append(static_cast<char>(kept.size() + 2));
+                    output.append(kept);
+                    turned = true;
+                }
             } else if (payload.startsWith("http://ns.adobe.com/xap/1.0/")) {
                 description = "XMP (APP1)";
             } else {
@@ -447,6 +474,24 @@ ImageChunk readWebpChunk(QByteArrayView data, qsizetype pos)
     return {data.sliced(pos, 4), static_cast<qsizetype>(length), 8 + static_cast<qsizetype>(paddedLength)};
 }
 
+quint32 crc32(QByteArrayView data)
+{
+    quint32 crc = 0xFFFFFFFFu;
+    for (const char byte : data) {
+        crc ^= static_cast<quint8>(byte);
+        for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (crc & 1 ? 0xEDB88320u : 0u);
+    }
+    return ~crc;
+}
+
+QByteArray pngChunk(const QByteArray& type, const QByteArray& payload)
+{
+    QByteArray size(4, 0), crc(4, 0);
+    qToBigEndian<quint32>(static_cast<quint32>(payload.size()), size.data());
+    qToBigEndian<quint32>(crc32(type + payload), crc.data());
+    return size + type + payload + crc;
+}
+
 bool isPreservedPngChunk(QByteArrayView type)
 {
     return type == "IHDR" || type == "PLTE" || type == "IDAT" || type == "IEND" ||
@@ -463,6 +508,7 @@ QPair<QByteArray, QStringList> stripPng(const QByteArray& input)
 
     QByteArray output = input.left(8);
     output.reserve(input.size());
+    bool turned = false;
 
     for (qsizetype pos = 8; pos < input.size();) {
         const auto chunk = readPngChunk(input, pos);
@@ -470,6 +516,12 @@ QPair<QByteArray, QStringList> stripPng(const QByteArray& input)
         if (!isPreservedPngChunk(chunk.type)) {
             const QString desc = QString::fromLatin1(chunk.type) + " Chunk";
             if (!removed.contains(desc)) removed.append(desc);
+            if (chunk.type == "eXIf" && !turned) {
+                if (const auto orientation = orientationOf(QByteArrayView(input).sliced(pos + 8, chunk.payloadSize))) {
+                    output.append(pngChunk("eXIf", orientationOnly(orientation)));
+                    turned = true;
+                }
+            }
         } else {
             output.append(input.constData() + pos, chunk.totalSize);
             if (chunk.type == "IEND") {
@@ -492,6 +544,8 @@ QPair<QByteArray, QStringList> stripWebp(const QByteArray& input)
 
     QByteArray output = input.left(12);
     output.reserve(end);
+    qsizetype flagsAt = 0;
+    bool turned = false;
 
     for (qsizetype pos = 12; pos < end;) {
         const auto chunk = readWebpChunk(QByteArrayView(input).first(end), pos);
@@ -499,12 +553,23 @@ QPair<QByteArray, QStringList> stripWebp(const QByteArray& input)
         if (chunk.type == "EXIF" || chunk.type == "XMP " || chunk.type == "ICCP") {
             const QString desc = QString::fromLatin1(chunk.type).trimmed() + " Chunk";
             if (!removed.contains(desc)) removed.append(desc);
+            if (chunk.type == "EXIF" && flagsAt && !turned) {
+                if (const auto orientation = orientationOf(QByteArrayView(input).sliced(pos + 8, chunk.payloadSize))) {
+                    const auto kept = orientationOnly(orientation);
+                    QByteArray size(4, 0);
+                    qToLittleEndian<quint32>(static_cast<quint32>(kept.size()), size.data());
+                    output.append("EXIF" + size + kept);
+                    output[flagsAt] = static_cast<char>(static_cast<quint8>(output[flagsAt]) | 0x08);
+                    turned = true;
+                }
+            }
         } else {
             const qsizetype outputOffset = output.size();
             output.append(input.constData() + pos, chunk.totalSize);
             if (chunk.type == "VP8X" && chunk.payloadSize >= 10) {
                 const auto flags = static_cast<quint8>(output[outputOffset + 8]);
                 output[outputOffset + 8] = static_cast<char>(flags & ~(0x0C | 0x20)); // EXIF, XMP, and ICCP flags
+                flagsAt = outputOffset + 8;
             }
         }
         pos += chunk.totalSize;

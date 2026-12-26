@@ -22,6 +22,7 @@ private slots:
     void testExpressionParserParenthesesAndClamping();
     void testSixVariableCyclicCover();
     void testCodeExportGeneration();
+    void deepNestingIsRefused();
 };
 
 void TestKMap::testGrayCode() {
@@ -269,6 +270,18 @@ void TestKMap::testCodeExportGeneration() {
     auto sol = KMapSolver::solve(2, states);
     QCOMPARE(sol.verilogCode, QStringLiteral("assign Y = ~A;"));
     QCOMPARE(sol.cCode, QStringLiteral("Y = !A;"));
+}
+
+void TestKMap::deepNestingIsRefused() {
+    std::vector<CellState> states;
+    QString error;
+    QVERIFY(KMapSolver::parseExpression(2, QString(100, '(') + 'A' + QString(100, ')'), {"A", "B"}, states, error));
+    QVERIFY(KMapSolver::parseExpression(2, QString(100, '!') + 'A', {"A", "B"}, states, error));
+    for (const auto& text : {QString(20000, '(') + 'A' + QString(20000, ')'), QString(20000, '!') + 'A'}) {
+        error.clear();
+        QVERIFY(!KMapSolver::parseExpression(2, text, {"A", "B"}, states, error));
+        QVERIFY(!error.isEmpty());
+    }
 }
 
 QTEST_MAIN(TestKMap)

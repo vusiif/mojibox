@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QBuffer>
 #include <QImage>
+#include <QImageReader>
 #include <QtEndian>
 
 #include "ExifEngine.h"
@@ -28,6 +29,7 @@ private slots:
     void testPngStripsIccpAndPreservesSafeChunks();
     void testWebpStripsIccpAndClearsFlags();
     void testRenamedJpegStripsViaMagicBytes();
+    void orientationIsAllThatStays();
 };
 
 void TestExif::testEmptyAndInvalid()
@@ -550,6 +552,52 @@ void TestExif::testRenamedJpegStripsViaMagicBytes()
     const ExifMetadata outMeta = ExifEngine::parse(outPath);
     QVERIFY(outMeta.isValid);
     QVERIFY(outMeta.isClean());
+}
+
+void TestExif::orientationIsAllThatStays()
+{
+    // Orientation 6 (turn right) beside a camera name.
+    const auto tiff = QByteArray::fromHex("49492a0008000000" "0200" "0f01020004000000" "41636d00" "1201030001000000" "06000000" "00000000");
+    QImage picture(40, 20, QImage::Format_RGB32);
+    picture.fill(Qt::red);
+    const auto saved = [&](const char* format) {
+        QByteArray data; QBuffer buffer(&data);
+        return buffer.open(QIODevice::WriteOnly) && picture.save(&buffer, format) ? data : QByteArray();
+    };
+    const auto shown = [](QByteArray data) {
+        QBuffer buffer(&data); buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer); reader.setAutoTransform(true);
+        return reader.read().size();
+    };
+    const auto check = [](const QByteArray& cleaned) {
+        const auto meta = ExifEngine::parseData(cleaned);
+        return meta.isValid && meta.isClean() && meta.rawTags.size() == 1 && meta.rawTags.value("Orientation") == "6" && !cleaned.contains("Acm");
+    };
+
+    auto jpeg = saved("JPG");
+    QVERIFY(!jpeg.isEmpty());
+    const auto body = QByteArray("Exif\0\0", 6) + tiff;
+    jpeg.insert(2, QByteArray("\xFF\xE1\x00", 3) + static_cast<char>(body.size() + 2) + body);
+    QCOMPARE(shown(jpeg), QSize(20, 40));
+    const auto cleanJpeg = ExifEngine::stripData(jpeg, "JPG").first;
+    QVERIFY(check(cleanJpeg));
+    QCOMPARE(shown(cleanJpeg), QSize(20, 40));
+    QCOMPARE(ExifEngine::stripData(cleanJpeg, "JPG").first, cleanJpeg);
+
+    auto png = saved("PNG");
+    QByteArray size(4, 0); size[3] = static_cast<char>(tiff.size());
+    png.insert(33, size + "eXIf" + tiff + QByteArray(4, 0));  // after IHDR; the checksum is not looked at
+    const auto cleanPng = ExifEngine::stripData(png, "PNG").first;
+    QVERIFY(check(cleanPng));
+    QVERIFY(!QImage::fromData(cleanPng, "PNG").isNull());
+
+    QByteArray webp("RIFF\0\0\0\0WEBPVP8X\x0A\0\0\0\x08\0\0\0\x0F\0\0\x0F\0\0", 30);
+    webp += QByteArray("VP8 \x04\0\0\0\0\0\0\0", 12) + "EXIF" + static_cast<char>(tiff.size()) + QByteArray(3, 0) + tiff;
+    qToLittleEndian<quint32>(static_cast<quint32>(webp.size() - 8), webp.data() + 4);
+    const auto cleanWebp = ExifEngine::stripData(webp, "WEBP").first;
+    QVERIFY(check(cleanWebp));
+    QCOMPARE(static_cast<quint8>(cleanWebp[20]), quint8(0x08));
+    QCOMPARE(qFromLittleEndian<quint32>(cleanWebp.constData() + 4), static_cast<quint32>(cleanWebp.size() - 8));
 }
 
 QTEST_MAIN(TestExif)

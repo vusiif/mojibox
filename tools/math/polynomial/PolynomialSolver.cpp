@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <utility>
+#include <vector>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -188,6 +189,137 @@ void PolynomialSolver::groupRoots(QList<ComplexRoot>& roots, double tolerance) {
     roots = grouped;
 }
 
+// How far the roots, multiplied out, are from the coefficients; each compared with the size of its summands.
+static double mismatch(const QList<double>& coeffs, const QList<ComplexRoot>& roots) {
+    std::vector<std::complex<double>> product{coeffs.first()};
+    std::vector<double> size{std::abs(coeffs.first())};
+    for (const auto& root : roots) {
+        for (int m = 0; m < root.multiplicity; ++m) {
+            product.push_back(0.0);
+            size.push_back(0.0);
+            for (std::size_t i = product.size() - 1; i > 0; --i) {
+                product[i] -= root.value * product[i - 1];
+                size[i] += std::abs(root.value) * size[i - 1];
+            }
+        }
+    }
+    constexpr double never = std::numeric_limits<double>::infinity();
+    if (product.size() != static_cast<std::size_t>(coeffs.size())) return never;
+    double worst = 0.0;
+    for (std::size_t i = 0; i < product.size(); ++i) {
+        const double difference = std::abs(product[i] - coeffs[static_cast<qsizetype>(i)]);
+        if (!std::isfinite(difference) || !std::isfinite(size[i])) return never;
+        if (difference > 0.0) worst = std::max(worst, size[i] > 0.0 ? difference / size[i] : never);
+    }
+    return worst;
+}
+
+// All roots at once (Aberth's method), each found to the precision of its own size.
+// The formulas lose small roots beside very large ones. First and last coefficient must not be zero.
+static std::vector<std::complex<double>> iterateRoots(const QList<double>& coeffs) {
+    const int degree = static_cast<int>(coeffs.size()) - 1;
+    const auto level = [&](const int power) { return std::log2(std::abs(coeffs[degree - power])); };
+
+    // Starting sizes from the upper hull of the coefficients' logarithms.
+    std::vector<std::complex<double>> roots;
+    for (int from = 0; from < degree;) {
+        int to = degree;
+        double steepest = -std::numeric_limits<double>::infinity();
+        for (int next = from + 1; next <= degree; ++next) {
+            if (coeffs[degree - next] == 0.0) continue;
+            const double slope = (level(next) - level(from)) / (next - from);
+            if (slope >= steepest) { steepest = slope; to = next; }
+        }
+        for (int i = 0; i < to - from; ++i) {
+            roots.push_back(std::polar(std::exp2(-steepest), 2.0 * M_PI * i / (to - from) + 0.7 + from));
+        }
+        from = to;
+    }
+
+    for (int round = 0; round < 200; ++round) {
+        bool moved = false;
+        for (std::size_t i = 0; i < roots.size(); ++i) {
+            auto& x = roots[i];
+            if (x == 0.0 || !std::isfinite(std::abs(x))) return {};
+            // Large values are put into the reversed polynomial, which cannot overflow.
+            const bool large = std::abs(x) > 1.0;
+            const auto at = large ? 1.0 / x : x;
+            std::complex<double> value = 0.0, slope = 0.0;
+            double size = 0.0;
+            for (int k = 0; k <= degree; ++k) {
+                const double c = coeffs[large ? degree - k : k];
+                slope = slope * at + value;
+                value = value * at + c;
+                size = size * std::abs(at) + std::abs(c);
+            }
+            if (std::abs(value) <= 4.0 * std::numeric_limits<double>::epsilon() * size) continue;
+            auto pull = slope / value;
+            if (large) pull = at * (static_cast<double>(degree) - at * pull);
+            for (std::size_t j = 0; j < roots.size(); ++j) {
+                if (j != i && roots[j] != x) pull -= 1.0 / (x - roots[j]);
+            }
+            const auto step = 1.0 / pull;
+            if (!std::isfinite(std::abs(step))) return {};
+            x -= step;
+            moved = moved || std::abs(step) > 1e-16 * std::abs(x);
+        }
+        if (!moved) break;
+    }
+    return roots;
+}
+
+// Checks the roots against the equation and looks for better ones if they do not fit.
+void PolynomialSolver::verify(PolynomialResult& result) {
+    constexpr double tolerable = 1e-4;
+    const double error = mismatch(result.coefficients, result.roots);
+    if (error <= tolerable) return;
+
+    auto coeffs = result.coefficients;
+    int zeros = 0;
+    while (coeffs.size() > 1 && coeffs.last() == 0.0) { coeffs.removeLast(); ++zeros; }
+
+    QList<ComplexRoot> roots;
+    if (zeros) roots.append({0.0, zeros, true, {}});
+    auto found = coeffs.size() > 1 ? iterateRoots(coeffs) : std::vector<std::complex<double>>{};
+    while (!found.empty()) {
+        // Roots that differ by rounding only are one multiple root.
+        const auto first = found.back();
+        std::complex<double> sum = 0.0;
+        int count = 0;
+        std::erase_if(found, [&](const auto& other) {
+            if (std::abs(other - first) > 1e-6 * std::abs(first)) return false;
+            sum += other;
+            ++count;
+            return true;
+        });
+        ComplexRoot root{sum / static_cast<double>(count), count, false, {}};
+        root.isReal = std::abs(root.value.imag()) <= 1e-9 * std::abs(root.value);
+        if (root.isReal) root.value.imag(0.0);
+        roots.append(root);
+    }
+
+    const double better = mismatch(result.coefficients, roots);
+    if (better < error) {
+        groupRoots(roots, 0.0);
+        result.roots = roots;
+        result.realRootCount = result.complexPairCount = 0;
+        for (auto& root : result.roots) {
+            root.formatted = formatRoot(root.value);
+            (root.isReal ? result.realRootCount : result.complexPairCount) += root.multiplicity;
+        }
+        result.complexPairCount /= 2;
+        result.hasDiscriminant = false;  // lost its digits like the roots did
+        result.summary = "Roots of very different size, found by iteration";
+    }
+    result.reliable = std::min(better, error) <= tolerable;
+    if (std::ranges::any_of(result.roots, [](const ComplexRoot& root) { return !std::isfinite(std::abs(root.value)); })) {
+        result.roots.clear();
+        result.realRootCount = result.complexPairCount = 0;
+        result.hasDiscriminant = false;
+        result.summary = "The roots are outside the range of double precision";
+    }
+}
+
 PolynomialResult PolynomialSolver::solveLinear(double a, double b) {
     PolynomialResult res;
     res.degree = 1;
@@ -300,8 +432,7 @@ PolynomialResult PolynomialSolver::solveCubic(double a, double b, double c, doub
         res.summary = "Invalid non-finite coefficient (NaN or Inf)";
         return res;
     }
-    const double maxTail = std::max({std::abs(b), std::abs(c), std::abs(d)});
-    if (a == 0.0 || (maxTail > 0.0 && std::abs(a) <= 1e-12 * maxTail)) {
+    if (a == 0.0) {
         return solveQuadratic(b, c, d);
     }
 
@@ -424,6 +555,7 @@ PolynomialResult PolynomialSolver::solveCubic(double a, double b, double c, doub
     const double groupTol = (rootScale > 0.0) ? std::ldexp(1e-6, scaleExp) : 1e-6;
     groupRoots(rawRoots, groupTol);
     res.roots = rawRoots;
+    verify(res);
     return res;
 }
 
@@ -435,8 +567,7 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
         res.summary = "Invalid non-finite coefficient (NaN or Inf)";
         return res;
     }
-    const double maxTail = std::max({std::abs(b), std::abs(c), std::abs(d), std::abs(e)});
-    if (a == 0.0 || (maxTail > 0.0 && std::abs(a) <= 1e-12 * maxTail)) {
+    if (a == 0.0) {
         return solveCubic(b, c, d, e);
     }
 
@@ -607,6 +738,7 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
     }
     res.realRootCount = rCount;
     res.complexPairCount = cCount / 2;
+    verify(res);
 
     return res;
 }

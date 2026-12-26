@@ -142,9 +142,12 @@ void PolynomialPage::solve() {
     if (!result.roots.isEmpty()) {
         QStringList parts{tr("Real roots: %1").arg(result.realRootCount), tr("Complex pairs: %1").arg(result.complexPairCount)};
         if (result.hasDiscriminant) parts << tr("Discriminant Δ = %1").arg(QString::number(result.discriminant, 'g', 6));
+        if (!result.reliable) parts << tr("Only approximate");
         m_summary->setText(parts.join("  ·  "));
     } else if (!std::ranges::all_of(coefficients, [](const double value) { return std::isfinite(value); })) {
         m_summary->setText(tr("The coefficients must be ordinary numbers."));
+    } else if (!result.reliable) {
+        m_summary->setText(tr("The roots are too large or too small to be calculated."));
     } else {
         const bool always = std::ranges::all_of(coefficients, [](const double value) { return value == 0.0; });
         m_summary->setText(always ? tr("Every x is a solution.") : tr("There is no solution."));

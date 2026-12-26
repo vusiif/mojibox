@@ -156,35 +156,23 @@ double MatrixMath::trace(const Matrix& a) {
     return tr;
 }
 
-Matrix MatrixMath::rref(const Matrix& a, int* rankOut) {
-    Matrix m = a;
-    if (m.rows <= 0 || m.cols <= 0) {
-        if (rankOut) *rankOut = 0;
-        return m;
-    }
-
+// Reduces m in place, choosing pivots among the first pivotCols columns only, and returns the rank of those.
+// carried: for each row, how large the numbers added up in the other columns were, to tell rounding from a real rest.
+static int reduce(Matrix& m, const int pivotCols, std::vector<double>* carried = nullptr) {
     double maxAbs = 0.0;
-    for (double v : m.data) {
-        if (!std::isfinite(v)) {
-            if (rankOut) *rankOut = 0;
-            return Matrix();
-        }
-        maxAbs = std::max(maxAbs, std::abs(v));
+    for (int r = 0; r < m.rows; ++r) {
+        for (int c = 0; c < pivotCols; ++c) maxAbs = std::max(maxAbs, std::abs(m.at(r, c)));
     }
-
-    if (maxAbs == 0.0) {
-        if (rankOut) *rankOut = 0;
-        return m;
-    }
+    if (maxAbs == 0.0) return 0;
 
     const double tol = std::max(
         1e-12 * maxAbs,
-        std::numeric_limits<double>::epsilon() * static_cast<double>(std::max(m.rows, m.cols)) * maxAbs);
+        std::numeric_limits<double>::epsilon() * static_cast<double>(std::max(m.rows, pivotCols)) * maxAbs);
 
     int lead = 0;
     int rCount = 0;
 
-    for (int r = 0; r < m.rows && lead < m.cols;) {
+    for (int r = 0; r < m.rows && lead < pivotCols;) {
         int pivotRow = r;
         double maxColVal = std::abs(m.at(r, lead));
         for (int i = r + 1; i < m.rows; ++i) {
@@ -207,6 +195,7 @@ Matrix MatrixMath::rref(const Matrix& a, int* rankOut) {
             for (int c = 0; c < m.cols; ++c) {
                 std::swap(m.at(pivotRow, c), m.at(r, c));
             }
+            if (carried) std::swap((*carried)[pivotRow], (*carried)[r]);
         }
 
         const double div = m.at(r, lead);
@@ -214,6 +203,7 @@ Matrix MatrixMath::rref(const Matrix& a, int* rankOut) {
         for (int c = lead + 1; c < m.cols; ++c) {
             m.at(r, c) /= div;
         }
+        if (carried) (*carried)[r] /= std::abs(div);
 
         for (int row = 0; row < m.rows; ++row) {
             if (row == r) continue;
@@ -223,12 +213,30 @@ Matrix MatrixMath::rref(const Matrix& a, int* rankOut) {
                 for (int c = lead + 1; c < m.cols; ++c) {
                     m.at(row, c) -= sub * m.at(r, c);
                 }
+                if (carried) (*carried)[row] += std::abs(sub) * (*carried)[r];
             }
         }
         ++r;
         ++lead;
         ++rCount;
     }
+    return rCount;
+}
+
+Matrix MatrixMath::rref(const Matrix& a, int* rankOut) {
+    Matrix m = a;
+    if (m.rows <= 0 || m.cols <= 0) {
+        if (rankOut) *rankOut = 0;
+        return m;
+    }
+
+    for (double v : m.data) {
+        if (!std::isfinite(v)) {
+            if (rankOut) *rankOut = 0;
+            return Matrix();
+        }
+    }
+    const int rCount = reduce(m, m.cols);
 
     // Clean up tiny numerical noise relative to row scale
     for (int r = 0; r < m.rows; ++r) {
@@ -549,19 +557,20 @@ LinearSystemResult MatrixMath::solveLinearSystem(const Matrix& A, const std::vec
         aug.at(r, n) = b[r];
     }
 
-    int rankAug = 0;
-    Matrix red = rref(aug, &rankAug);
-    if (red.rows == 0 || red.cols == 0) {
+    // The right side takes no part in choosing the pivots: its size says nothing about A.
+    std::vector<double> carried(b.size());
+    std::ranges::transform(b, carried.begin(), [](const double v) { return std::abs(v); });
+    const int rankA = reduce(aug, n, &carried);
+    if (!std::ranges::all_of(aug.data, [](const double v) { return std::isfinite(v); })) {
         res.status = LinearSystemStatus::NoSolution;
         res.statusMessage = "Failed to reduce linear system";
         res.summary = res.statusMessage;
         return res;
     }
 
-    // Compute rank of A alone
-    int rankA = rank(A);
-
-    if (rankAug > rankA) {
+    // Rows of A that vanished must have nothing left on the right side but rounding.
+    for (int r = rankA; r < m; ++r) {
+        if (std::abs(aug.at(r, n)) <= 1e-12 * carried[r]) continue;
         res.status = LinearSystemStatus::NoSolution;
         res.statusMessage = "Inconsistent system: 0 = 1 (No solution exists)";
         res.summary = res.statusMessage;
@@ -580,7 +589,7 @@ LinearSystemResult MatrixMath::solveLinearSystem(const Matrix& A, const std::vec
     res.solution.resize(n);
     QStringList solTerms;
     for (int i = 0; i < n; ++i) {
-        double val = red.at(i, n);
+        double val = aug.at(i, n);
         res.solution[i] = (val == 0.0) ? 0.0 : val;
         solTerms.append(QString("x_%1 = %2").arg(i + 1).arg(QString::number(res.solution[i], 'g', 6)));
     }

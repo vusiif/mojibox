@@ -18,6 +18,7 @@ private slots:
     void testRankAndRREF();
     void testEigenvalues();
     void testLinearSystemSolver();
+    void rightSideOfAnySize();
     void testParserAndFormatter();
     void testGuardsAndNumericalStability();
 };
@@ -307,6 +308,36 @@ void TestMatrix::testGuardsAndNumericalStability() {
 
     const auto infSol = MatrixMath::solveLinearSystem(Matrix::identity(2), {1.0, std::numeric_limits<double>::infinity()});
     QCOMPARE(infSol.status, LinearSystemStatus::NoSolution);
+}
+
+void TestMatrix::rightSideOfAnySize() {
+    const auto near = [](const double value, const double expected) { return std::abs(value - expected) <= 1e-9 * std::abs(expected); };
+    // The size of b must not decide what counts as zero in A.
+    for (const double big : {1e11, 1e13, 1e15, 1e200}) {
+        const auto one = MatrixMath::solveLinearSystem(Matrix::identity(2), {big, 1.0});
+        QCOMPARE(one.status, LinearSystemStatus::UniqueSolution);
+        QCOMPARE(one.solution[0], big); QCOMPARE(one.solution[1], 1.0);
+        Matrix a(2, 2);
+        a.at(0, 0) = 2; a.at(0, 1) = 1; a.at(1, 0) = 1; a.at(1, 1) = 3;
+        const auto two = MatrixMath::solveLinearSystem(a, {big, 0.0});
+        QCOMPARE(two.status, LinearSystemStatus::UniqueSolution);
+        QVERIFY(near(two.solution[0], 0.6 * big)); QVERIFY(near(two.solution[1], -0.2 * big));
+        // 0 = 1 stays a contradiction beside a large number.
+        Matrix gone(2, 2); gone.at(0, 0) = 1;
+        QCOMPARE(MatrixMath::solveLinearSystem(gone, {big, 1.0}).status, LinearSystemStatus::NoSolution);
+        QCOMPARE(MatrixMath::solveLinearSystem(gone, {big, 0.0}).status, LinearSystemStatus::InfiniteSolutions);
+    }
+    // Small ones are not rounded away.
+    const auto small = MatrixMath::solveLinearSystem(Matrix::identity(2), {1e-20, 1.0});
+    QCOMPARE(small.solution[0], 1e-20);
+    // Rounding in dependent rows is no contradiction.
+    Matrix thirds(3, 2);
+    for (int r = 0; r < 3; ++r) { thirds.at(r, 0) = 0.1 * (r + 1); thirds.at(r, 1) = 0.7 * (r + 1) + r; }
+    std::vector<double> b;
+    for (int r = 0; r < 3; ++r) b.push_back(thirds.at(r, 0) * 0.3 + thirds.at(r, 1) * 1e6);
+    const auto over = MatrixMath::solveLinearSystem(thirds, b);
+    QCOMPARE(over.status, LinearSystemStatus::UniqueSolution);
+    QVERIFY(std::abs(over.solution[0] - 0.3) < 1e-6); QVERIFY(near(over.solution[1], 1e6));
 }
 
 QTEST_MAIN(TestMatrix)
