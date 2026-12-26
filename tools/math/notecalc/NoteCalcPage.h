@@ -27,6 +27,7 @@ public:
     ~NoteCalcPage() override;
 
     void onDeactivated() override;
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -74,6 +75,7 @@ private:
     DocumentResult m_lastResult;
     DocumentSummary m_activeSummary;
     bool m_dirty = false;
+    QString m_saveError;  // why the last save failed
     bool m_updatingUi = false;
 
     ui::ToolFrame* m_frame = nullptr;

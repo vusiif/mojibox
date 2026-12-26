@@ -80,6 +80,7 @@ private slots:
     void deepGuessStopsAndGoesOn();
     void findsDoubtfulMarks();
     void deepGuessReadsDoubtfulMarksAgain();
+    void interruptedReadingGoesOn();
     void deepGuessMayChangeTheLength();
     void deepGuessRewordsWrongGuesses();
     void sectionsAreVoted();
@@ -1040,6 +1041,62 @@ void TestAiRefinement::deepGuessReadsDoubtfulMarksAgain() {
         if (answer != Corrects) continue;
         QCOMPARE(ai.guessText(), truth); QCOMPARE(ai.guessEvidence()[at], MojibakeAi::GuessMark);
         QCOMPARE(garbled(ai.guessText()), local->source);
+    }
+}
+void TestAiRefinement::interruptedReadingGoesOn() {
+    // Every gap is filled, and the second reading of the last part is cut short.
+    const QString truth = QStringLiteral("在这样的背景下，“碳达峰、碳中和”目标的提出，是我国的庄严承诺。");
+    auto wrong = truth; wrong[truth.indexOf(u'“')] = u'，';  // two commas in a row
+    const auto local = std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(garbled(truth)));
+    QVERIFY(local->success);
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server, other;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    MojibakeAi ai(&settings);
+    server.onRequest = [&](const QByteArray&) { server.response = limitResponse(); };
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);  // keeps the local text with its gaps
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(ai.guessCount() > 0);
+    QStringList tasks;
+    bool hold = true;
+    const auto answer = [&](const QByteArray& body) {
+        const auto request = refinementPrompt(body);
+        tasks << request.value("task").toString();
+        server.hold = hold && tasks.last() == QStringLiteral("lossy_gbk_proof");
+        const QRegularExpression marker(QStringLiteral("⟦\\d+:|⟧"));
+        const auto text = request.value("text").toString();
+        QJsonObject fills;
+        for (const auto& value : request.value("gaps").toArray()) {
+            const auto id = value.toObject().value("id").toString();
+            auto head = text.left(text.indexOf(QStringLiteral("⟦%1:").arg(id))); head.remove(marker);
+            fills.insert(id, QJsonArray{wrong.mid(head.size(), value.toObject().value("length").toInt())});
+        }
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"fills", fills}, {"fixes", QJsonArray{}}}).toJson(QJsonDocument::Compact)));
+    };
+    server.onRequest = answer;
+    ai.guess();
+    QTRY_VERIFY_WITH_TIMEOUT(!tasks.isEmpty() && tasks.last() == QStringLiteral("lossy_gbk_proof"), 10000);
+    // New settings stop the run: nothing goes to the new address unasked, and what is done stays.
+    QVERIFY(settings.setAiConfiguration({.baseUrl = other.url(), .model = "test-flash"}));
+    QVERIFY(!ai.busy());
+    QTest::qWait(200);
+    QCOMPARE(other.requests, 0);
+    const auto guessed = ai.guessText();
+    QVERIFY(!guessed.isEmpty()); QCOMPARE(ai.guessCount(), 0);
+    QVERIFY(ai.canGuess());
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    QCOMPARE(ai.guessText(), guessed);
+    // Going on asks for that reading alone, here and after a restart, and keeps the guess.
+    hold = false;
+    MojibakeAi later(&settings);
+    QVERIFY(later.restoreState(ai.saveState()));
+    for (auto* one : {&ai, &later}) {
+        tasks.clear();
+        one->guess();
+        QTRY_VERIFY_WITH_TIMEOUT(!one->busy(), 10000);
+        QCOMPARE(tasks, QStringList{QStringLiteral("lossy_gbk_proof")});
+        QCOMPARE(one->guessText(), guessed);
     }
 }
 void TestAiRefinement::deepGuessStopsAndGoesOn() {

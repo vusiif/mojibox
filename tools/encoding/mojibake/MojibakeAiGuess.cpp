@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <numeric>
+#include <utility>
 using namespace mojibake;
 namespace {
 constexpr qsizetype GuessBefore = 300, GuessAfter = 150;  // read-only text sent on each side
@@ -349,24 +350,33 @@ ai::Request MojibakeAi::buildGuessRequest(const QJsonObject& context, const QStr
 int MojibakeAi::guessCount() const {
     if (!m_refining || !hasResult()) return 0;
     // An interrupted guess goes on where it stopped; a complete one starts over.
-    if (m_guess && m_guessBase == m_revision) if (const int left = lostCount(*m_guess)) return left;
+    if (m_guess && m_guessBase == m_revision) {
+        const int left = lostCount(*m_guess);
+        if (left || !m_guessUnread.isEmpty()) return left;
+    }
     return static_cast<int>(m_evidence.count(static_cast<char>(CharEvidence::Unknown)));
 }
 void MojibakeAi::guess() {
     if (!configured() || !canGuess()) return;
-    if (!m_guess || m_guessBase != m_revision || (m_guessChecked >= m_guess->text.size() && !lostCount(*m_guess))) {
+    if (!m_guess || m_guessBase != m_revision || (m_guessChecked >= m_guess->text.size() && m_guessUnread.isEmpty() && !lostCount(*m_guess))) {
         const auto base = recovery();
         if (!base) { m_status = tr("Deep guess is not possible: the current text does not reproduce the damaged text."); emit changed(); return; }
         m_guess = base; m_guessBase = m_revision; ++m_guessRevision;
         m_guessTotal = lostCount(*base);
-        m_guessFilled = m_guessLocal = m_guessChanged = 0; m_guessChecked = 0;
+        m_guessFilled = m_guessLocal = m_guessChanged = 0; m_guessChecked = 0; m_guessUnread.clear();
     }
     ++m_generation;
     m_verifying = 0;
     m_guessQueue = planGuess(*m_guess);
     // Going on: parts that were read before are asked about again only if they still have gaps.
-    std::erase_if(m_guessQueue, [this](const GuessSection& part) {
-        return part.textEnd <= m_guessChecked && guessGaps(*m_guess, part.textBegin, part.textEnd).isEmpty();
+    // Filled ones whose second reading was cut short get only that.
+    const auto unread = std::exchange(m_guessUnread, {});
+    std::erase_if(m_guessQueue, [&](GuessSection& part) {
+        if (part.textEnd > m_guessChecked || !guessGaps(*m_guess, part.textBegin, part.textEnd).isEmpty()) return false;
+        if (std::ranges::none_of(unread, [&](const qsizetype at) { return at >= part.textBegin && at < part.textEnd; })) return true;
+        part.suspects = MarkCheck::suspects(*m_guess, part.textBegin, part.textEnd);
+        if (!part.suspects.isEmpty()) m_guessUnread << part.textBegin;
+        return part.suspects.isEmpty();
     });
     m_guessNext = 0; m_guessSplits = 0; m_requests = 0;
     m_guessStatus.clear(); m_received.clear();
@@ -413,6 +423,7 @@ void MojibakeAi::applyGuess(const QJsonObject& reply) {
             // The text after this part moved.
             if (m_guessChecked >= m_guessQueue[m_guessNext].textEnd) m_guessChecked += filled.grown;
             m_guessQueue[m_guessNext].textEnd += filled.grown;
+            for (auto& at : m_guessUnread) if (at > m_guessQueue[m_guessNext].textBegin) at += filled.grown;
             for (auto k = static_cast<size_t>(m_guessNext) + 1; k < m_guessQueue.size(); ++k) { m_guessQueue[k].textBegin += filled.grown; m_guessQueue[k].textEnd += filled.grown; }
             m_guessFilled += filled.byModel; m_guessLocal += filled.byWordModel; m_guessChanged += filled.changed;
         }
@@ -421,8 +432,10 @@ void MojibakeAi::applyGuess(const QJsonObject& reply) {
             auto& part = m_guessQueue[m_guessNext];
             m_guessChecked = std::max(m_guessChecked, part.textEnd);
             // The model saw the gaps, not what its answers look like together.
-            if (!proof && !filled.suspects.isEmpty()) { part.hints.clear(); part.suspects = filled.suspects; }
-            else ++m_guessNext;
+            if (!proof && !filled.suspects.isEmpty()) {
+                part.hints.clear(); part.suspects = filled.suspects;
+                m_guessUnread << part.textBegin;
+            } else { m_guessUnread.removeOne(part.textBegin); ++m_guessNext; }
         } else m_guessQueue[m_guessNext].hints = filled.hints;
         updateStatus(); emit changed();
         QMetaObject::invokeMethod(this, [this, generation] {
@@ -442,6 +455,7 @@ void MojibakeAi::failGuess(const bool outputLimited, const QString& error) {
     auto& section = m_guessQueue[m_guessNext];
     if (outputLimited && !section.suspects.isEmpty()) {
         // Its gaps are done; a reading that got too long is not worth another request.
+        m_guessUnread.removeOne(section.textBegin);
         ++m_guessNext;
         QMetaObject::invokeMethod(this, [this, generation = m_generation] {
             if (generation == m_generation) dispatchGuess();
@@ -477,7 +491,7 @@ void MojibakeAi::finishGuess(const QString& status) {
     const int left = m_guess ? lostCount(*m_guess) : 0;
     m_guessStatus = status + ' ' + tr("%1 of %2 lost characters are filled.").arg(m_guessTotal - left).arg(m_guessTotal);
     if (m_guessChanged) m_guessStatus += ' ' + tr("%1 characters guessed earlier were changed.").arg(m_guessChanged);
-    if (left || (m_guess && m_guessChecked < m_guess->text.size())) m_guessStatus += ' ' + tr("Click “AI deep guess” again to continue with the rest.");
+    if (left || !m_guessUnread.isEmpty() || (m_guess && m_guessChecked < m_guess->text.size())) m_guessStatus += ' ' + tr("Click “AI deep guess” again to continue with the rest.");
     // Nothing was filled: a card with the same text as the refined one would only confuse.
     if (m_guessTotal == left && !m_guessChanged) { m_guess.reset(); ++m_guessRevision; }
     m_status = m_guessStatus;

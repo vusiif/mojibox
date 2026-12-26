@@ -377,14 +377,17 @@ bool ImageCarrier::safeCopyStream(QIODevice& src, QIODevice& dst, qint64 maxByte
     while (remaining > 0 && !src.atEnd()) {
         const qint64 toRead = std::min<qint64>(buffer.size(), remaining);
         const qint64 bytesRead = src.read(buffer.data(), toRead);
-        if (bytesRead <= 0) break;
+        if (bytesRead <= 0) return false;
 
         const qint64 bytesWritten = dst.write(buffer.constData(), bytesRead);
         if (bytesWritten != bytesRead) return false;
 
         if (maxBytes >= 0) remaining -= bytesRead;
     }
-    return true;
+    if (maxBytes >= 0 && remaining > 0) return false;  // the source ended early
+    // The last bytes may still wait in the buffer, and a full disk shows only when they are written.
+    auto* file = qobject_cast<QFileDevice*>(&dst);
+    return !file || file->flush();
 }
 
 PackResult ImageCarrier::pack(const PackOptions& options) {
@@ -430,8 +433,7 @@ PackResult ImageCarrier::pack(const PackOptions& options) {
     }
 
     // 1. Copy clean carrier image data
-    imgFile.seek(0);
-    if (!safeCopyStream(imgFile, outFile, boundary.imageBytes)) {
+    if (!imgFile.seek(0) || !safeCopyStream(imgFile, outFile, boundary.imageBytes)) {
         outFile.close();
         outFile.remove();
         result.error = QStringLiteral("Failed to write image data.");
@@ -439,8 +441,7 @@ PackResult ImageCarrier::pack(const PackOptions& options) {
     }
 
     // 2. Append payload data
-    payloadFile.seek(0);
-    if (!safeCopyStream(payloadFile, outFile, -1)) {
+    if (!payloadFile.seek(0) || !safeCopyStream(payloadFile, outFile, payloadFile.size())) {
         outFile.close();
         outFile.remove();
         result.error = QStringLiteral("Failed to append payload data.");
@@ -476,8 +477,7 @@ bool ImageCarrier::extractPayload(const QString& carrierPath, const QString& des
         return false;
     }
 
-    src.seek(analysis.payloadOffset);
-    if (!safeCopyStream(src, dst, analysis.payloadBytes)) {
+    if (!src.seek(analysis.payloadOffset) || !safeCopyStream(src, dst, analysis.payloadBytes)) {
         dst.close();
         dst.remove();
         error = QStringLiteral("Failed to write payload data completely.");
@@ -511,8 +511,7 @@ bool ImageCarrier::extractCleanImage(const QString& carrierPath, const QString& 
         return false;
     }
 
-    src.seek(0);
-    if (!safeCopyStream(src, dst, analysis.boundary.imageBytes)) {
+    if (!src.seek(0) || !safeCopyStream(src, dst, analysis.boundary.imageBytes)) {
         dst.close();
         dst.remove();
         error = QStringLiteral("Failed to write clean image data completely.");

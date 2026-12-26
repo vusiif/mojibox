@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSignalBlocker>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -25,6 +26,12 @@ bool looksLikeVoiceDesign(const QString& id)
     folded.remove('-');
     folded.remove('_');
     return folded.contains("voicedesign");
+}
+bool sameServer(const QString& first, const QString& second)
+{
+    const QUrl a(first.trimmed()), b(second.trimmed());
+    const auto port = [](const QUrl& url) { return url.port(url.scheme() == QLatin1String("http") ? 80 : 443); };
+    return !a.host().isEmpty() && a.host() == b.host() && a.scheme() == b.scheme() && port(a) == port(b);
 }
 }  // namespace
 
@@ -45,6 +52,7 @@ SettingsApiTab::SettingsApiTab(AppSettings& settings, QWidget* parent)
     layout->setSpacing(16);
     for (const auto api : {Api::Text, Api::Voice}) {
         const auto cfg = api == Api::Text ? m_settings.aiConfiguration() : m_settings.voiceConfiguration();
+        if (api == Api::Text) m_textSavedUrl = cfg.baseUrl;
         if (api == Api::Voice) {
             m_voiceSavedUrl = m_settings.hasVoiceConfiguration() ? cfg.baseUrl.trimmed() : QString();
         }
@@ -143,10 +151,12 @@ QWidget* SettingsApiTab::buildApiForm(ApiForm& apiForm, const Api api, const cha
     connect(apiForm.url, &QLineEdit::textChanged, this, [this, api] {
         invalidateModels(api);
         if (api == Api::Voice) handleVoiceUrlChanged();
+        else handleTextUrlChanged();
     });
     connect(apiForm.key, &QLineEdit::textChanged, this, [this, api] {
         invalidateModels(api);
         if (api == Api::Voice) handleVoiceKeyChanged();
+        else m_textKeyEdited = true;
     });
     connect(apiForm.models, &ai::AiService::modelsListed, this, [this, api](const QStringList& models) {
         modelsListed(api, models);
@@ -184,11 +194,30 @@ void SettingsApiTab::saveApi(const Api api)
         ? tr("API settings saved. No network request was sent.")
         : tr("Could not securely save the API settings."));
     ui::setTone(apiForm.status, saved ? ui::Tone::Success : ui::Tone::Danger);
+    if (saved && api == Api::Text) {
+        m_textSavedUrl = config.baseUrl;
+        m_textKeyEdited = false;
+    }
     if (saved && api == Api::Voice) {
         m_voiceSavedUrl = config.baseUrl.trimmed();
         m_voiceKeyEdited = false;
         m_voice.info->setText(tr("Used by Voice Designer. Requests are sent only when you click Generate preview. The API key is encrypted for your Windows account."));
     }
+}
+
+void SettingsApiTab::handleTextUrlChanged()
+{
+    // The saved key belongs to the server it was saved for; one typed here is the user's choice.
+    if (m_textKeyEdited) return;
+    const auto stored = m_settings.aiConfiguration().apiKey;
+    const bool same = sameServer(m_text.url->text(), m_textSavedUrl);
+    {
+        const QSignalBlocker blocker(m_text.key);
+        m_text.key->setText(same ? stored : QString());
+    }
+    if (same || stored.isEmpty()) return;
+    m_text.status->setText(tr("The saved API key belongs to the previous address and was taken out. Enter the key for this address."));
+    ui::setTone(m_text.status, ui::Tone::Secondary);
 }
 
 void SettingsApiTab::handleVoiceUrlChanged()

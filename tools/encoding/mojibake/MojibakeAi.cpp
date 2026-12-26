@@ -381,6 +381,12 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
     if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] {
         m_reasoningOption.clear();
         m_estimateCache = {};
+        // The rest must not go to another address unasked; what is finished stays.
+        if (m_busy) {
+            cancel();
+            m_status = tr("The AI settings were saved, so the AI stopped.") + ' ' + m_status;
+        }
+        emit changed();
     });
 }
 MojibakeAi::~MojibakeAi() {
@@ -643,7 +649,7 @@ void MojibakeAi::reset() {
     m_reviewQueue.clear(); m_reviewUnits.clear(); m_readableContext = {}; m_reviewStatus.clear();
     m_polishQueue.clear(); m_polishStatus.clear(); m_polishNext = m_polishChanged = m_polishKept = 0;
     m_guess.reset(); m_guessQueue.clear(); m_guessStatus.clear(); ++m_guessRevision;
-    m_guessNext = m_guessFilled = m_guessLocal = m_guessTotal = m_guessChanged = m_guessSections = 0; m_guessChecked = 0;
+    m_guessNext = m_guessFilled = m_guessLocal = m_guessTotal = m_guessChanged = m_guessSections = 0; m_guessChecked = 0; m_guessUnread.clear();
     m_queueStopped = false;
     m_done = m_failed = m_needed = 0; m_busy = m_refining = m_cancelled = false;
     m_splits = 0; m_consecutiveFailures = 0; m_requests = 0;

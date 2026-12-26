@@ -121,9 +121,6 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     connect(m_guess, &QAction::triggered, m_ai, &MojibakeAi::guess);
     connect(m_cancel, &QPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_received, &QAction::triggered, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai); });
-    if (m_settings) {
-        connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_ai->reset(); });
-    }
 }
 
 ui::MoreOptions* MojibakeAiPanel::options() const { return m_options; }

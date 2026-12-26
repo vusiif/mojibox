@@ -85,10 +85,13 @@ QCborMap MojibakeAi::saveState() const {
         chunks.append(chunk);
     }
     state.insert(QStringLiteral("chunks"), chunks);
-    if (m_guess)
+    if (m_guess) {
+        QCborArray unread;
+        for (const auto at : m_guessUnread) unread.append(qint64(at));
         state.insert(QStringLiteral("guess"), QCborMap{{QStringLiteral("result"), pack(*m_guess)}, {QStringLiteral("current"), m_guessBase == m_revision},
             {QStringLiteral("checked"), qint64(m_guessChecked)}, {QStringLiteral("filled"), m_guessFilled}, {QStringLiteral("local"), m_guessLocal},
-            {QStringLiteral("total"), m_guessTotal}, {QStringLiteral("changed"), m_guessChanged}});
+            {QStringLiteral("total"), m_guessTotal}, {QStringLiteral("changed"), m_guessChanged}, {QStringLiteral("unread"), unread}});
+    }
     return state;
 }
 QString MojibakeAi::savedSource(const QCborMap& state) {
@@ -169,6 +172,7 @@ bool MojibakeAi::restoreState(const QCborMap& state) {
             m_guess = guess; ++m_guessRevision;
             m_guessBase = saved[QStringLiteral("current")].toBool() ? m_revision : m_revision - 1;
             m_guessChecked = std::clamp<qsizetype>(position(saved, "checked"), 0, guess->text.size());
+            for (const auto& at : saved[QStringLiteral("unread")].toArray()) m_guessUnread << static_cast<qsizetype>(at.toInteger(-1));
             m_guessFilled = number(saved, "filled"); m_guessLocal = number(saved, "local");
             m_guessTotal = number(saved, "total"); m_guessChanged = number(saved, "changed");
         }

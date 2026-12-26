@@ -67,6 +67,7 @@ private slots:
     void timeCalendarDisplay_data();
     void timeCalendarDisplay();
     void currencyWorkflow();
+    void notesThatCannotBeSaved();
     void mojibakeWorkflow();
     void aiWorkflow();
     void lossyRecoveryWorkflow();

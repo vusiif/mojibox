@@ -37,6 +37,7 @@ private slots:
     void auditAll16PairsAndChineseAccentSlugDeduplication();
     void compact640x480LayoutFit();
     void saveExportReimportAndUnsafeQssRejection();
+    void newDraftsNeverReplaceSavedThemes();
 };
 
 void TestThemeStudio::templateBrandGeneratorAndContrastFix()
@@ -321,6 +322,38 @@ void TestThemeStudio::compact640x480LayoutFit()
         }
     }
 
+    ui::initializeTheme(qApp, nullptr);
+}
+
+void TestThemeStudio::newDraftsNeverReplaceSavedThemes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("own.ini"));
+    ThemeManager mgr(settings.themesDirectory());
+    ui::initializeTheme(&mgr, &mgr);
+    const auto first = QStringLiteral("my-custom-theme");
+    {
+        ThemeStudioPage page(nullptr, &mgr, &settings);
+        QCOMPARE(page.currentDraft().id, first);
+        page.findChild<ElaLineEdit*>("studioAuthorEdit")->setText(QStringLiteral("first"));
+        QVERIFY(page.saveCurrentTheme());
+        QVERIFY(page.saveCurrentTheme());  // the same theme again
+    }
+    // The next start offers a new ID, and typing the old one is refused.
+    ThemeStudioPage page(nullptr, &mgr, &settings);
+    QCOMPARE(page.currentDraft().id, first + QStringLiteral("-2"));
+    auto* id = page.findChild<ElaLineEdit*>("studioIdEdit");
+    QVERIFY(id);
+    id->setText(first);
+    QString error;
+    QVERIFY(!page.saveCurrentTheme(&error)); QVERIFY(error.contains(first));
+    QCOMPARE(mgr.findTheme(first)->author, QStringLiteral("first"));
+    // Opened from the templates it may be changed.
+    page.loadDraft(*mgr.findTheme(first));
+    page.findChild<ElaLineEdit*>("studioAuthorEdit")->setText(QStringLiteral("second"));
+    QVERIFY(page.saveCurrentTheme());
+    QCOMPARE(mgr.findTheme(first)->author, QStringLiteral("second"));
     ui::initializeTheme(qApp, nullptr);
 }
 

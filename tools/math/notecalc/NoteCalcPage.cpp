@@ -35,6 +35,8 @@ namespace notecalc {
 namespace {
 
 constexpr int kWideSidebarThreshold = 840;
+constexpr int kSaveDelayMs = 400;
+constexpr int kSaveRetryMs = 5000;
 
 } // namespace
 
@@ -65,7 +67,6 @@ NoteCalcPage::NoteCalcPage(QWidget* parent, AppSettings* settings)
 
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
-    m_saveTimer->setInterval(400);
     connect(m_saveTimer, &QTimer::timeout, this, &NoteCalcPage::flushSave);
 
     m_statusResetTimer = new QTimer(this);
@@ -91,6 +92,11 @@ NoteCalcPage::~NoteCalcPage() {
 
 void NoteCalcPage::onDeactivated() {
     flushSave();
+}
+
+QList<ToolPage::Unfinished> NoteCalcPage::unfinished() const {
+    if (m_saveError.isEmpty()) return {};
+    return {{tr("the last changes to the notes could not be saved and will be lost.")}};
 }
 
 void NoteCalcPage::buildUi() {
@@ -258,14 +264,22 @@ void NoteCalcPage::loadState() {
 void NoteCalcPage::scheduleSave() {
     if (m_storePath.isEmpty()) return;
     m_dirty = true;
-    m_saveTimer->start();
+    m_saveTimer->start(kSaveDelayMs);
 }
 
 void NoteCalcPage::flushSave() {
     if (!m_dirty || m_storePath.isEmpty()) return;
     m_saveTimer->stop();
-    m_dirty = false;
-    NoteCalcStore::saveToFile(m_storePath, m_state);
+    const bool failedBefore = !m_saveError.isEmpty();
+    m_saveError.clear();
+    if (NoteCalcStore::saveToFile(m_storePath, m_state, &m_saveError)) {
+        m_dirty = false;
+        m_saveError.clear();
+    } else {
+        if (m_saveError.isEmpty()) m_saveError = tr("Unknown error");
+        m_saveTimer->start(kSaveRetryMs);
+    }
+    if (failedBefore || m_dirty) updateSummaryBar();
 }
 
 void NoteCalcPage::refreshPadSelectors() {
@@ -364,7 +378,9 @@ void NoteCalcPage::updateSummaryBar() {
 
     m_countLabel->setText(tr("%1 values").arg(m_activeSummary.numericCount));
 
-    if (!m_transientStatus.isEmpty()) {
+    if (!m_saveError.isEmpty()) {
+        m_frame->setStatus(tr("The notes could not be saved: %1. Trying again every few seconds; copy important text elsewhere.").arg(m_saveError), ui::Tone::Danger);
+    } else if (!m_transientStatus.isEmpty()) {
         m_frame->setStatus(m_transientStatus, m_transientTone);
     } else {
         m_frame->setStatus(ratesText());

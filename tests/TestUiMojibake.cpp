@@ -233,6 +233,9 @@ void TestUi::aiWorkflow()
         }
     });
     received->trigger(); QVERIFY(inspected);
+    // Saving the settings again does not throw the finished result away.
+    QVERIFY(settings.setAiConfiguration(settings.aiConfiguration()));
+    QVERIFY(aiCard->isEnabled()); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好！"));
     localCard->click(); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
     aiCard->click(); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好！"));
     QVERIFY(settings.setLocale("zh_CN"));
@@ -551,7 +554,12 @@ void TestUi::optionsFloatOverThePage()
     for (const auto& [name, row] : {std::pair{"fileRecoveryAiAttempts", 1}, std::pair{"fileRecoveryAiMode", 1}, std::pair{"fileRecoveryAiMode", 0}}) {
         auto* combo = page.findChild<QComboBox*>(name);
         QVERIFY(combo->isVisible());
-        combo->showPopup(); QTest::qWait(700);
+        // The list is a real window: one of another program can take the focus and close it.
+        for (int i = 0; i < 10; ++i) {
+            combo->showPopup(); QTest::qWait(700);
+            if (combo->view()->isVisible()) break;
+        }
+        QVERIFY(combo->view()->isVisible());
         const auto item = combo->view()->visualRect(combo->model()->index(row, 0)).center();
         QTest::mouseMove(combo->view()->viewport(), item);
         QTest::mouseClick(combo->view()->viewport(), Qt::LeftButton, {}, item);
@@ -1521,6 +1529,23 @@ void TestUi::modelListingWorkflow()
     QCOMPARE(settings.voiceConfiguration().apiKey, QString("voice-test-key"));
     QCOMPARE(settings.aiConfiguration().model, QString("model-b")); // The text API is untouched.
     QVERIFY(testui::saveUiShot(&page, "settings-voice-api.png"));
+    // Text API: the saved key stays with the server it was saved for.
+    server.hold = false;
+    auto* save = page.findChild<ElaPushButton*>("aiSaveSettings");
+    auto* status = page.findChild<QLabel*>("aiApiStatus");
+    QVERIFY(save && status);
+    url->setText(server.url()); key->setText("stored-key"); models->setEditText("model-b"); save->click();
+    QCOMPARE(settings.aiConfiguration().apiKey, QString("stored-key"));
+    url->setText(server.url() + "/other"); QCOMPARE(key->text(), QString("stored-key"));
+    TestHttpServer elsewhere; elsewhere.response = server.response;
+    url->setText(elsewhere.url());
+    QVERIFY(key->text().isEmpty()); QVERIFY(!status->text().isEmpty());
+    fetch->click(); QTRY_COMPARE_WITH_TIMEOUT(elsewhere.requests, 1, 3000);
+    QVERIFY(!elsewhere.lastHeaders.contains("stored-key"));
+    url->setText(server.url()); QCOMPARE(key->text(), QString("stored-key"));
+    url->setText(elsewhere.url()); save->click();
+    QVERIFY(settings.aiConfiguration().apiKey.isEmpty());
+    key->setText("typed-key"); url->setText(server.url()); QCOMPARE(key->text(), QString("typed-key"));
 }
 void TestUi::fileRecoveryWorkflow()
 {

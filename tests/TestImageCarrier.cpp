@@ -86,6 +86,33 @@ private slots:
         QVERIFY(!ImageCarrier::detectImageBoundary(buffer).valid);
     }
 
+    void reportsShortAndFailedReads() {
+        struct Source : QIODevice {
+            bool fails = false;
+            int left = 100;
+            qint64 readData(char* data, qint64 size) override {
+                if (!left) return fails ? -1 : 0;
+                const auto n = std::min<qint64>(size, left);
+                std::fill_n(data, n, 'x'); left -= static_cast<int>(n);
+                return n;
+            }
+            qint64 writeData(const char*, qint64) override { return -1; }
+            bool isSequential() const override { return false; }
+            qint64 size() const override { return 1000; }
+            bool atEnd() const override { return !fails && !left; }
+        };
+        for (const bool fails : {false, true}) {
+            Source source; source.fails = fails;
+            QVERIFY(source.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+            QBuffer target; QVERIFY(target.open(QIODevice::WriteOnly));
+            QVERIFY(!ImageCarrier::safeCopyStream(source, target, 1000));
+        }
+        Source whole; QVERIFY(whole.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+        QBuffer target; QVERIFY(target.open(QIODevice::WriteOnly));
+        QVERIFY(ImageCarrier::safeCopyStream(whole, target, 100));
+        QCOMPARE(target.size(), 100);
+    }
+
     void packAndUnpackRoundtrip() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

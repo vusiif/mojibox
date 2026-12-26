@@ -67,6 +67,7 @@ private:
     QWidget* buildQssPart();
 
     void fillTemplateMenu();
+    void makeUnique(theme::ThemeManifest& manifest) const;
     void loadTemplateById(const QString& templateId);
     void showPart(int index);
     void arrangeTokens();
@@ -85,6 +86,7 @@ private:
     theme::ThemeManager* m_themeManager = nullptr;
     AppSettings* m_settings = nullptr;
     theme::ThemeManifest m_draft;
+    QString m_ownId;  // the saved theme that the draft may replace
     bool m_editingDarkPalette = false;
     bool m_tryOnActive = false;
     bool m_syncing = false;

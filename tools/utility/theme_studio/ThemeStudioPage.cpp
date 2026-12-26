@@ -163,6 +163,7 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
         {QStringLiteral("zh_TW"), QStringLiteral("我的自訂主題")},
     };
     starter.description = {{QStringLiteral("en"), QStringLiteral("Created with Toolbox Theme Studio.")}};
+    makeUnique(starter);
     loadDraft(starter);
     showPart(0);
     arrangeTokens();
@@ -213,6 +214,17 @@ void ThemeStudioPage::fillTemplateMenu()
     }
 }
 
+// A new draft never starts with the ID of a saved theme.
+void ThemeStudioPage::makeUnique(theme::ThemeManifest& manifest) const
+{
+    if (!m_themeManager || !m_themeManager->findTheme(manifest.id)) return;
+    int number = 2;
+    const auto id = [&] { return QStringLiteral("%1-%2").arg(manifest.id).arg(number); };
+    while (m_themeManager->findTheme(id())) ++number;
+    manifest.id = id();
+    for (auto& name : manifest.name) name += QStringLiteral(" %1").arg(number);
+}
+
 void ThemeStudioPage::loadTemplateById(const QString& templateId)
 {
     if (templateId == QLatin1String("__blank__") || !m_themeManager) {
@@ -222,6 +234,7 @@ void ThemeStudioPage::loadTemplateById(const QString& templateId)
         m.sourceDir.clear();
         m.name = {{QStringLiteral("en"), QStringLiteral("My Custom Theme")}};
         m.description = {{QStringLiteral("en"), QStringLiteral("Created with Toolbox Theme Studio.")}};
+        makeUnique(m);
         loadDraft(m);
         setStatus(tr("Loaded blank starter template."));
         return;
@@ -242,6 +255,7 @@ void ThemeStudioPage::loadTemplateById(const QString& templateId)
         if (copy.name.contains(QStringLiteral("zh_TW"))) {
             copy.name[QStringLiteral("zh_TW")] += QString::fromUtf8("（自訂）");
         }
+        makeUnique(copy);
     }
     loadDraft(copy);
     setStatus(tr("Loaded template '%1'.").arg(templateId));
@@ -252,6 +266,7 @@ void ThemeStudioPage::loadDraft(const theme::ThemeManifest& manifest)
     if (m_refreshTimer) m_refreshTimer->stop();
     m_draft = manifest;
     m_draft.builtIn = false;
+    m_ownId = manifest.builtIn || manifest.sourceDir.isEmpty() ? QString() : manifest.id;
     syncUiFromDraft();
     updatePreviewsAndAudits();
 }
@@ -449,10 +464,16 @@ bool ThemeStudioPage::saveCurrentTheme(QString* error)
         return false;
     }
 
+    if (m_draft.id != m_ownId && m_themeManager->findTheme(m_draft.id)) {
+        if (error) *error = tr("a theme with the ID '%1' exists already. Choose another ID, or open that theme from the templates to change it.").arg(m_draft.id);
+        return false;
+    }
+
     // Save first so try-on state stays intact on failure; then atomically activate without double flash.
     if (!m_themeManager->saveUserTheme(m_draft, error)) {
         return false;
     }
+    m_ownId = m_draft.id;
     if (m_settings) {
         m_settings->setActiveThemeId(m_draft.id);
         m_settings->setActiveAccentId({});

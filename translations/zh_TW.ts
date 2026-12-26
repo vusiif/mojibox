@@ -1709,6 +1709,10 @@
             <translation>深度猜測已取消。</translation>
         </message>
         <message>
+            <source>The AI settings were saved, so the AI stopped.</source>
+            <translation>AI 設定已重新儲存，因此 AI 停了下來。</translation>
+        </message>
+        <message>
             <source>The model is thinking; this is not the answer yet: …%1</source>
             <translation>模型正在思考，以下不是答案：…%1</translation>
         </message>
@@ -10704,6 +10708,10 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>已載入空白主題。</translation>
         </message>
         <message>
+            <source>a theme with the ID '%1' exists already. Choose another ID, or open that theme from the templates to change it.</source>
+            <translation>已經有 ID 為「%1」的主題。請換一個 ID；想修改那個主題，請從範本選單裡開啟它。</translation>
+        </message>
+        <message>
             <source>Loaded template '%1'.</source>
             <translation>已載入主題「%1」。</translation>
         </message>
@@ -11128,6 +11136,10 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
         <message>
             <source>Voice API key was cleared because the Voice API URL changed. Enter a Voice API key if required.</source>
             <translation>音訊 API 位址已變更，已清除音訊 API 金鑰。如需驗證請輸入音訊 API 金鑰。</translation>
+        </message>
+        <message>
+            <source>The saved API key belongs to the previous address and was taken out. Enter the key for this address.</source>
+            <translation>已儲存的金鑰屬於原來的位址，已從輸入框取出。請輸入這個位址的金鑰。</translation>
         </message>
         <message>
             <source>Found %1 models. Choose a model ID and save. The list may also include models that do not support text chat.</source>
@@ -12721,6 +12733,18 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
         <message>
             <source>Previous notebook data was corrupted and restored to defaults.</source>
             <translation>原筆記本資料已損毀，已恢復為預設範本。</translation>
+        </message>
+        <message>
+            <source>The notes could not be saved: %1. Trying again every few seconds; copy important text elsewhere.</source>
+            <translation>筆記未能儲存：%1。每隔幾秒會再試一次，重要內容請先複製到別處。</translation>
+        </message>
+        <message>
+            <source>the last changes to the notes could not be saved and will be lost.</source>
+            <translation>筆記最近的變更未能儲存，關閉後會遺失。</translation>
+        </message>
+        <message>
+            <source>Unknown error</source>
+            <translation>未知錯誤</translation>
         </message>
         <message>
             <source>Unpin</source>

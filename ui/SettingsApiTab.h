@@ -48,6 +48,7 @@ private:
     void updateFetchButton(Api api);
     void saveApi(Api api);
     void updateReasoningControl();
+    void handleTextUrlChanged();
     void handleVoiceUrlChanged();
     void handleVoiceKeyChanged();
 
@@ -57,6 +58,8 @@ private:
     QLabel* m_historyTitle = nullptr;
     QLabel* m_historyInfo = nullptr;
     ElaCheckBox* m_history = nullptr;
+    QString m_textSavedUrl;
+    bool m_textKeyEdited = false;
     QString m_voiceSavedUrl;
     bool m_voiceKeyEdited = false;
 };

@@ -10,6 +10,7 @@
 #include <QClipboard>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QDir>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
@@ -33,6 +34,7 @@
 #include "Base64Page.h"
 #include "CurrencyPage.h"
 #include "MojibakePage.h"
+#include "NoteCalcEditor.h"
 #include "NoteCalcPage.h"
 #include "NoteCalcRates.h"
 #include "PhantomTankPage.h"
@@ -282,6 +284,29 @@ void TestUi::labelsFollowThemeMode()
     }
 }
 
+void TestUi::notesThatCannotBeSaved()
+{
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("notes.ini"));
+    QVERIFY(settings.setLocale("zh_CN"));
+    const auto path = dir.filePath("note_calc_pads.json");
+    QVERIFY(QDir().mkpath(path));  // a folder in its place: writing fails
+    notecalc::NoteCalcPage page(nullptr, &settings);
+    showHidden(page, {900, 600});
+    auto* status = page.findChild<QLabel*>("noteCalcStatus");
+    auto* editor = page.findChild<notecalc::NoteCalcEditor*>();
+    QVERIFY(status && editor && page.unfinished().isEmpty());
+    editor->findChild<QPlainTextEdit*>()->setPlainText(QStringLiteral("12345 + 1"));
+    QTRY_VERIFY_WITH_TIMEOUT(status->text().contains(QStringLiteral("没能保存")), 3000);
+    QCOMPARE(page.unfinished().size(), 1);
+    QVERIFY(testui::saveUiShot(&page, "notes-not-saved.png"));
+    // Saved by itself once it is possible.
+    QVERIFY(QDir().rmdir(path));
+    QTRY_VERIFY_WITH_TIMEOUT(page.unfinished().isEmpty(), 8000);
+    QVERIFY(!status->text().contains(QStringLiteral("没能保存")));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly)); QVERIFY(file.readAll().contains("12345 + 1"));
+}
 void TestUi::currencyWorkflow()
 {
     QTemporaryDir dir;

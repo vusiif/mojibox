@@ -340,6 +340,7 @@ private:
     std::vector<GuessSection> m_guessQueue;
     int m_guessNext = 0, m_guessFilled = 0, m_guessLocal = 0, m_guessTotal = 0, m_guessChanged = 0, m_guessSections = 0, m_guessSplits = 0;
     qsizetype m_guessChecked = 0;  // the text before this was read by the model
+    QList<qsizetype> m_guessUnread;  // starts of parts that are filled, but whose doubtful marks were not read again
     quint64 m_guessRevision = 0, m_guessBase = 0;  // m_revision the guess was made from
     QString m_guessStatus;
     QByteArray m_evidence;
