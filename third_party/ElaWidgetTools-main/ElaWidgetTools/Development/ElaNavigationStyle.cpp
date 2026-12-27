@@ -257,12 +257,10 @@ void ElaNavigationStyle::drawControl(ControlElement element, const QStyleOption*
             else
             {
                 painter->setPen((vopt->index == _pPressIndex) ? ElaThemeColor(_themeMode, BasicTextPress) : ElaThemeColor(_themeMode, BasicText));
-                if (node->getIsExpanderNode())
-                {
-                    QFont groupFont = painter->font();
-                    groupFont.setBold(true);
-                    painter->setFont(groupFont);
-                }
+                // Size instead of bold marks the top level: bold Chinese text blurs at this size.
+                QFont textFont = painter->font();
+                textFont.setPixelSize(fontPixelSize + (node->getParentNode()->getIsRootNode() ? 1 : 0));
+                painter->setFont(textFont);
             }
             QRect textRect;
             if (node->getAwesome() != ElaIconType::None)

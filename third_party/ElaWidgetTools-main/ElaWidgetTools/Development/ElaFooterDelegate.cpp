@@ -220,6 +220,9 @@ void ElaFooterDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     {
         textRect = QRect(itemRect.x() + _leftPadding, itemRect.y(), itemRect.width() - _textRightSpacing - _indicatorIconAreaWidth - _leftPadding, itemRect.height());
     }
+    QFont textFont = painter->font();
+    textFont.setPixelSize(fontPixelSize + 1); // like the top level of the navigation
+    painter->setFont(textFont);
     QString text = painter->fontMetrics().elidedText(node->getNodeTitle(), Qt::ElideRight, textRect.width());
     painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, text);
     // 选中特效
