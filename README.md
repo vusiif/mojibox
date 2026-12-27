@@ -44,7 +44,7 @@ Unzip and run `Mojibox.exe`: about 26 MiB, no installer. The program is not code
 |---|---|
 | **Mojibake Repair** | Recover garbled text, single/batch text files, filenames, mixed-encoding ZIP archives, clipboard snapshots, and lossy GBK / UTF-8 damage (offline + optional AI). |
 | **Base64** | Local Base64 encoding and decoding with validation and clipboard actions. |
-| **Text Style Converter** | Classic Martian & stylized Chinese text converter/restorer (4,791 char + 38 phrase rules, reproducible seeds, optional AI). |
+| **Text Style Converter** | Classic Martian & stylized Chinese text converter/restorer (3,283 char + 38 phrase rules, reproducible seeds, optional AI). |
 | **Case Converter** | Convert identifiers between `camelCase`, `snake_case`, `kebab-case`, `PascalCase`, and title styles. |
 | **Delimiter & Bracket Checker** | Detect mismatched brackets, quotes, and paired delimiters across text or code. |
 | **URL Repair & Codec** | Decode, repair garbled URLs, and inspect query strings and JSON parameters. |
@@ -102,7 +102,7 @@ Unzip and run `Mojibox.exe`: about 26 MiB, no installer. The program is not code
 - **Searchable Home & Modern Shell**: Keyword search, category filters, pinned favorites, recent tools, lazy-loaded pages, light/dark theme synced with Windows (manual override in title bar), pin-on-top, and live English / 简体中文 / 繁體中文 switching.
 - **Mojibake Repair (6 Modes)**: Pasted text (up to 1 MiB), single text file (up to 10 MiB), batch directory conversion, filename/folder recovery with sibling directory priors, **mixed-encoding ZIP direct safe extraction**, and clipboard snapshot comparison—plus mixed-encoding line-by-line decoding, reverse lossy UTF-8 hole recovery (`Big5`, `Shift-JIS`, `EUC-KR`, CP1252 five-byte fill, GBK/GB18030 surviving-byte fill), lossy GBK reconstruction, and optional provider-adaptive AI refinement.
 - **Character Art Generator**: Powered by bundled **Sarasa Fixed SC** for accurate CJK/ASCII fixed-width calibration, supporting custom Unicode grapheme palettes, Simplified Chinese silhouette text, offline dynamic-programming word mosaic (3,500 calibrated glyphs + shared `zh_wordlm.bin`), two-pass AI readable art with local Sarasa density auditing, and opt-in multimodal thumbnail theme recognition (≤512 px / ≤128 KiB JPEG only when clicked). See [usage and tests](docs/Character-Art-Testing.md).
-- **Text Style Converter**: Classic Martian with three intensities, paired line decorations, reproducible seeds, 4,791 character and 38 phrase rules (614 with alternatives), local restoration, and optional AI styling/restoration (up to 16 KiB). Docs: [contract](docs/Text-Style-Converter.md), [manual testing](docs/Text-Style-Testing.md), [data sources](docs/Style-Data-Sources.md), [restoration & AI testing](docs/Text-Style-Restoration-AI-Testing.md).
+- **Text Style Converter**: Classic Martian with three intensities, paired line decorations, reproducible seeds, 3,283 character and 38 phrase rules (304 with alternatives), local restoration, and optional AI styling/restoration (up to 16 KiB). Docs: [contract](docs/Text-Style-Converter.md), [manual testing](docs/Text-Style-Testing.md), [data sources](docs/Style-Data-Sources.md), [restoration & AI testing](docs/Text-Style-Restoration-AI-Testing.md).
 - **Voice Designer**: Uses its own Voice API URL, key, and model in Settings (separate from text AI), keeping audio in memory until exported without overwriting existing files. Docs: [implementation progress](docs/Voice-Designer-Implementation.md), [manual testing](docs/Voice-Designer-Testing.md).
 
 ---
@@ -209,7 +209,7 @@ Bundled third-party components keep their own licenses:
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools) (MIT, linked statically from `third_party/ElaWidgetTools-main/ElaWidgetTools` with local navigation/animation lifetime fixes; uses Qt Widgets private APIs, so rebuild together when upgrading Qt)
 - **Sarasa Fixed SC** font (SIL OFL 1.1)
 - **jieba**-derived word frequency model in `resources/charlm/` (MIT)
-- Text style data in `resources/styles/` (mixed sources, see `DATA-NOTICES.txt`)
+- Text style data in `resources/styles/` (MIT, see `DATA-NOTICES.txt`)
 - [base64](https://github.com/tobiaslocker/base64) (MIT)
 - **MuPDF** and **jbig2dec** (AGPL-3.0, compatible with `GPL-3.0-or-later`), **FreeType** (FTL), **libjpeg-turbo** (IJG and BSD), **OpenJPEG** (BSD), **zlib** (zlib License), and **Qt 6** (LGPL-3.0)
 

@@ -1,0 +1,6 @@
+# 自己的火星文词库。每行一条：原文<Tab>火星文，多个写法用空格隔开；# 开头的是注释。
+# 原文可以是一个字，也可以是词组。例如（去掉行首的 # 就会生效）：
+#	像	潒 橡
+# 改完后运行：python scripts/Merge-Martian-Dictionaries.py
+# 再运行：python scripts/Generate-Style-Goldens.py
+# 只写自己整理的，或来源明确允许再分发的内容。

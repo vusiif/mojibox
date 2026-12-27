@@ -1,4 +1,4 @@
-"""Deterministically compile attributed reference pairs into the Toolbox rule pack.
+"""Deterministically compile attributed reference pairs into the Mojibox rule pack.
 
 No network, JavaScript execution or upstream code is used at build time.
 Source mappings retain their recorded license status; this is not relicensing.
@@ -12,22 +12,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "resources/styles"
+VERSION = "3.0.0"
 
 
 def encode(value):
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def compile_pack(base, references):
+def read_own(path):
+    """The project's own dictionary: source<Tab>targets separated by spaces."""
+    entries = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        source, tab, targets = line.partition("\t")
+        source, targets = source.strip(), targets.split()
+        if not tab or not source or not targets or source in targets or source in entries:
+            raise ValueError(f"{path.name}, line {number}: expected a new source, a tab and different targets")
+        entries[source] = list(dict.fromkeys(targets))
+    return entries
+
+
+def compile_pack(base, references, own):
     pack = copy.deepcopy(base)
-    pack["metadata"]["version"] = "2.0.0"
-    pack["metadata"]["license"] = "Mixed provenance: MIT and NOASSERTION; see data notices"
+    if unlicensed := [source["id"] for source in references["sources"] if source["license"] == "NOASSERTION"]:
+        raise ValueError(f"Sources without a license must not be distributed: {', '.join(unlicensed)}")
+    pack["metadata"]["version"] = VERSION
+    pack["metadata"]["license"] = "MIT"
     pack["metadata"]["sources"] = [
-        {"label": "Toolbox original curated character/phrase mappings", "url": "", "license": "MIT",
+        {"label": "Mojibox original curated character/phrase mappings", "url": "", "license": "MIT",
          "notes": "Original 1.0.0 curation is retained; external additions are not relicensed."},
         *[{"label": source["id"], "url": source["url"], "license": source["license"],
            "notes": f"Pinned revision {source['revision']}; {source['file']}; SHA-256 {source['sha256']}. "
-                    + ("Preserve the upstream MIT notice." if source["license"] == "MIT" else "No explicit license found; attribution does not grant permission.")}
+                    "Preserve the upstream notice."}
           for source in references["sources"]],
     ]
     pairs = defaultdict(lambda: defaultdict(set))
@@ -41,6 +58,16 @@ def compile_pack(base, references):
             continue
         pairs[source][target].update(row["origins"])
     existing = {rule["source"]: rule for rule in pack["rules"]}
+    for source, targets in own.items():
+        rule = existing.get(source)
+        if rule is None:
+            rule = {"id": "own_" + "_".join(f"{ord(c):04x}" for c in source),
+                    "kind": "character" if len(source) == 1 else "phrase", "group": "dictionary",
+                    "source": source, "candidates": []}
+            pack["rules"].append(rule)
+            existing[source] = rule
+        known = {choice["text"] for choice in rule["candidates"]}
+        rule["candidates"] += [{"text": target, "weight": 80} for target in targets if target not in known]
     for source in sorted(pairs):
         rule = existing.get(source)
         if rule is None:
@@ -62,23 +89,24 @@ def compile_pack(base, references):
     for rule in pack["rules"]:
         for choice in rule["candidates"]:
             reverse[choice["text"]].add(rule["source"])
-    reverse_data = {"schema_version": 1, "style_id": "mars_classic", "style_version": "2.0.0",
+    reverse_data = {"schema_version": 1, "style_id": "mars_classic", "style_version": VERSION,
                     "note": "Candidate index only; no unique or lossless reverse conversion is promised.",
                     "candidates": [{"text": text, "sources": sorted(sources)} for text, sources in sorted(reverse.items())]}
-    report = {"style_id": "mars_classic", "style_version": "2.0.0",
+    report = {"style_id": "mars_classic", "style_version": VERSION,
               "reference_pairs": len(references["pairs"]), "identity_reference_pairs_excluded": identities,
               "character_rules": sum(rule["kind"] == "character" for rule in pack["rules"]),
               "phrase_rules": sum(rule["kind"] == "phrase" for rule in pack["rules"]),
               "rules": len(pack["rules"]), "candidates": sum(len(rule["candidates"]) for rule in pack["rules"]),
               "multi_candidate_rules": sum(len(rule["candidates"]) > 1 for rule in pack["rules"]),
               "max_candidates_per_rule": max(len(rule["candidates"]) for rule in pack["rules"]),
+              "own_entries": len(own),
               "reverse_targets": len(reverse), "ambiguous_reverse_targets": sum(len(v) > 1 for v in reverse.values()),
               "origin_counts": references["origin_counts"]}
     report["style_sha256"] = hashlib.sha256(encode(pack)).hexdigest()
     return pack, reverse_data, report
 
 
-def validate(base, references, pack, reverse, report):
+def validate(base, references, own, pack, reverse, report):
     rules = {row["source"]: row for row in pack["rules"]}
     assert len(rules) == len(pack["rules"])
     assert len({row["id"] for row in pack["rules"]}) == len(pack["rules"])
@@ -89,7 +117,7 @@ def validate(base, references, pack, reverse, report):
         merged = rules[rule["source"]]
         assert merged["id"] == rule["id"] and merged["group"] == rule["group"]
         assert merged["candidates"][:len(rule["candidates"])] == rule["candidates"]
-        if rule["kind"] == "phrase":
+        if rule["kind"] == "phrase" and rule["source"] not in own:
             assert merged == rule
     for row in pack["rules"]:
         choices = row["candidates"]
@@ -101,7 +129,7 @@ def validate(base, references, pack, reverse, report):
     reordered["pairs"].reverse()
     for row in reordered["pairs"]:
         row["origins"].reverse()
-    assert compile_pack(base, reordered) == (pack, reverse, report)
+    assert compile_pack(base, reordered, own) == (pack, reverse, report)
 
 
 def main():
@@ -111,8 +139,9 @@ def main():
     args = parser.parse_args()
     base = json.loads((DATA / "curation/mars_classic_base.json").read_text(encoding="utf-8"))
     references = json.loads((DATA / "curation/dictionary_references.json").read_text(encoding="utf-8"))
-    pack, reverse, report = compile_pack(base, references)
-    validate(base, references, pack, reverse, report)
+    own = read_own(DATA / "curation/own_dictionary.tsv")
+    pack, reverse, report = compile_pack(base, references, own)
+    validate(base, references, own, pack, reverse, report)
     artifacts = {DATA / "mars_classic.json": pack, DATA / "curation/reverse_candidates.json": reverse,
                  DATA / "curation/merge_report.json": report}
     for path, value in artifacts.items():
