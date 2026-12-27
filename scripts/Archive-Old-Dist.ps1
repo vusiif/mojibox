@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 100)][int]$KeepLast = 3,
-    [string]$Repository = 'vusiif/lolicon-toolbox',
+    [string]$Repository = 'vusiif/mojibox',
     [string]$ArchiveTag = 'dist-archive',
     [string]$GhPath = '',
     [switch]$PlanOnly,
@@ -107,7 +107,7 @@ catch {
     Push-Location $projectRoot
     try {
         $remote = & git remote get-url origin
-        if ($LASTEXITCODE -ne 0 -or $remote -notin @("https://github.com/$Repository.git", "git@github.com:$Repository.git")) {
+        if ($LASTEXITCODE -ne 0 -or $remote -notin @("https://github.com/$Repository", "https://github.com/$Repository.git", "git@github.com:$Repository.git")) {
             throw 'Archive repository does not match origin.'
         }
         $null = & git rev-parse --verify --quiet "refs/tags/$ArchiveTag"
