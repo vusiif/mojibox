@@ -159,6 +159,8 @@ private slots:
     void packageSecurityRejections();
     void qssSanitizerAndTokens();
     void managerLifecycleAndPreview();
+    void savedThemesLoadAgain();
+    void replacedThemeIsAnnounced();
     void officialThemesWcagGate();
 };
 
@@ -689,6 +691,60 @@ void TestTheme::qssSanitizerAndTokens() {
                               QStringLiteral("zenith-inset")}) {
         QVERIFY2(builtinMgr.findTheme(id).has_value(), qPrintable(id));
     }
+}
+
+void TestTheme::savedThemesLoadAgain() {
+    QTemporaryDir tmp;
+    ThemeManager mgr(tmp.filePath(QStringLiteral("themes")));
+    QString err;
+    auto theme = mgr.cloneTheme(QStringLiteral("classic"), QStringLiteral("full"), QStringLiteral("Full"), &err);
+    QVERIFY2(theme.has_value(), qPrintable(err));
+    // The pictures fill the theme almost to the limit.
+    const QDir folder(tmp.filePath(QStringLiteral("themes/full")));
+    QVERIFY(folder.mkpath(QStringLiteral("assets")));
+    QByteArray png = QByteArray::fromHex("89504e470d0a1a0a0000000d494844520000001000000010");
+    png.append(QByteArray(4 * 1024 * 1024 - 20'000 - png.size(), '\0'));
+    QVERIFY(writeFile(folder.filePath(QStringLiteral("assets/big.png")), png));
+    mgr.reload();
+    theme = mgr.findTheme(QStringLiteral("full"));
+    QVERIFY(theme.has_value());
+    auto bigger = *theme;
+    bigger.overrideQss = QStringLiteral("QLabel { color: {{primary}}; }\n").repeated(2000);
+    QVERIFY(!mgr.saveUserTheme(bigger, &err));
+    QVERIFY(!err.isEmpty());
+    mgr.reload();
+    QVERIFY(mgr.findTheme(QStringLiteral("full")).has_value());
+    QVERIFY(mgr.findTheme(QStringLiteral("full"))->overrideQss.isEmpty());
+    // What fits is saved.
+    theme->overrideQss = QStringLiteral("QLabel { color: {{danger}}; }");
+    QVERIFY2(mgr.saveUserTheme(*theme, &err), qPrintable(err));
+    QCOMPARE(mgr.findTheme(QStringLiteral("full"))->overrideQss, theme->overrideQss);
+}
+
+void TestTheme::replacedThemeIsAnnounced() {
+    QTemporaryDir tmp;
+    ThemeManager mgr(tmp.filePath(QStringLiteral("themes")));
+    QString err;
+    auto theme = mgr.cloneTheme(QStringLiteral("classic"), QStringLiteral("mine"), QStringLiteral("Mine"), &err);
+    QVERIFY2(theme.has_value(), qPrintable(err));
+    theme->accents.append(ThemeAccentPreset{QStringLiteral("violet"), QStringLiteral("Violet"),
+        QColor(0x6A, 0x4C, 0xD4), QColor(0x55, 0x39, 0xB8), QColor(0x7B, 0x5E, 0xE6), QColor(0x8D, 0x73, 0xF0)});
+    QVERIFY2(mgr.saveUserTheme(*theme, &err), qPrintable(err));
+    QVERIFY(mgr.setActiveTheme(QStringLiteral("mine"), QStringLiteral("violet")));
+
+    // The same ID comes back with other colours and without the chosen accent.
+    ThemeManager elsewhere(tmp.filePath(QStringLiteral("themes")));
+    auto other = *theme;
+    other.accents.removeLast();
+    other.light.danger = QColor(1, 2, 3);
+    QVERIFY2(elsewhere.saveUserTheme(other, &err), qPrintable(err));
+    QSignalSpy spy(&mgr, &ThemeManager::activeThemeChanged);
+    mgr.reload();
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(mgr.activeTheme().light.danger, QColor(1, 2, 3));
+    QVERIFY(mgr.activeAccentId().isEmpty());
+    mgr.reload();
+    QCOMPARE(spy.count(), 1);  // nothing changed this time
 }
 
 void TestTheme::managerLifecycleAndPreview() {

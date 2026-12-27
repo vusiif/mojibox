@@ -55,7 +55,7 @@ public:
     QJsonObject navigationConfigJson() const;
     bool hasNavigationConfig() const;
     bool setNavigationConfigJson(const QJsonObject& json);
-    void clearNavigationConfig();
+    bool clearNavigationConfig();  // false, and nothing changed, when the file cannot be removed
     void sync();
     ai::Configuration aiConfiguration() const;
     bool setAiConfiguration(const ai::Configuration& config);

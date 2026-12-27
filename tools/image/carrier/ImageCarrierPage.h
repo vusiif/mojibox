@@ -1,7 +1,10 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "CarrierTypes.h"
+#include "LatestJob.h"
 #include "ToolFrame.h"
+#include <QImage>
+#include <functional>
 
 class ElaPushButton;
 class ElaLineEdit;
@@ -15,6 +18,7 @@ class ImageCarrierPage : public ToolPage {
 public:
     explicit ImageCarrierPage(QWidget* parent = nullptr);
     ~ImageCarrierPage() override = default;
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -39,6 +43,20 @@ private:
     void refreshFooter();
     void addToPack(const QString& path);
     void updatePackButtonState();
+    struct Analysis {
+        CarrierAnalysisResult result;
+        QImage preview;
+    };
+    void showAnalysis(const Analysis& analysis);
+
+    enum class Output { Carrier, Payload, Picture };
+    struct WriteOutcome {
+        bool ok = false;
+        QString error;
+        qint64 bytes = 0;
+    };
+    void write(Output output, const QString& path, std::function<WriteOutcome()> work);
+    void showWritten(const WriteOutcome& outcome);
 
     enum Mode { Pack, Unpack };
     ui::ToolFrame* m_frame = nullptr;
@@ -65,6 +83,11 @@ private:
     ElaPushButton* m_extractCleanImageBtn = nullptr;
 
     CarrierAnalysisResult m_currentAnalysis;
+    QString m_inspectedPath;  // read or being read
+    Output m_output = Output::Carrier;
+    QString m_outputPath;
+    image_common::LatestJob<Analysis> m_analysisJob;
+    image_common::LatestJob<WriteOutcome> m_writeJob;
 };
 
 } // namespace carrier

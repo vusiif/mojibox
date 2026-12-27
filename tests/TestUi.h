@@ -59,11 +59,15 @@ private slots:
     void compactToolPages();
     void base64Page();
     void sidebarFollowsPageAndWidth();
+    void hiddenPagesAndCompactMenus();
     void homeShowsShortLists();
     void renamePage();
     void renameLateCancelReportsRealOutcome();
     void vaultPageAsyncWorkflow();
     void phantomPage();
+    void picturesAreMadeInTheBackground();
+    void longRenameLists();
+    void toolTipsShowPlainText();
     void densityChangesToolPages();
     void labelsFollowThemeMode();
     void timeCalendarDisplay_data();
@@ -87,6 +91,7 @@ private slots:
     void foundSourceWorkflow();
     void modelListingWorkflow();
     void fileRecoveryWorkflow();
+    void textFileWaitsForAi();
     void batchFileRecoveryWorkflow();
     void filenameRecoveryWorkflow();
     void zipArchiveRecoveryWorkflow();

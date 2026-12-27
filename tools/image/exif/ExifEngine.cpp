@@ -839,16 +839,19 @@ StripResult ExifEngine::strip(const QString& inputPath, const QString& outputPat
     return stripImage(inputPath, outputPath, false);
 }
 
-QList<StripResult> ExifEngine::batchStrip(const QStringList& filePaths, const QString& outputDir)
+QList<StripResult> ExifEngine::batchStrip(const QStringList& filePaths, const QString& outputDir,
+                                          const std::atomic_bool* cancel, std::atomic_int* handled)
 {
     QList<StripResult> results;
     results.reserve(filePaths.size());
     for (const auto& path : filePaths) {
+        if (cancel && cancel->load()) break;
         const QFileInfo source(path);
         const QDir destination = outputDir.isEmpty() ? source.dir() : QDir(outputDir);
         const QString suffix = source.suffix().isEmpty() ? QString{} : "." + source.suffix();
         const QString name = source.completeBaseName() + "_clean" + suffix;
         results.append(stripImage(path, destination.filePath(name), true));
+        if (handled) handled->store(static_cast<int>(results.size()));
     }
     return results;
 }

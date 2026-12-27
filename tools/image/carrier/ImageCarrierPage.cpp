@@ -41,7 +41,9 @@ void showPreview(QLabel* preview, const QString& path) {
 } // namespace
 
 ImageCarrierPage::ImageCarrierPage(QWidget* parent)
-    : ToolPage(parent) {
+    : ToolPage(parent),
+      m_analysisJob(this, [this](const Analysis& analysis) { showAnalysis(analysis); }),
+      m_writeJob(this, [this](const WriteOutcome& outcome) { showWritten(outcome); }) {
     setObjectName("imageCarrierPage");
     setAcceptDrops(true);
 
@@ -146,7 +148,7 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     connect(m_inspectEdit, &ElaLineEdit::textChanged, this, &ImageCarrierPage::clearAll);
     connect(m_inspectEdit, &ElaLineEdit::editingFinished, this, [this] {
         const auto path = m_inspectEdit->text().trimmed();
-        if (!path.isEmpty() && path != m_currentAnalysis.filePath) inspectFile(path);
+        if (!path.isEmpty() && path != m_inspectedPath) inspectFile(path);
     });
 
     clearAll();
@@ -173,7 +175,8 @@ void ImageCarrierPage::refreshFooter() {
     const bool unpack = m_frame->currentMode() == Unpack;
     m_packBtn->setVisible(!unpack);
     m_extractPayloadBtn->setVisible(unpack);
-    m_extractPayloadBtn->setEnabled(m_currentAnalysis.hasHiddenPayload);
+    m_extractPayloadBtn->setEnabled(m_currentAnalysis.hasHiddenPayload && !m_writeJob.busy());
+    m_extractCleanImageBtn->setEnabled(!m_writeJob.busy());
     m_extractCleanImageBtn->setVisible(unpack && m_currentAnalysis.hasHiddenPayload);
 }
 
@@ -227,7 +230,7 @@ void ImageCarrierPage::choosePayloadFile() {
 void ImageCarrierPage::updatePackButtonState() {
     const bool valid = QFileInfo(m_coverEdit->text().trimmed()).isFile() &&
                        QFileInfo(m_payloadEdit->text().trimmed()).isFile();
-    m_packBtn->setEnabled(valid);
+    m_packBtn->setEnabled(valid && !m_writeJob.busy());
 }
 
 void ImageCarrierPage::packCarrier() {
@@ -250,9 +253,39 @@ void ImageCarrierPage::packCarrier() {
     opt.payloadPath = payloadPath;
     opt.outputPath = outPath;
 
-    const auto res = ImageCarrier::pack(opt);
-    if (res.success) m_frame->setStatus(tr("Successfully created carrier image! Saved to: %1 (%2)") .arg(outPath, formatBytes(res.totalBytes)), ui::Tone::Success);
-    else m_frame->setStatus(tr("Failed to create carrier image: %1").arg(res.error), ui::Tone::Danger);
+    write(Output::Carrier, outPath, [opt] {
+        const auto res = ImageCarrier::pack(opt);
+        return WriteOutcome{res.success, res.error, static_cast<qint64>(res.totalBytes)};
+    });
+}
+
+void ImageCarrierPage::write(const Output output, const QString& path, std::function<WriteOutcome()> work) {
+    if (m_writeJob.busy()) return;
+    m_output = output;
+    m_outputPath = path;
+    m_writeJob.run(std::move(work));
+    m_frame->setStatus(tr("Writing the file..."));
+    updatePackButtonState();
+    refreshFooter();
+}
+
+void ImageCarrierPage::showWritten(const WriteOutcome& outcome) {
+    updatePackButtonState();
+    refreshFooter();
+    if (!outcome.ok) {
+        m_frame->setStatus((m_output == Output::Carrier ? tr("Failed to create carrier image: %1") : tr("Extraction failed: %1")).arg(outcome.error), ui::Tone::Danger);
+        return;
+    }
+    switch (m_output) {
+    case Output::Carrier: m_frame->setStatus(tr("Successfully created carrier image! Saved to: %1 (%2)").arg(m_outputPath, formatBytes(outcome.bytes)), ui::Tone::Success); break;
+    case Output::Payload: m_frame->setStatus(tr("Hidden payload successfully extracted to: %1").arg(m_outputPath), ui::Tone::Success); break;
+    case Output::Picture: m_frame->setStatus(tr("Clean image successfully saved to: %1").arg(m_outputPath), ui::Tone::Success); break;
+    }
+}
+
+QList<ToolPage::Unfinished> ImageCarrierPage::unfinished() const {
+    if (!m_writeJob.busy()) return {};
+    return {{tr("%1 is still being written. Closing waits until it is done, which can take a while for a large file.").arg(QFileInfo(m_outputPath).fileName()), true}};
 }
 
 void ImageCarrierPage::chooseInspectFile() {
@@ -267,9 +300,18 @@ void ImageCarrierPage::inspectFile(const QString& path) {
     clearAll();
     m_inspectEdit->setText(path);
 
-    showPreview(m_inspectPreview, path);
+    m_inspectedPath = path;
+    m_frame->setStatus(tr("Checking the picture..."));
+    m_analysisJob.run([path, size = m_inspectPreview->size()] {
+        return Analysis{ImageCarrier::analyze(path), image_common::loadScaledImage(path, size)};
+    });
+}
 
-    m_currentAnalysis = ImageCarrier::analyze(path);
+void ImageCarrierPage::showAnalysis(const Analysis& analysis) {
+    m_currentAnalysis = analysis.result;
+    m_inspectPreview->setPixmap(QPixmap::fromImage(analysis.preview));
+    m_inspectPreview->setVisible(!analysis.preview.isNull());
+    if (!m_writeJob.busy() && m_frame->currentMode() == Unpack) m_frame->setStatus({});
     m_inspectResult->show();
     if (!m_currentAnalysis.success()) {
         ui::setTone(m_analysisSummaryLabel, ui::Tone::Danger);
@@ -313,10 +355,11 @@ void ImageCarrierPage::extractPayloadAction() {
 
     if (dest.isEmpty()) return;
 
-    QString error;
-    const bool success = ImageCarrier::extractPayload(m_currentAnalysis.filePath, dest, error);
-    if (success) m_frame->setStatus(tr("Hidden payload successfully extracted to: %1").arg(dest), ui::Tone::Success);
-    else m_frame->setStatus(tr("Extraction failed: %1").arg(error), ui::Tone::Danger);
+    write(Output::Payload, dest, [from = m_currentAnalysis.filePath, dest] {
+        WriteOutcome outcome;
+        outcome.ok = ImageCarrier::extractPayload(from, dest, outcome.error);
+        return outcome;
+    });
 }
 
 void ImageCarrierPage::extractCleanImageAction() {
@@ -332,13 +375,16 @@ void ImageCarrierPage::extractCleanImageAction() {
 
     if (dest.isEmpty()) return;
 
-    QString error;
-    const bool success = ImageCarrier::extractCleanImage(m_currentAnalysis.filePath, dest, error);
-    if (success) m_frame->setStatus(tr("Clean image successfully saved to: %1").arg(dest), ui::Tone::Success);
-    else m_frame->setStatus(tr("Extraction failed: %1").arg(error), ui::Tone::Danger);
+    write(Output::Picture, dest, [from = m_currentAnalysis.filePath, dest] {
+        WriteOutcome outcome;
+        outcome.ok = ImageCarrier::extractCleanImage(from, dest, outcome.error);
+        return outcome;
+    });
 }
 
 void ImageCarrierPage::clearAll() {
+    m_analysisJob.drop();
+    m_inspectedPath.clear();
     m_currentAnalysis = {};
     m_inspectResult->hide();
     m_inspectPreview->clear();

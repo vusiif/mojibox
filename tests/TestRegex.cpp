@@ -81,6 +81,8 @@ void TestRegex::testReplacement()
     const QString many(6000, u'a');
     const RegexResult capped = RegexEngine::test(QStringLiteral("a"), many, QStringLiteral("b"));
     QCOMPARE(capped.matchCount, 5000);
+    QVERIFY(capped.truncated);
+    QVERIFY(!RegexEngine::test(QStringLiteral("a"), many.first(4999), QStringLiteral("b")).truncated);
     QCOMPARE(capped.replacedText.size(), 6000);
     QCOMPARE(capped.replacedText.count(u'b'), 5000);
     QCOMPARE(capped.replacedText.count(u'a'), 1000);

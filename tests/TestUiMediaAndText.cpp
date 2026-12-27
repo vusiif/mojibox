@@ -439,7 +439,13 @@ void TestUi::textStyleRestoreAiWorkflow()
     QVERIFY(!local->isEnabled());
     input->setPlainText(QString(16*1024+1,'x')); QVERIFY(!aiRun->isEnabled());
     input->setPlainText("莪愛沵"); page.findChild<QPushButton*>("textStyleRestoreMode")->click(); run->click(); QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(),5000);
-    server.status=400; aiRun->click(); QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("HTTP 400"),3000); QVERIFY(local->isEnabled()); QVERIFY(!output->toPlainText().isEmpty());
+    aiRun->click(); QTRY_COMPARE_WITH_TIMEOUT(output->toPlainText(),QString("styled AI"),5000);
+    // A failed or cancelled retry and another model leave the suggestion that is there alone.
+    server.status=400; aiRun->click(); QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("HTTP 400"),3000); QVERIFY(local->isEnabled());
+    QCOMPARE(output->toPlainText(),QString("styled AI")); QVERIFY(aiView->isEnabled());
+    const int sent=server.requests; server.hold=true; aiRun->click(); QTRY_COMPARE_WITH_TIMEOUT(server.requests,sent+1,3000);
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "another", .apiKey = "test-only-key"}));
+    QTRY_VERIFY_WITH_TIMEOUT(aiRun->isEnabled(),3000); server.hold=false; QCOMPARE(output->toPlainText(),QString("styled AI"));
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents(); QCOMPARE(run->text(),QString("本地还原")); QCOMPARE(aiRun->text(),QString("AI 还原"));
     QVERIFY(testui::saveUiShot(&page, "text-style-restore.png"));
     page.resize(400,650);

@@ -11,7 +11,10 @@
 #include <ElaAppBar.h>
 #include <ElaNavigationBar.h>
 #include <ElaToolButton.h>
+#include <QApplication>
+#include <QDialog>
 #include <QLabel>
+#include <QTimer>
 #include <QMenu>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -20,6 +23,11 @@
 #include <QToolButton>
 
 namespace {
+class LosingPage : public Base64Page {
+public:
+    using Base64Page::Base64Page;
+    QList<Unfinished> unfinished() const override { return {{"Something is not saved."}}; }
+};
 // Six tools, two in each of three categories: a1, a2, b1, b2, c1, c2.
 void addTools(ToolRegistry& tools, NavigationManager& navigation)
 {
@@ -37,6 +45,81 @@ void addTools(ToolRegistry& tools, NavigationManager& navigation)
         }
     }
 }
+}
+
+void TestUi::hiddenPagesAndCompactMenus()
+{
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("hidden.ini"));
+    QVERIFY(settings.setLocale("en"));
+    settings.setLastPage("a1");
+    ToolRegistry tools;
+    NavigationManager navigation;
+    addTools(tools, navigation);
+    ToolDescriptor losing;
+    losing.id = "a3";
+    losing.name = "Losing Tool";
+    losing.description = "Text";
+    losing.factory = [](QWidget* parent) { return new LosingPage(parent); };
+    QVERIFY(tools.registerTool(losing));
+    QVERIFY(navigation.addItem({.toolId = losing.id, .groupId = "a", .order = 99}));
+    const bool quits = QApplication::quitOnLastWindowClosed();
+    QApplication::setQuitOnLastWindowClosed(false);
+    const auto restore = qScopeGuard([quits] { QApplication::setQuitOnLastWindowClosed(quits); });
+
+    MainWindow window(settings, tools, navigation);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1000, 700);
+    window.show();
+    window.navigation(window.pageKey("a3"));
+    QTRY_COMPARE(window.findChildren<Base64Page*>().size(), 2);
+    window.navigation(window.pageKey("a1"));
+
+    // The menus of the narrow sidebar follow a rebuilt navigation.
+    const auto entries = [&window](const QString& text) {
+        QList<QAction*> found;
+        for (auto* menu : window.findChild<ElaNavigationBar*>()->findChildren<QMenu*>())
+            for (auto* action : menu->actions()) if (action->text() == text) found << action;
+        return found;
+    };
+    QCOMPARE(entries("Losing Tool").size(), 1);
+    auto changed = navigation;
+    QVERIFY(changed.setItemVisible("a3", false));
+    for (int i = 0; i < 3; ++i) {
+        QVERIFY(settings.clearNavigationConfig());
+        QVERIFY(settings.setNavigationConfigJson(changed.toJson()));
+    }
+    QTRY_VERIFY(window.pageKey("a3").isEmpty());
+    QTRY_COMPARE(entries("Losing Tool").size(), 0);
+    QTRY_COMPARE(entries("Tool a2").size(), 1);
+    entries("Tool a2").first()->trigger();
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("a2"));
+
+    // Rebuilt while the sidebar is narrow, the groups that were open before are gone when it grows.
+    window.expandNavigationNode(window.groupKey("b"));
+    window.resize(640, 480);
+    QTRY_COMPARE(window.findChild<ElaNavigationBar*>()->getDisplayMode(), ElaNavigationType::Compact);
+    QVERIFY(settings.clearNavigationConfig());
+    QVERIFY(settings.setNavigationConfigJson(changed.toJson()));
+    QTest::qWait(300);
+    window.resize(1000, 700);
+    QTRY_COMPARE(window.findChild<ElaNavigationBar*>()->getDisplayMode(), ElaNavigationType::Maximal);
+    QTest::qWait(300);
+
+    // A page that was taken out of the navigation is still named when closing would lose its work.
+    QString asked;
+    QTimer watch;
+    watch.setInterval(20);
+    connect(&watch, &QTimer::timeout, &watch, [&] {
+        auto* dialog = window.findChild<QDialog*>("closeDialog");
+        if (!dialog || !dialog->isVisible()) return;
+        asked = dialog->findChild<QLabel*>("closeDialogLosses")->text();
+        dialog->reject();
+    });
+    watch.start();
+    window.close();
+    QVERIFY(window.isVisible());
+    QVERIFY2(asked.contains("Losing Tool") && asked.contains("hidden"), qPrintable(asked));
 }
 
 void TestUi::sidebarFollowsPageAndWidth()

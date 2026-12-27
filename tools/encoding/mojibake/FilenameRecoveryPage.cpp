@@ -154,10 +154,10 @@ void FilenameRecoveryPage::refreshPlan() {
         const auto& e = m_plan.entries[i]; const auto* parent = m_rows[i]->parent();
         auto* name = parent ? parent->child(m_rows[i]->row(), 1) : m_view.model->item(m_rows[i]->row(), 1);
         auto* status = parent ? parent->child(m_rows[i]->row(), 2) : m_view.model->item(m_rows[i]->row(), 2);
-        name->setText(e.selectedName); name->setToolTip(validation.paths[i]);
+        name->setText(e.selectedName); name->setToolTip(ui::plainToolTip(validation.paths[i]));
         status->setText(!validation.errors[i].isEmpty() ? validation.errors[i] : e.selectedName != e.relativePath.section('/', -1) ? tr("Name will change") : tr("Keep original"));
-        status->setToolTip(status->text());
-        m_rows[i]->setToolTip(e.relativePath);
+        status->setToolTip(ui::plainToolTip(status->text()));
+        m_rows[i]->setToolTip(ui::plainToolTip(e.relativePath));
     }
 }
 void FilenameRecoveryPage::setName(const QString& name) {

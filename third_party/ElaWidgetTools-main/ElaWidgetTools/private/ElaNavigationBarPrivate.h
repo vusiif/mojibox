@@ -7,6 +7,7 @@
 #include <QObject>
 class QLayout;
 class ElaMenu;
+class QAction;
 class QVBoxLayout;
 class QHBoxLayout;
 class QLinearGradient;
@@ -72,6 +73,8 @@ private:
     void _expandSelectedNodeParent();
     void _expandOrCollapseExpanderNode(ElaNavigationNode* node, bool isExpand);
 
+    void _addCompactMenuAction(ElaNavigationNode* node);
+    QAction* _compactMenuAction(const QString& pageKey) const;
     void _addStackedPage(QWidget* page, QString pageKey);
     void _addFooterPage(QWidget* page, QString footKey);
 

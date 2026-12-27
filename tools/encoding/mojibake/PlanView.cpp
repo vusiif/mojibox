@@ -163,7 +163,7 @@ void PlanView::setCandidate(const int index, const bool available, const bool ch
         content.score = score;
     }
     card->setContent(content);
-    card->setToolTip(title);
+    card->setToolTip(ui::plainToolTip(title));
     card->setEnabled(available && enabled);
     card->setChecked(available && checked);
     card->setVisible(available);

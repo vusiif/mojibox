@@ -23,7 +23,10 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextDocument>
 #include <QTimer>
+#include <QScopeGuard>
+#include <QTableWidget>
 
 #include <memory>
 #include <thread>
@@ -40,7 +43,9 @@
 #include "NoteCalcEditor.h"
 #include "NoteCalcPage.h"
 #include "NoteCalcRates.h"
+#include "ExifPage.h"
 #include "PhantomTankPage.h"
+#include "PrismTankPage.h"
 #include "RenamePage.h"
 #include "VaultCore.h"
 #include "VaultPage.h"
@@ -192,6 +197,7 @@ void TestUi::renamePage()
     QVERIFY(QFile::exists(dir.filePath("ok-IMG_1.txt")) && !QFile::exists(paths[0]));
     QVERIFY(QFile::exists(paths[2]));
     undo->click();
+    QTRY_COMPARE(state(page), QString("Restored 2 original name(s)"));
     QVERIFY(QFile::exists(paths[0]) && QFile::exists(paths[1]));
     QVERIFY(undo->isHidden());
     page.findChild<QPushButton*>("renameClear")->click();
@@ -251,6 +257,7 @@ void TestUi::renameLateCancelReportsRealOutcome()
     QVERIFY(undo->isVisible());
 
     undo->click();
+    QTRY_COMPARE_WITH_TIMEOUT(state(page), QStringLiteral("Restored %1 original name(s)").arg(kCount), 10000);
     for (const QString& original : paths) {
         QVERIFY(QFile::exists(original));
     }
@@ -374,7 +381,7 @@ void TestUi::phantomPage()
     drop(&page, {dir.filePath("dark.png")}, hidden->mapTo(&page, hidden->rect().center()));
     QVERIFY(!generate->isEnabled() && !hidden->toolTip().isEmpty());
     drop(&page, {dir.filePath("light.png")});
-    QVERIFY(save->isVisible() && generate->isHidden() && copy->isVisible());
+    QTRY_VERIFY(save->isVisible() && generate->isHidden() && copy->isVisible());
 
     // The picture follows a changed setting without a button.
     QVERIFY(copyDone(page, copy, "Image copied to clipboard!"));
@@ -383,6 +390,8 @@ void TestUi::phantomPage()
     QCOMPARE(before.size(), QSize(80, 60));
     page.findChild<ElaSlider*>("phantomBlackMax")->setValue(60);
     page.findChild<ElaSlider*>("phantomHiddenBrightness")->setValue(30);
+    copy->click();  // the picture is not ready yet: it is copied as soon as it is
+    QCOMPARE(state(page), QString("Making the picture..."));
     QVERIFY(copyDone(page, copy, "Image copied to clipboard!"));
     QImage after;
     QTRY_VERIFY(!(after = QGuiApplication::clipboard()->image()).isNull());
@@ -399,6 +408,110 @@ void TestUi::phantomPage()
     QCOMPARE(background->value(), stopped);
     page.findChild<QPushButton*>("phantomWhite")->click();
     QVERIFY(!background->isVisible());
+}
+
+void TestUi::picturesAreMadeInTheBackground()
+{
+    QTemporaryDir dir;
+    QImage picture(640, 480, QImage::Format_RGB32);
+    picture.fill(QColor(200, 60, 30));
+    const QStringList paths{dir.filePath("a.png"), dir.filePath("b.png")};
+    for (const auto& path : paths) QVERIFY(picture.save(path));
+
+    prism::PrismTankPage prismPage;
+    showHidden(prismPage);
+    auto* save = prismPage.findChild<ElaPushButton*>("prismSave");
+    auto* canvas = prismPage.findChild<QWidget*>("prismCanvas");
+    QVERIFY(save && canvas);
+    drop(&prismPage, paths);
+    QCOMPARE(state(prismPage), QString("Making the picture..."));
+    QVERIFY(save->isHidden());
+    QTRY_VERIFY(save->isVisible());
+    QCOMPARE(state(prismPage), QString("640x480 px, follows your changes"));
+    // Looking through the slits changes the view, not the picture.
+    const auto whole = canvas->grab().toImage();
+    prismPage.findChild<QPushButton*>("prismOnlyA")->click();
+    QTRY_VERIFY(canvas->grab().toImage() != whole);
+    prismPage.findChild<QPushButton*>("prismWhole")->click();
+    QTRY_VERIFY(canvas->grab().toImage() == whole);
+    {
+        // Closing while a picture is being made must not wait for a page that is gone.
+        prism::PrismTankPage closing;
+        showHidden(closing);
+        drop(&closing, paths);
+    }
+
+    exif_tool::ExifPage exifPage;
+    showHidden(exifPage);
+    auto* table = exifPage.findChild<QTableWidget*>("exifBatchTable");
+    auto* run = exifPage.findChild<ElaPushButton*>("exifRunBatchBtn");
+    QVERIFY(table && run);
+    drop(&exifPage, paths);
+    QVERIFY(!run->isEnabled());
+    QTRY_COMPARE(table->rowCount(), 2);
+    QVERIFY(run->isEnabled() && exifPage.unfinished().isEmpty());
+    run->click();
+    QCOMPARE(exifPage.unfinished().size(), 1);
+    QVERIFY(exifPage.unfinished().first().running && run->isHidden());
+    QTRY_COMPARE(state(exifPage), QString("2 of 2 pictures cleaned"));
+    QVERIFY(exifPage.unfinished().isEmpty() && run->isVisible());
+    QVERIFY(QFile::exists(dir.filePath("a_clean.png")) && QFile::exists(dir.filePath("b_clean.png")));
+}
+
+void TestUi::longRenameLists()
+{
+    QTemporaryDir dir;
+    QStringList paths;
+    for (int i = 0; i < 10'001; ++i) {
+        paths << dir.filePath(QStringLiteral("f%1.txt").arg(i));
+        QFile file(paths.last());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+    batch_rename::RenamePage page;
+    showHidden(page);
+    auto* table = page.findChild<QTableWidget*>("renamePreview");
+    auto* execute = page.findChild<ElaPushButton*>("renameExecute");
+    auto* find = page.findChild<ElaLineEdit*>("renameFind");
+    auto* replace = page.findChild<ElaLineEdit*>("renameReplace");
+    auto* undo = page.findChild<QPushButton*>("renameUndo");
+    QVERIFY(table && execute && find && replace && undo);
+    // A folder with more files than allowed says so.
+    drop(&page, {dir.path()});
+    QTRY_VERIFY_WITH_TIMEOUT(state(page).startsWith("Only the first 10000 files were added."), 30000);
+    QCOMPARE(table->rowCount(), 10'000);
+    page.findChild<QPushButton*>("renameClear")->click();
+    QCOMPARE(table->rowCount(), 0);
+
+    // Nothing can be renamed before the table shows what will happen.
+    drop(&page, paths.first(400));
+    find->setText("f");
+    replace->setText("g");
+    QVERIFY(!execute->isEnabled());
+    execute->click();
+    QTRY_VERIFY_WITH_TIMEOUT(execute->isEnabled(), 10000);
+    QCOMPARE(table->item(0, 1)->text(), QString("g0.txt"));
+    replace->setText("h");
+    QVERIFY(!execute->isEnabled());
+    QTRY_VERIFY_WITH_TIMEOUT(execute->isEnabled(), 10000);
+    QCOMPARE(table->item(399, 1)->text(), QString("h399.txt"));
+    execute->click();
+    QTRY_VERIFY_WITH_TIMEOUT(undo->isVisible(), 20000);
+    QVERIFY(QFile::exists(dir.filePath("h399.txt")));
+    undo->click();
+    QCOMPARE(page.unfinished().size(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(state(page), QString("Restored 400 original name(s)"), 20000);
+    QVERIFY(QFile::exists(paths[399]) && page.unfinished().isEmpty());
+}
+
+void TestUi::toolTipsShowPlainText()
+{
+    QCOMPARE(ui::plainToolTip("notes & <plans>.txt"), QString("notes & <plans>.txt"));
+    const QString tag = "<img src=\"file://server/x.png\">\nsecond line";
+    const auto shown = ui::plainToolTip(tag);
+    QVERIFY(!shown.contains("<img"));
+    QTextDocument document;
+    document.setHtml(shown);
+    QCOMPARE(document.toPlainText(), tag);
 }
 
 void TestUi::densityChangesToolPages()

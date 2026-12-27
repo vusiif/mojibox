@@ -688,6 +688,17 @@ void TestUi::themeAndNavigationWorkflow()
     QVERIFY(home->findChild<QFrame*>("homeCard_encoding.url"));
     QVERIFY(!settings.hasNavigationConfig());
 
+    // What cannot be saved is taken back and said.
+    auto* problem = settingsPage->findChild<QLabel*>("navProblem");
+    QVERIFY(problem && !problem->isVisibleTo(settingsPage));
+    QVERIFY(QDir(dir.path()).mkdir("navigation.json"));  // no file can be written there
+    groupList->setCurrentRow(0);
+    toolList->setCurrentRow(1);
+    toolToggle->click();
+    QVERIFY(problem->text().contains("could not be saved"));
+    QVERIFY(!window.pageKey("encoding.url").isEmpty());
+    QVERIFY(QDir(dir.path()).rmdir("navigation.json"));
+
     // 4. Command palette launches tool cleanly via keyboard.
     window.openCommandPalette();
     QCoreApplication::processEvents();

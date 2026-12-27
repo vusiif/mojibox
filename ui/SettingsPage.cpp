@@ -84,8 +84,6 @@ SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent,
         m_settings, tools, navigation,
         [this](const QString& title, const QString& text) { return confirmDestructive(title, text); },
         this);
-    connect(m_navTab, &SettingsNavigationTab::navigationResetRequested,
-            this, &SettingsPage::navigationResetRequested);
     m_tabs->addWidget(m_navTab);
     layout->addWidget(m_tabs, 1);
 

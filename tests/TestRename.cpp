@@ -17,6 +17,7 @@ private slots:
     void testNumberingMode();
     void testPreviewAndCollisionDetection();
     void testSafeExecutionAndRollback();
+    void testFailedNamePutsTheChainBack();
     void testCaseOnlyRenameAndBlockedRollback();
     void testCancelReportsEngineOutcome();
 };
@@ -322,6 +323,40 @@ void TestRename::testSafeExecutionAndRollback()
         QVERIFY(f2.open(QIODevice::ReadOnly));
         QCOMPARE(f2.readAll(), QByteArray("Content of Item 2"));
         f2.close();
+    }
+}
+
+void TestRename::testFailedNamePutsTheChainBack()
+{
+    // c takes the name of b, b that of a, and a cannot get its own: all of them go back.
+    for (const QStringList& order : {QStringList{"a", "b", "c"}, QStringList{"c", "b", "a"}, QStringList{"b", "a", "c"}}) {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QHash<QString, QString> targets{{"a", "missing-folder/x"}, {"b", "a"}, {"c", "b"}, {"d", "e"}};
+        QList<FileRenameItem> items;
+        for (const auto& name : order + QStringList{"d"}) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(name.toUtf8());
+            FileRenameItem item;
+            item.originalPath = dir.filePath(name);
+            item.originalDir = dir.path();
+            item.originalName = name;
+            item.newName = targets[name];
+            item.targetPath = dir.filePath(targets[name]);
+            item.status = RenameItemStatus::Ready;
+            items << item;
+        }
+        const auto result = RenameEngine::execute(items);
+        QCOMPARE(result.successCount, 1);
+        QCOMPARE(result.failCount, 3);
+        QCOMPARE(result.leftTemporary, 0);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden, QDir::Name), (QStringList{"a", "b", "c", "e"}));
+        for (const auto* name : {"a", "b", "c"}) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), QByteArray(name));
+        }
     }
 }
 

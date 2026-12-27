@@ -87,6 +87,10 @@ SaveStatus saveImageNewOnly(const QImage& image, const QString& path, const char
 }
 
 QPixmap loadScaledPreview(const QString& path, const QSize& maxSize) {
+    return QPixmap::fromImage(loadScaledImage(path, maxSize));
+}
+
+QImage loadScaledImage(const QString& path, const QSize& maxSize) {
     if (path.isEmpty() || !maxSize.isValid() || maxSize.width() <= 0 || maxSize.height() <= 0) {
         return {};
     }
@@ -103,17 +107,16 @@ QPixmap loadScaledPreview(const QString& path, const QSize& maxSize) {
         }
     }
 
-    const QImage previewImg = reader.read();
+    QImage previewImg = reader.read();
     if (previewImg.isNull() ||
         static_cast<qint64>(previewImg.width()) * previewImg.height() > DefaultMaxInputPixels) {
         return {};
     }
 
-    QPixmap pix = QPixmap::fromImage(previewImg);
-    if (pix.width() > maxSize.width() || pix.height() > maxSize.height()) {
-        pix = pix.scaled(maxSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (previewImg.width() > maxSize.width() || previewImg.height() > maxSize.height()) {
+        previewImg = previewImg.scaled(maxSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
-    return pix;
+    return previewImg;
 }
 
 QImage scaledToCover(const QImage& image, const QSize& size)

@@ -1400,7 +1400,7 @@ void ShellTopBar::rebuildAccentDots()
         auto* dot = new AccentDotButton(m_accentContainer);
         dot->setObjectName(QStringLiteral("shellAccentDot_") + preset.id);
         const QString tip = preset.name.isEmpty() ? preset.id : preset.name;
-        dot->setToolTip(tip);
+        dot->setToolTip(ui::plainToolTip(tip));
         dot->setAccessibleName(tip);
         dot->setChecked(preset.id == effectiveAccent);
         dot->setProperty("accentId", preset.id);

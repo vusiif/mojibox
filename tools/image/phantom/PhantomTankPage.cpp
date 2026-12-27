@@ -99,7 +99,9 @@ private:
     int m_luminance{255};
 };
 
-PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
+PhantomTankPage::PhantomTankPage(QWidget* parent)
+    : ToolPage(parent), m_job(this, [this](const PhantomResult& result) { showResult(result); }),
+      m_tuneJob(this, [this](const std::optional<MirageTuneParams>& tune) { if (tune) applyTune(*tune); updateActions(); }) {
     setObjectName("phantomTankPage");
     setAcceptDrops(true);
     m_frame = new ui::ToolFrame(this);
@@ -227,17 +229,18 @@ void PhantomTankPage::updateActions() {
     const bool ready = !m_surfaceImg.isNull() && !m_hiddenImg.isNull();
     const bool made = !m_phantomImg.isNull();
     m_swapBtn->setVisible(!m_surfaceImg.isNull() || !m_hiddenImg.isNull());
-    m_autoTuneBtn->setEnabled(ready);
+    m_autoTuneBtn->setEnabled(ready && !m_tuneJob.busy());
     m_background->setVisible(made);
     m_copyBtn->setVisible(made);
     m_generateBtn->setVisible(!made);
-    m_generateBtn->setEnabled(ready);
+    m_generateBtn->setEnabled(ready && !m_job.busy());
     m_saveBtn->setVisible(made);
     refreshHint();
 }
 
 void PhantomTankPage::refreshHint() {
-    if (!m_phantomImg.isNull())
+    if (m_job.busy() || m_tuneJob.busy()) m_frame->setStatus(tr("Making the picture..."));
+    else if (!m_phantomImg.isNull())
         m_frame->setStatus(tr("%1x%2 px, follows your changes").arg(m_phantomImg.width()).arg(m_phantomImg.height()));
     else m_frame->setStatus(m_surfaceImg.isNull() || m_hiddenImg.isNull() ? tr("Choose two pictures first") : QString());
 }
@@ -261,7 +264,7 @@ void PhantomTankPage::settingChanged() {
     for (const auto* setting : {&m_whiteMin, &m_blackMax, &m_surfaceBri, &m_surfaceCon, &m_hiddenBri, &m_hiddenCon})
         modified = modified || setting->modified();
     m_more->setModified(modified);
-    if (!m_phantomImg.isNull()) m_updateTimer->start();
+    if (following()) m_updateTimer->start();
 }
 
 void PhantomTankPage::onDeactivated() {
@@ -336,23 +339,29 @@ void PhantomTankPage::loadImage(const QString& path, const bool hidden) {
                            ui::Tone::Danger);
         return;
     }
+    m_tuneJob.drop();  // it was for the pictures before
     (hidden ? m_hiddenImg : m_surfaceImg) = img;
     refreshSlots();
     updateActions();
-    if (!m_phantomImg.isNull()) generatePhantom();
+    if (following()) generatePhantom();
 }
 
 void PhantomTankPage::swapImages() {
+    m_tuneJob.drop();
     std::swap(m_surfaceImg, m_hiddenImg);
     refreshSlots();
     updateActions();
-    if (!m_phantomImg.isNull()) generatePhantom();
+    if (following()) generatePhantom();
 }
 
 void PhantomTankPage::onAutoOptimizeClicked() {
     if (m_surfaceImg.isNull() || m_hiddenImg.isNull()) return;
 
-    const auto tune = PhantomTank::autoOptimize(m_surfaceImg, m_hiddenImg);
+    m_tuneJob.run([surface = m_surfaceImg, hidden = m_hiddenImg] { return std::optional(PhantomTank::autoOptimize(surface, hidden)); });
+    updateActions();
+}
+
+void PhantomTankPage::applyTune(const MirageTuneParams& tune) {
     m_whiteMin.slider->setValue(tune.whiteMin);
     m_blackMax.slider->setValue(tune.blackMax);
     m_surfaceBri.slider->setValue(tune.surfaceBrightness);
@@ -378,18 +387,30 @@ void PhantomTankPage::generatePhantom() {
     opts.hiddenBrightness = m_hiddenBri.slider->value();
     opts.hiddenContrast = m_hiddenCon.slider->value();
 
-    const auto result = PhantomTank::generate(m_surfaceImg, m_hiddenImg, opts);
+    m_job.run([surface = m_surfaceImg, hidden = m_hiddenImg, opts] { return PhantomTank::generate(surface, hidden, opts); });
+    updateActions();
+}
+
+void PhantomTankPage::showResult(const PhantomResult& result) {
     // A failed run must not leave the previous picture to be saved as if it were this one.
     m_phantomImg = result.success ? result.resultImage : QImage();
     m_previewCanvas->setImage(m_phantomImg);
     updateActions();
+    const auto then = std::exchange(m_then, nullptr);
     if (!result.success) m_frame->setStatus(tr("Generation failed: %1").arg(result.errorMessage), ui::Tone::Danger);
+    else if (then) then();
+}
+
+bool PhantomTankPage::waitFor(std::function<void()> action) {
+    // Changes still waiting for the timer belong in the saved picture.
+    if (m_updateTimer->isActive()) generatePhantom();
+    if (!m_job.busy()) return false;
+    m_then = std::move(action);
+    return true;
 }
 
 void PhantomTankPage::savePhantomImage() {
-    // Changes still waiting for the timer belong in the saved picture.
-    if (m_updateTimer->isActive()) generatePhantom();
-    if (m_phantomImg.isNull()) return;
+    if (waitFor([this] { savePhantomImage(); }) || m_phantomImg.isNull()) return;
 
     const QString dest = QFileDialog::getSaveFileName(
         this, tr("Save Phantom Tank PNG"), "phantom_tank.png",
@@ -411,8 +432,7 @@ void PhantomTankPage::savePhantomImage() {
 }
 
 void PhantomTankPage::copyToClipboard() {
-    if (m_updateTimer->isActive()) generatePhantom();
-    if (m_phantomImg.isNull()) return;
+    if (waitFor([this] { copyToClipboard(); }) || m_phantomImg.isNull()) return;
     if (image_common::copyImage(m_phantomImg)) m_frame->setStatus(tr("Image copied to clipboard!"), ui::Tone::Success);
     else m_frame->setStatus(tr("Another program is using the clipboard. Try again."), ui::Tone::Danger);
 }
@@ -440,7 +460,7 @@ void PhantomTankPage::dropEvent(QDropEvent* event) {
     const auto paths = image_common::localFiles(event->mimeData());
     if (paths.isEmpty()) return;
 
-    const bool wasMade = !m_phantomImg.isNull();
+    const bool wasMade = following();
     if (paths.size() == 1) {
         // A single picture goes to the slot it is dropped on, otherwise to the empty one.
         const auto position = event->position().toPoint();

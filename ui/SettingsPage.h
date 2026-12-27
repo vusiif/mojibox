@@ -39,7 +39,6 @@ public:
     void refreshThemeList();
 
 signals:
-    void navigationResetRequested();
     void openThemeStudioRequested();
     void openProgressGalleryRequested();
 

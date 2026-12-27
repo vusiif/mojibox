@@ -250,7 +250,7 @@ void TestUi::compactToolPages()
         file.close();
         inspect->setText(fixture);
         QVERIFY(QMetaObject::invokeMethod(inspect, "editingFinished"));
-        QVERIFY(extract->isEnabled());
+        QTRY_VERIFY(extract->isEnabled());
         QVERIFY(summary->isVisibleTo(page));
         QVERIFY(extract->isVisibleTo(page));
         QVERIFY(!preview->pixmap().isNull());

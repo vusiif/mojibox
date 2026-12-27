@@ -27,12 +27,10 @@ public:
     void retranslate();
     void updateButtonStates();
 
-signals:
-    void navigationResetRequested();
-
 private:
     void refreshNavToolsList();
-    void persistNavigationChange();
+    void change(const std::function<bool()>& edit);
+    void showProblem(const QString& text);
 
     AppSettings& m_settings;
     const ToolRegistry* m_tools = nullptr;
@@ -42,6 +40,7 @@ private:
     QBoxLayout* m_navSplitLayout = nullptr;
     QLabel* m_navHeading = nullptr;
     QLabel* m_navInfo = nullptr;
+    QLabel* m_navProblem = nullptr;
     QLabel* m_navGroupsTitle = nullptr;
     QLabel* m_navToolsTitle = nullptr;
     QListWidget* m_navGroupList = nullptr;

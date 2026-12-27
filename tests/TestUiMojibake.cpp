@@ -1547,6 +1547,24 @@ void TestUi::modelListingWorkflow()
     QVERIFY(settings.aiConfiguration().apiKey.isEmpty());
     key->setText("typed-key"); url->setText(server.url()); QCOMPARE(key->text(), QString("typed-key"));
 }
+void TestUi::textFileWaitsForAi()
+{
+    QTemporaryDir dir; AppSettings settings(dir.filePath("file-ai.ini")); QVERIFY(settings.setLocale("en"));
+    TestHttpServer server; server.hold = true;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    const auto first = dir.filePath("first.txt"), second = dir.filePath("second.txt");
+    for (const auto& path : {first, second}) { QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(QByteArray("plain text of ") + QFileInfo(path).fileName().toUtf8()); }
+    TextFileRecoveryPage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 900); page.show();
+    auto* ask = page.findChild<QAction*>("fileRecoveryAiAnalyze"); auto* preview = page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview");
+    auto* other = page.findChild<QPushButton*>("fileRecoveryOther"); auto* cancel = page.findChild<QPushButton*>("fileRecoveryAiCancel");
+    page.openFile(first); QTRY_VERIFY_WITH_TIMEOUT(ask->isEnabled(), 10000);
+    ask->trigger(); QTRY_COMPARE_WITH_TIMEOUT(server.requests, 1, 5000);
+    QVERIFY(!other->isEnabled());
+    page.openFile(second); QTest::qWait(100);
+    QVERIFY(preview->toPlainText().contains("first")); QVERIFY(cancel->isVisible());  // the AI is still at it
+    cancel->click(); QTRY_VERIFY_WITH_TIMEOUT(other->isEnabled(), 5000);
+    page.openFile(second); QTRY_VERIFY_WITH_TIMEOUT(preview->toPlainText().contains("second"), 10000);
+}
 void TestUi::fileRecoveryWorkflow()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("file-ui.ini")); QVERIFY(settings.setLocale("en"));

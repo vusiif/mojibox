@@ -1,15 +1,21 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "ExifTypes.h"
+#include "LatestJob.h"
 #include "ToolFrame.h"
 
+#include <QImage>
 #include <QList>
+#include <QTimer>
+#include <atomic>
+#include <memory>
 
 class ElaLineEdit;
 class ElaPushButton;
 class QFormLayout;
 class QLabel;
 class QTableWidget;
+namespace ui { class FunProgressBar; }
 
 namespace exif_tool {
 
@@ -17,7 +23,8 @@ class ExifPage : public ToolPage {
     Q_OBJECT
 public:
     explicit ExifPage(QWidget* parent = nullptr);
-    ~ExifPage() override = default;
+    ~ExifPage() override;
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -53,10 +60,19 @@ private:
     void setupBatchMode(QVBoxLayout* layout);
     void retranslate() override;
     void inspect(const QString& path);
+    struct Inspected {
+        ExifMetadata meta;
+        QImage preview;
+    };
+    void showInspected(const Inspected& inspected);
     void refreshFacts();
     void refreshBatch();
     void refreshFooter();
     void addBatchFiles(const QStringList& paths);
+    void showAdded(const QList<ExifMetadata>& found);
+    void showStripped(const StripResult& result);
+    void showBatchResults(const QList<StripResult>& results);
+    bool writing() const { return m_stripJob.busy() || m_batchJob.busy(); }
 
     ui::ToolFrame* m_frame = nullptr;
 
@@ -92,6 +108,18 @@ private:
     QList<BatchRow> m_batchRows;
     // How many pictures the last run cleaned, or -1 when the list changed since.
     int m_batchLastSuccessCount = -1;
+
+    QPushButton* m_cancelBtn = nullptr;
+    ui::FunProgressBar* m_progress = nullptr;
+    QTimer m_progressPoll;
+    QStringList m_toAdd;  // being read for the list
+    QString m_stripPath;
+    std::shared_ptr<std::atomic_bool> m_cancel;
+    std::shared_ptr<std::atomic_int> m_handled;
+    image_common::LatestJob<Inspected> m_inspectJob;
+    image_common::LatestJob<QList<ExifMetadata>> m_addJob;
+    image_common::LatestJob<StripResult> m_stripJob;
+    image_common::LatestJob<QList<StripResult>> m_batchJob;
 };
 
 } // namespace exif_tool

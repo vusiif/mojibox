@@ -421,6 +421,7 @@ QList<ToolPage::Unfinished> MojibakePage::unfinished() const {
     else if (m_ai->hasUnkeptResult() && !m_keeper->stored()) parts << Unfinished{tr("Pasted text: the AI result was not copied and will be lost.")};
     if (m_filePage->aiBusy()) parts << Unfinished{tr("Text file %1: %2").arg(m_filePage->fileName(), working(m_filePage->aiWorkStored())), true};
     else if (m_filePage->hasUnsavedAiResult()) parts << Unfinished{tr("Text file %1: the AI result was not saved and will be lost.").arg(m_filePage->fileName())};
+    if (m_filePage->exporting()) parts << Unfinished{tr("Text file %1: the copy is still being written. Closing waits for it, but an error could not be shown any more.").arg(m_filePage->fileName()), true};
     const auto copying = tr("%1: the copy is still being written. It will stop halfway, and the files written so far stay in the target folder.");
     if (m_batchPage->exporting()) parts << Unfinished{copying.arg(tr("Batch files")), true};
     if (m_namePage->exporting()) parts << Unfinished{copying.arg(tr("Names")), true};

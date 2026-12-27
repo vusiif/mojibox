@@ -95,6 +95,7 @@ struct RenameBatchResult {
     int successCount = 0;
     int failCount = 0;
     bool cancelled = false;
+    int leftTemporary = 0;  // files that kept a temporary name; they are in the history
     QList<RenameHistoryEntry> history;
 };
 

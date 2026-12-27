@@ -1096,6 +1096,16 @@ QJsonObject MojibakeAi::polishRequest(const LossyRecovery& verified, const QStri
 void MojibakeAi::dispatch() {
     if (!m_busy || !m_refining || m_reviewing || m_polishing || m_guessing) return;
     if (m_queueStopped) { finish(); return; }
+    // A run stopped while the replies were being combined has all of them: do not pay for another one.
+    for (int k = 0; k < static_cast<int>(m_chunks.size()); ++k) {
+        auto& chunk = m_chunks[k];
+        if (!chunk.needed || chunk.state != Chunk::Pending || chunk.replies.empty() || chunk.sent < attempts()) continue;
+        chunk.state = Chunk::Running; chunk.active = 1;
+        const auto generation = m_generation;
+        settleChunk(k);
+        if (generation != m_generation || !m_busy) return;
+        if (m_queueStopped) { finish(); return; }
+    }
     for (int i = 0; i < Parallel; ++i) {
         if (m_running[i] >= 0 || m_services[i]->isBusy()) continue;
         int next = -1;

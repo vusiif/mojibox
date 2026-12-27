@@ -113,6 +113,7 @@ RegexResult RegexEngine::test(const QString& pattern,
     int idx = 1;
     while (it.hasNext()) {
         if (result.matches.size() >= kMaxMatches) {
+            result.truncated = true;
             break;
         }
         QRegularExpressionMatch match = it.next();

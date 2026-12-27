@@ -507,6 +507,7 @@ void RegexPage::showStatus()
 {
     if (m_frame->currentMode() != Test || m_pattern->text().isEmpty()) m_frame->setStatus({});
     else if (!m_result.isValid) m_frame->setStatus(tr("Syntax error (offset %1): %2").arg(m_result.errorOffset).arg(m_result.errorString), ui::Tone::Danger);
+    else if (m_result.truncated) m_frame->setStatus(tr("Stopped after %1 matches (showing first %2). The text after them was not searched or replaced.").arg(m_result.matchCount).arg(kShownMatches), ui::Tone::Danger);
     else if (m_result.matchCount > kShownMatches) m_frame->setStatus(tr("Total matches: %1 (showing first %2)").arg(m_result.matchCount).arg(kShownMatches));
     else m_frame->setStatus(tr("Total matches: %1").arg(m_result.matchCount));
 }
@@ -601,7 +602,7 @@ void RegexPage::fillTemplates()
         const QStringList cells{entry.category, entry.name, entry.pattern, entry.description};
         for (int column = 0; column < cells.size(); ++column) {
             auto* item = new QTableWidgetItem(cells[column]);
-            item->setToolTip(cells[column]);
+            item->setToolTip(ui::plainToolTip(cells[column]));
             m_templates->setItem(row, column, item);
         }
         m_templates->item(row, 0)->setData(Qt::UserRole, entry.example);

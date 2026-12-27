@@ -4,6 +4,7 @@
 #include "theme/ThemeManifest.h"
 #include "tool/ToolPage.h"
 
+#include <QByteArray>
 #include <QList>
 #include <QString>
 
@@ -46,6 +47,7 @@ public:
     bool exportCurrentThemeToPath(const QString& destinationPath, QString* error = nullptr);
     void applyContrastFix();
     bool isTryOnActive() const { return m_tryOnActive; }
+    QList<Unfinished> unfinished() const override;
 
 protected:
     void hideEvent(QHideEvent* event) override;
@@ -68,6 +70,8 @@ private:
 
     void fillTemplateMenu();
     void makeUnique(theme::ThemeManifest& manifest) const;
+    void themesChanged();
+    void rememberSaved();
     void loadTemplateById(const QString& templateId);
     void showPart(int index);
     void arrangeTokens();
@@ -87,6 +91,8 @@ private:
     AppSettings* m_settings = nullptr;
     theme::ThemeManifest m_draft;
     QString m_ownId;  // the saved theme that the draft may replace
+    QByteArray m_ownContent;    // of that theme on the disk, to notice when something else replaced it
+    QByteArray m_savedContent;  // of the draft as it was loaded or saved
     bool m_editingDarkPalette = false;
     bool m_tryOnActive = false;
     bool m_syncing = false;

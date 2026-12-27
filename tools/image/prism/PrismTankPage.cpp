@@ -32,19 +32,6 @@ public:
 
     void setImage(const QImage& img) {
         m_image = img;
-        m_cacheDirty = true;
-        update();
-    }
-
-    void setGratingConfig(const GratingOverlayConfig& cfg) {
-        m_grating = cfg;
-        m_cacheDirty = true;
-        update();
-    }
-
-    void setContrastConfig(const ContrastRevealerConfig& cfg) {
-        m_contrastCfg = cfg;
-        m_cacheDirty = true;
         update();
     }
 
@@ -64,9 +51,8 @@ protected:
         p.setClipPath(image_common::previewFramePath(r));
         p.fillRect(r, ui::activePalette().wellBg);
 
-        ensureCache();
-        if (!m_cachedDisplay.isNull()) {
-            const QSize baseSize = m_cachedDisplay.size().scaled(r.size() - QSize(16, 16), Qt::KeepAspectRatio);
+        if (!m_image.isNull()) {
+            const QSize baseSize = m_image.size().scaled(r.size() - QSize(16, 16), Qt::KeepAspectRatio);
             const int zw = std::max(1, static_cast<int>(std::round(baseSize.width() * m_zoom)));
             const int zh = std::max(1, static_cast<int>(std::round(baseSize.height() * m_zoom)));
 
@@ -74,7 +60,7 @@ protected:
             const int py = (r.height() - zh) / 2;
             const QRect imgRect(px, py, zw, zh);
 
-            p.drawImage(imgRect, m_cachedDisplay);
+            p.drawImage(imgRect, m_image);
         } else {
             p.setPen(ui::activePalette().textSecondary);
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
@@ -86,34 +72,14 @@ protected:
     }
 
 private:
-    void ensureCache() {
-        if (!m_cacheDirty) {
-            return;
-        }
-        m_cacheDirty = false;
-        if (m_image.isNull()) {
-            m_cachedDisplay = {};
-            return;
-        }
-        QImage displayed = m_image;
-        if (m_grating.enabled) {
-            displayed = PrismTank::applyGratingMask(displayed, m_grating);
-        }
-        if (m_contrastCfg.enabled) {
-            displayed = PrismTank::applyContrastRevealer(displayed, m_contrastCfg);
-        }
-        m_cachedDisplay = displayed;
-    }
-
     QImage m_image;
-    QImage m_cachedDisplay;
-    bool m_cacheDirty{true};
-    GratingOverlayConfig m_grating;
-    ContrastRevealerConfig m_contrastCfg;
     double m_zoom{1.0};
 };
 
-PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
+PrismTankPage::PrismTankPage(QWidget* parent)
+    : ToolPage(parent),
+      m_job(this, [this](const PrismResult& result) { showResult(result); }),
+      m_reveal(this, [this](const QImage& image) { m_previewCanvas->setImage(image); }) {
     setObjectName("prismTankPage");
     setAcceptDrops(true);
     m_frame = new ui::ToolFrame(this);
@@ -302,13 +268,14 @@ void PrismTankPage::updateActions() {
     m_viewBox->setVisible(shown);
     m_lens->setVisible(shown);
     m_generateBtn->setVisible(!made);
-    m_generateBtn->setEnabled(!m_imageA.isNull() && !m_imageB.isNull());
+    m_generateBtn->setEnabled(!m_imageA.isNull() && !m_imageB.isNull() && !m_job.busy());
     m_saveBtn->setVisible(made);
     refreshStatus();
 }
 
 void PrismTankPage::refreshStatus() {
-    if (m_inspecting) m_frame->setStatus(tr("%1x%2 px, opened to check").arg(m_prismImg.width()).arg(m_prismImg.height()));
+    if (m_job.busy()) m_frame->setStatus(tr("Making the picture..."));
+    else if (m_inspecting) m_frame->setStatus(tr("%1x%2 px, opened to check").arg(m_prismImg.width()).arg(m_prismImg.height()));
     else if (!m_prismImg.isNull()) m_frame->setStatus(tr("%1x%2 px, follows your changes").arg(m_prismImg.width()).arg(m_prismImg.height()));
     else m_frame->setStatus(m_imageA.isNull() || m_imageB.isNull() ? tr("Choose two pictures first") : QString());
 }
@@ -324,7 +291,7 @@ void PrismTankPage::settingChanged() {
     m_view->setVisible(!blend);
     if (m_view->current() == OnlyB) m_phase.slider->setValue(pitch);
     updateReveal();
-    if (!m_prismImg.isNull() && !m_inspecting) m_updateTimer->start();
+    if (following()) m_updateTimer->start();
 }
 
 void PrismTankPage::updateReveal() {
@@ -334,7 +301,6 @@ void PrismTankPage::updateReveal() {
     slits.pitch = m_pitch.combo->currentData().toInt();
     slits.offset = m_phase.slider->value();
     slits.maskColor = Qt::black;
-    m_previewCanvas->setGratingConfig(slits);
     m_phase.setVisible(slits.enabled);
 
     ContrastRevealerConfig lens;
@@ -344,8 +310,16 @@ void PrismTankPage::updateReveal() {
     lens.invert = m_invertBtn->isChecked();
     lens.threshold = m_thresholdBtn->isChecked();
     lens.thresholdVal = 128;
-    m_previewCanvas->setContrastConfig(lens);
     m_lens->setModified(lens.enabled);
+
+    if (m_prismImg.isNull() || (!slits.enabled && !lens.enabled)) {
+        m_reveal.drop();
+        m_previewCanvas->setImage(m_prismImg);
+        return;
+    }
+    m_reveal.run([image = m_prismImg, slits, lens] {
+        return PrismTank::applyContrastRevealer(PrismTank::applyGratingMask(image, slits), lens);
+    });
 }
 
 QString PrismTankPage::choosePicture(const QString& title) {
@@ -359,7 +333,7 @@ bool PrismTankPage::loadImage(const QString& path, const bool second) {
         m_frame->setStatus((second ? tr("Failed to load Image B: %1") : tr("Failed to load Image A: %1")).arg(err), ui::Tone::Danger);
         return false;
     }
-    const bool made = !m_prismImg.isNull() && !m_inspecting;
+    const bool made = following();
     (second ? m_imageB : m_imageA) = img;
     refreshSlots();
     updateActions();
@@ -375,9 +349,11 @@ void PrismTankPage::inspectImage(const QString& path) {
         return;
     }
     m_updateTimer->stop();
+    m_job.drop();
+    m_then = nullptr;
     m_prismImg = img;
     m_inspecting = true;
-    m_previewCanvas->setImage(m_prismImg);
+    updateReveal();
     updateActions();
 }
 
@@ -385,7 +361,7 @@ void PrismTankPage::swapImages() {
     std::swap(m_imageA, m_imageB);
     refreshSlots();
     updateActions();
-    if (!m_prismImg.isNull() && !m_inspecting) generatePrism();
+    if (following()) generatePrism();
 }
 
 void PrismTankPage::generatePrism() {
@@ -399,20 +375,31 @@ void PrismTankPage::generatePrism() {
     opts.blurRadius = m_blur.slider->value();
     opts.blendWeight = m_weight.slider->value() / 100.0;
 
-    const auto result = PrismTank::generate(m_imageA, m_imageB, opts);
+    m_job.run([a = m_imageA, b = m_imageB, opts] { return PrismTank::generate(a, b, opts); });
+    updateActions();
+}
+
+void PrismTankPage::showResult(const PrismResult& result) {
     // A failed run must not leave the previous picture to be saved as if it were this one.
     m_prismImg = result.success ? result.resultImage : QImage();
     m_inspecting = false;
-    m_previewCanvas->setImage(m_prismImg);
     updateReveal();
     updateActions();
+    const auto then = std::exchange(m_then, nullptr);
     if (!result.success) m_frame->setStatus(tr("Generation failed: %1").arg(result.errorMessage), ui::Tone::Danger);
+    else if (then) then();
+}
+
+bool PrismTankPage::waitFor(std::function<void()> action) {
+    // Changes still waiting for the timer belong in the saved picture.
+    if (m_updateTimer->isActive()) generatePrism();
+    if (!m_job.busy()) return false;
+    m_then = std::move(action);
+    return true;
 }
 
 void PrismTankPage::savePrismImage() {
-    // Changes still waiting for the timer belong in the saved picture.
-    if (m_updateTimer->isActive()) generatePrism();
-    if (m_prismImg.isNull()) return;
+    if (waitFor([this] { savePrismImage(); }) || m_prismImg.isNull()) return;
 
     const QString dest = QFileDialog::getSaveFileName(
         this, tr("Save Prism Tank Image"), "prism_tank.png",
@@ -435,8 +422,7 @@ void PrismTankPage::savePrismImage() {
 }
 
 void PrismTankPage::copyToClipboard() {
-    if (m_updateTimer->isActive()) generatePrism();
-    if (m_prismImg.isNull()) return;
+    if (waitFor([this] { copyToClipboard(); }) || m_prismImg.isNull()) return;
     if (image_common::copyImage(m_prismImg)) m_frame->setStatus(tr("Image copied to clipboard!"), ui::Tone::Success);
     else m_frame->setStatus(tr("Another program is using the clipboard. Try again."), ui::Tone::Danger);
 }

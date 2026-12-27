@@ -716,6 +716,12 @@ QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget*
     return result;
 }
 
+QString ui::plainToolTip(const QString& text)
+{
+    if (!Qt::mightBeRichText(text)) return text;
+    return QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>")));
+}
+
 void ui::keepTone(QLabel* label, const Tone tone)
 {
     setTone(label, tone);

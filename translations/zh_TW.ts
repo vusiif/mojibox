@@ -1633,6 +1633,10 @@
             <source>Expand navigation sidebar</source>
             <translation>展開導覽側邊欄</translation>
         </message>
+        <message>
+            <source>%1 (hidden; Settings can show it in the navigation again)</source>
+            <translation>%1（已隱藏，可在設定裡重新顯示到導覽）</translation>
+        </message>
     </context>
     <context>
         <name>MojibakeAi</name>
@@ -2714,6 +2718,10 @@
         <message>
             <source>Paste the original text you found, to fill in what was lost.</source>
             <translation>把找到的原文貼進來，用它補上遺失的字。</translation>
+        </message>
+        <message>
+            <source>Text file %1: the copy is still being written. Closing waits for it, but an error could not be shown any more.</source>
+            <translation>文字檔 %1：副本還在寫入。關閉時會等它寫完，但如果出錯就來不及告訴你了。</translation>
         </message>
     </context>
     <context>
@@ -4652,6 +4660,26 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <source>Restored %1 original name(s)</source>
             <translation>已還原 %1 個原檔名</translation>
         </message>
+        <message>
+            <source>%1 file(s) could get neither the new nor the old name and are now called .tmp_rename_... in their folder. Close programs that use them, then choose Undo Rename.</source>
+            <translation>有 %1 個檔案既改不成新名字，也改不回原名，現在在原資料夾裡叫 .tmp_rename_…。請關掉正在使用它們的程式，再點復原重新命名。</translation>
+        </message>
+        <message>
+            <source>Only the first %1 files were added. Add the folders with the other files one by one.</source>
+            <translation>只加入了前 %1 個檔案。其餘檔案請按資料夾分批加入。</translation>
+        </message>
+        <message>
+            <source>Restoring the original names...</source>
+            <translation>正在還原原名…</translation>
+        </message>
+        <message>
+            <source>The original names are still being restored. Closing waits until that is done.</source>
+            <translation>還在還原原名，關閉時會等它完成。</translation>
+        </message>
+        <message>
+            <source>Working out the new names...</source>
+            <translation>正在計算新名字…</translation>
+        </message>
     </context>
     <context>
         <name>carrier::ImageCarrierPage</name>
@@ -4828,6 +4856,18 @@ Starts at byte %2</source>
         <message>
             <source>An ordinary picture without an attachment</source>
             <translation>普通圖片，沒有附件</translation>
+        </message>
+        <message>
+            <source>%1 is still being written. Closing waits until it is done, which can take a while for a large file.</source>
+            <translation>%1 還在寫入。關閉時會等它寫完，大檔案可能要等一會兒。</translation>
+        </message>
+        <message>
+            <source>Checking the picture...</source>
+            <translation>正在檢查圖片…</translation>
+        </message>
+        <message>
+            <source>Writing the file...</source>
+            <translation>正在寫入檔案…</translation>
         </message>
     </context>
     <context>
@@ -6050,6 +6090,22 @@ Notice the opening double quote in this sentence is not closed.</source>
             <source>Save Clean Copies</source>
             <translation>產生乾淨副本</translation>
         </message>
+        <message>
+            <source>Clean copies are still being written. Closing finishes the picture at hand and leaves out the rest.</source>
+            <translation>還在寫入清理後的副本。關閉時會寫完手頭這張，其餘的不再處理。</translation>
+        </message>
+        <message>
+            <source>Reading the pictures...</source>
+            <translation>正在讀取圖片…</translation>
+        </message>
+        <message>
+            <source>Writing the clean copies...</source>
+            <translation>正在寫入清理後的副本…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
     </context>
     <context>
         <name>kmap::KMapPage</name>
@@ -7267,6 +7323,10 @@ Notice the opening double quote in this sentence is not closed.</source>
             <source>Another program is using the clipboard. Try again.</source>
             <translation>剪貼簿正被其他程式占用，請再試一次。</translation>
         </message>
+        <message>
+            <source>Making the picture...</source>
+            <translation>正在產生圖片…</translation>
+        </message>
     </context>
     <context>
         <name>poly::PolynomialPage</name>
@@ -7708,6 +7768,10 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <source>Another program is using the clipboard. Try again.</source>
             <translation>剪貼簿正被其他程式占用，請再試一次。</translation>
+        </message>
+        <message>
+            <source>Making the picture...</source>
+            <translation>正在產生圖片…</translation>
         </message>
     </context>
     <context>
@@ -8456,6 +8520,10 @@ Notice the opening double quote in this sentence is not closed.</source>
         <message>
             <source>%1 (group)</source>
             <translation>%1（擷取群組）</translation>
+        </message>
+        <message>
+            <source>Stopped after %1 matches (showing first %2). The text after them was not searched or replaced.</source>
+            <translation>找到 %1 處符合後就停了（只顯示前 %2 處）。後面的文字沒有尋找，也沒有取代。</translation>
         </message>
     </context>
     <context>
@@ -11107,6 +11175,10 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <source>Resulting theme.json</source>
             <translation>產生的 theme.json</translation>
         </message>
+        <message>
+            <source>The changes to the theme &apos;%1&apos; were not saved and will be lost.</source>
+            <translation>主題「%1」的變更還沒有儲存，關閉後會遺失。</translation>
+        </message>
     </context>
     <context>
         <name>HomeHeaderChrome</name>
@@ -11291,6 +11363,14 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
         <message>
             <source>Preview JSON</source>
             <translation>預覽 JSON</translation>
+        </message>
+        <message>
+            <source>The change could not be saved and was taken back. Another program may be using navigation.json.</source>
+            <translation>變更沒能儲存，已經還原。可能有其他程式正在使用 navigation.json。</translation>
+        </message>
+        <message>
+            <source>The navigation could not be reset. Another program may be using navigation.json.</source>
+            <translation>導覽沒能重設。可能有其他程式正在使用 navigation.json。</translation>
         </message>
     </context>
     <context>

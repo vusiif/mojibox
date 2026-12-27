@@ -15,6 +15,7 @@
 #include "ElaToolButton.h"
 #include "private/ElaNavigationBarPrivate.h"
 #include "private/ElaSuggestBoxPrivate.h"
+#include <QAction>
 #include <QEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -259,24 +260,7 @@ ElaNavigationType::NodeResult ElaNavigationBar::addPageNode(const QString& pageT
         d->_pageMetaMap.insert(pageKey, page->metaObject());
         d->_pageNewWindowCountMap.insert(pageKey, 0);
         ElaNavigationNode* node = d->_navigationModel->getNavigationNode(pageKey);
-        ElaNavigationNode* originalNode = node->getOriginalNode();
-        if (d->_compactMenuMap.contains(originalNode))
-        {
-            ElaMenu* menu = d->_compactMenuMap.value(originalNode);
-            QAction* action = menu->addElaIconAction(node->getAwesome(), node->getNodeTitle());
-            connect(action, &QAction::triggered, this, [=]() {
-                d->onTreeViewClicked(node->getModelIndex());
-            });
-        }
-        else
-        {
-            ElaMenu* menu = new ElaMenu(const_cast<ElaNavigationBar*>(this));
-            QAction* action = menu->addElaIconAction(node->getAwesome(), node->getNodeTitle());
-            connect(action, &QAction::triggered, this, [=]() {
-                d_ptr->onTreeViewClicked(node->getModelIndex());
-            });
-            d_ptr->_compactMenuMap.insert(originalNode, menu);
-        }
+        d->_addCompactMenuAction(node);
         d_ptr->_addStackedPage(page, pageKey);
         d->_initNodeModelIndex(QModelIndex());
         d->_resetNodeSelected();
@@ -302,24 +286,7 @@ ElaNavigationType::NodeResult ElaNavigationBar::addPageNode(const QString& pageT
         d->_pageMetaMap.insert(pageKey, page->metaObject());
         d->_pageNewWindowCountMap.insert(pageKey, 0);
         ElaNavigationNode* node = d_ptr->_navigationModel->getNavigationNode(pageKey);
-        ElaNavigationNode* originalNode = node->getOriginalNode();
-        if (d_ptr->_compactMenuMap.contains(originalNode))
-        {
-            ElaMenu* menu = d_ptr->_compactMenuMap.value(originalNode);
-            QAction* action = menu->addElaIconAction(node->getAwesome(), node->getNodeTitle());
-            connect(action, &QAction::triggered, this, [=]() {
-                d_ptr->onTreeViewClicked(node->getModelIndex());
-            });
-        }
-        else
-        {
-            ElaMenu* menu = new ElaMenu(const_cast<ElaNavigationBar*>(this));
-            QAction* action = menu->addElaIconAction(node->getAwesome(), node->getNodeTitle());
-            connect(action, &QAction::triggered, this, [=]() {
-                d_ptr->onTreeViewClicked(node->getModelIndex());
-            });
-            d_ptr->_compactMenuMap.insert(originalNode, menu);
-        }
+        d->_addCompactMenuAction(node);
         d_ptr->_addStackedPage(page, pageKey);
         d->_initNodeModelIndex(QModelIndex());
         d->_resetNodeSelected();
@@ -415,6 +382,12 @@ void ElaNavigationBar::removeNode(const QString& nodeKey)
         return;
     }
     QStringList removedKeys{nodeKey};
+    // Opened again when the bar grows, which must not reach a node that is gone.
+    d->_lastExpandedNodesList.removeAll(node);
+    if (ElaMenu* menu = d->_compactMenuMap.take(node))
+    {
+        menu->deleteLater();
+    }
     if (node->getIsFooterNode())
     {
         Q_EMIT navigationNodeRemoved(ElaNavigationType::FooterNode, nodeKey);
@@ -444,6 +417,13 @@ void ElaNavigationBar::removeNode(const QString& nodeKey)
                 d->_pageNewWindowCountMap.remove(removeKey);
                 Q_EMIT navigationNodeRemoved(ElaNavigationType::PageNode, removeKey);
             }
+        }
+    }
+    for (const auto& removedKey: removedKeys)
+    {
+        if (QAction* action = d->_compactMenuAction(removedKey))
+        {
+            action->deleteLater();
         }
     }
     for (int i = d->_suggestDataList.count() - 1; i >= 0; --i)
@@ -515,6 +495,10 @@ void ElaNavigationBar::setNodeTitle(const QString& nodeKey, const QString& nodeT
         return;
     }
     node->setNodeTitle(nodeTitle);
+    if (QAction* action = d->_compactMenuAction(nodeKey))
+    {
+        action->setText(nodeTitle);
+    }
     update();
 }
 

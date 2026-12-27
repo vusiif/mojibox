@@ -15,10 +15,12 @@
 #include "ElaNavigationRouteCommand.h"
 #include "ElaNavigationView.h"
 #include "ElaToolButton.h"
+#include <QAction>
 #include <QApplication>
 #include <QDebug>
 #include <QEvent>
 #include <QLayout>
+#include <QPersistentModelIndex>
 #include <QPropertyAnimation>
 #include <QScrollBar>
 #include <QTimer>
@@ -343,6 +345,41 @@ void ElaNavigationBarPrivate::_expandSelectedNodeParent()
     }
 }
 
+void ElaNavigationBarPrivate::_addCompactMenuAction(ElaNavigationNode* node)
+{
+    Q_Q(ElaNavigationBar);
+    ElaMenu*& menu = _compactMenuMap[node->getOriginalNode()];
+    if (!menu)
+    {
+        menu = new ElaMenu(q);
+    }
+    // Nodes can be removed while the menu is there, so the action knows the page by its key.
+    const QString pageKey = node->getNodeKey();
+    QAction* action = menu->addElaIconAction(node->getAwesome(), node->getNodeTitle());
+    action->setData(pageKey);
+    connect(action, &QAction::triggered, this, [this, pageKey]() {
+        if (ElaNavigationNode* target = _navigationModel->getNavigationNode(pageKey))
+        {
+            onTreeViewClicked(target->getModelIndex());
+        }
+    });
+}
+
+QAction* ElaNavigationBarPrivate::_compactMenuAction(const QString& pageKey) const
+{
+    for (ElaMenu* menu: _compactMenuMap)
+    {
+        for (QAction* action: menu->actions())
+        {
+            if (action->data().toString() == pageKey)
+            {
+                return action;
+            }
+        }
+    }
+    return nullptr;
+}
+
 void ElaNavigationBarPrivate::_expandOrCollapseExpanderNode(ElaNavigationNode* node, bool isExpand)
 {
     if (_currentDisplayMode == ElaNavigationType::Compact)
@@ -419,8 +456,9 @@ void ElaNavigationBarPrivate::_raiseNavigationBar()
 
 void ElaNavigationBarPrivate::_smoothScrollNavigationView(const QModelIndex& index)
 {
-    QTimer::singleShot(200, this, [=]() {
-        if (_currentDisplayMode == ElaNavigationType::Compact)
+    // The node can be removed before the timer fires.
+    QTimer::singleShot(200, this, [this, index = QPersistentModelIndex(index)]() {
+        if (!index.isValid() || _currentDisplayMode == ElaNavigationType::Compact)
         {
             return;
         }

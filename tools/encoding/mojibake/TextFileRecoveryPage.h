@@ -32,6 +32,7 @@ public:
     void exportCopy(const QString& destination);
     QString fileName() const;
     bool aiBusy() const;
+    bool exporting() const { return m_exporting; }
     bool busy() const { return m_analyzing || m_exporting || aiBusy(); }
     bool aiWorkStored() const;  // in the history
     bool hasUnsavedAiResult() const;

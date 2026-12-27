@@ -15,7 +15,7 @@ public:
     }
     void setFullText(const QString& text) {
         m_text = text.left(2000).simplified();
-        setToolTip(m_text.left(600).toHtmlEscaped());
+        setToolTip(ui::plainToolTip(m_text.left(600)));
         shorten();
     }
 protected:

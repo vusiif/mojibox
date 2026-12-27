@@ -60,7 +60,7 @@ QString formatBytes(qint64 bytes) {
 void setFileDetails(QLabel* label, const QString& text, qsizetype displayLimit = -1)
 {
     label->setTextFormat(Qt::PlainText);
-    label->setToolTip(QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped().replace('\n', "<br>")));
+    label->setToolTip(ui::plainToolTip(text));
 
     // Add wrap points without splitting Unicode grapheme clusters.
     QString visible;

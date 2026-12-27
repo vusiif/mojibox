@@ -199,10 +199,6 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     });
     connect(m_workbenchSidebar, &WorkbenchSidebar::pageSelected, this, &MainWindow::navigateToPageId);
 
-    connect(m_settingsPage, &SettingsPage::navigationResetRequested, this, [this] {
-        m_navigation = m_defaultNavigation;
-        m_settings.clearNavigationConfig();
-    });
     connect(m_settingsPage, &SettingsPage::openThemeStudioRequested, this, [this] {
         navigateToPageId(QStringLiteral("utility.theme_studio"));
     });
@@ -642,9 +638,12 @@ bool MainWindow::mayClose()
         if (!it.value() || !it.value()->page()) continue;
         const auto parts = it.value()->page()->unfinished();
         if (parts.isEmpty()) continue;
-        if (firstPage.isEmpty()) firstPage = it.key();
+        const bool hidden = pageKey(it.key()).isEmpty();  // taken out of the navigation after it was opened
+        if (firstPage.isEmpty() && !hidden) firstPage = it.key();
         onShow = onShow || it.value()->isVisible();
-        const auto name = QCoreApplication::translate("Tools", m_toolNames.value(it.key()).toUtf8().constData());
+        const auto tool = m_tools.findTool(it.key());
+        auto name = tool ? QCoreApplication::translate("Tools", tool->name.toUtf8().constData()) : it.key();
+        if (hidden) name = tr("%1 (hidden; Settings can show it in the navigation again)").arg(name);
         for (const auto& part : parts) {
             running = running || part.running;
             lines << QStringLiteral("%1 · %2").arg(name, part.text);
@@ -692,7 +691,7 @@ bool MainWindow::mayClose()
     const bool leaving = dialog.exec() == QDialog::Accepted;
     m_askingToClose = false;
     // Results waiting on another page: show where. Leaving a page may stop its work, so only then.
-    if (!leaving && !running && !onShow) navigateToPageId(firstPage);
+    if (!leaving && !running && !onShow) navigateToPageId(firstPage.isEmpty() ? QStringLiteral("settings") : firstPage);
     return leaving;
 }
 

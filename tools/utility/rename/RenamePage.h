@@ -18,6 +18,7 @@ class QAction;
 class QPushButton;
 class QTableWidget;
 class QTableWidgetItem;
+class QTimer;
 namespace ui { class FunProgressBar; }
 
 namespace batch_rename {
@@ -50,15 +51,30 @@ private:
         QList<FileRenameItem> items;
         RenameBatchResult result;
     };
+    struct ScanOutcome {
+        QStringList files;
+        bool truncated = false;
+    };
+    struct PreviewOutcome {
+        quint64 revision = 0;
+        QList<FileRenameItem> items;
+    };
+    // Shown instead of the usual status once the table is up to date.
+    struct Notice {
+        QString text;
+        ui::Tone tone = ui::Tone::Secondary;
+    };
 
     void setupUi();
     void retranslate() override;
     void showRule();
     void updateOptionsHint();
-    void addFilesToList(const QStringList& paths);
+    void addFilesToList(const QStringList& paths, bool truncated = false);
     void startDirectoryScan(const QStringList& dirs, const QStringList& directFiles = {});
     void setBusy(bool busy, const QString& statusText = {});
-    void refreshPreview();
+    void refreshPreview(const Notice& notice = {});
+    void startPreview();
+    void finishUndo();
     void updateTableDisplay();
     void refreshTableColors();
     void updateFileActions();
@@ -118,7 +134,13 @@ private:
     QStringList m_filePaths;
     QList<FileRenameItem> m_previewItems;
     QList<RenameHistoryEntry> m_lastHistory;
-    QFutureWatcher<QStringList>* m_scanWatcher = nullptr;
+    QFutureWatcher<ScanOutcome>* m_scanWatcher = nullptr;
+    QFutureWatcher<PreviewOutcome>* m_previewWatcher = nullptr;
+    QFutureWatcher<RenameRollbackResult>* m_undoWatcher = nullptr;
+    QTimer* m_previewTimer = nullptr;
+    quint64 m_previewRevision = 0;
+    bool m_previewPending = false;  // the table does not show the current files and rule yet
+    Notice m_notice;
     QFutureWatcher<ExecutionOutcome>* m_execWatcher = nullptr;
     std::shared_ptr<std::atomic_bool> m_cancelToken;
     bool m_busy = false;

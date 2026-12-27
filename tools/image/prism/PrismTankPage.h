@@ -1,10 +1,12 @@
 #pragma once
 
 #include "tool/ToolPage.h"
+#include "LatestJob.h"
 #include "PictureControls.h"
 #include "PrismTypes.h"
 #include "ToolFrame.h"
 #include <QImage>
+#include <functional>
 
 class ElaPushButton;
 class QTimer;
@@ -43,6 +45,11 @@ private:
     void refreshStatus();
     void settingChanged();
     void updateReveal();
+    void showResult(const PrismResult& result);
+    // A picture made here is there or on its way, and follows changes.
+    bool following() const { return (!m_prismImg.isNull() && !m_inspecting) || m_job.busy(); }
+    // Makes the newest picture first when it is not there yet.
+    bool waitFor(std::function<void()> action);
 
     ui::ToolFrame* m_frame{nullptr};
     ui::Pane m_effect;
@@ -71,6 +78,9 @@ private:
     QImage m_imageB;
     QImage m_prismImg;
     bool m_inspecting{false};
+    std::function<void()> m_then;  // to save or copy, once the picture is ready
+    image_common::LatestJob<PrismResult> m_job;
+    image_common::LatestJob<QImage> m_reveal;  // the picture seen through the slits and the lens
     // Waits for the settings to rest before making the picture again.
     QTimer* m_updateTimer{nullptr};
 };

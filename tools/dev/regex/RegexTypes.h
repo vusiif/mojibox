@@ -20,6 +20,7 @@ struct RegexResult {
     QList<RegexMatch> matches;
     QString replacedText;
     int matchCount = 0;
+    bool truncated = false;  // there are more matches; they were not replaced either
 };
 
 enum class BlockType {

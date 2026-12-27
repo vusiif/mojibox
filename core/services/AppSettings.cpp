@@ -384,13 +384,15 @@ bool AppSettings::setNavigationConfigJson(const QJsonObject& json)
     emit navigationConfigChanged();
     return true;
 }
-void AppSettings::clearNavigationConfig()
+bool AppSettings::clearNavigationConfig()
 {
     if (!m_settingsDir.isEmpty()) {
-        QFile::remove(QDir(m_settingsDir).filePath(QStringLiteral("navigation.json")));
+        QFile file(QDir(m_settingsDir).filePath(QStringLiteral("navigation.json")));
+        if (file.exists() && !file.remove()) return false;
     }
     m_store->remove("Navigation/configJson");
     emit navigationConfigChanged();
+    return true;
 }
 void AppSettings::sync() { m_store->sync(); }
 namespace {

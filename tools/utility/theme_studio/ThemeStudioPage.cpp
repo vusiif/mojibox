@@ -36,6 +36,11 @@ namespace {
 constexpr int kTwoColumnWidth = 540;
 constexpr int kDebounceMs = 120;
 
+QByteArray contentOf(const theme::ThemeManifest& manifest)
+{
+    return QJsonDocument(manifest.toJson()).toJson(QJsonDocument::Compact) + '\n' + manifest.overrideQss.toUtf8();
+}
+
 void styleSwatch(QToolButton* btn, const QColor& color)
 {
     if (!btn) return;
@@ -149,7 +154,7 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     });
 
     if (m_themeManager) {
-        connect(m_themeManager, &theme::ThemeManager::themesChanged, this, &ThemeStudioPage::fillTemplateMenu);
+        connect(m_themeManager, &theme::ThemeManager::themesChanged, this, &ThemeStudioPage::themesChanged);
     }
     ui::onThemeChanged(this, [this] { refreshSwatches(); });
 
@@ -219,7 +224,11 @@ void ThemeStudioPage::makeUnique(theme::ThemeManifest& manifest) const
 {
     if (!m_themeManager || !m_themeManager->findTheme(manifest.id)) return;
     int number = 2;
-    const auto id = [&] { return QStringLiteral("%1-%2").arg(manifest.id).arg(number); };
+    // An ID has at most 48 characters, the number included.
+    const auto id = [&] {
+        const QString tail = QStringLiteral("-%1").arg(number);
+        return manifest.id.left(48 - tail.size()) + tail;
+    };
     while (m_themeManager->findTheme(id())) ++number;
     manifest.id = id();
     for (auto& name : manifest.name) name += QStringLiteral(" %1").arg(number);
@@ -269,6 +278,30 @@ void ThemeStudioPage::loadDraft(const theme::ThemeManifest& manifest)
     m_ownId = manifest.builtIn || manifest.sourceDir.isEmpty() ? QString() : manifest.id;
     syncUiFromDraft();
     updatePreviewsAndAudits();
+    rememberSaved();
+}
+
+void ThemeStudioPage::rememberSaved()
+{
+    m_savedContent = contentOf(m_draft);
+    const auto own = m_themeManager && !m_ownId.isEmpty() ? m_themeManager->findTheme(m_ownId) : std::nullopt;
+    m_ownContent = own ? contentOf(*own) : QByteArray();
+}
+
+// A theme deleted or imported again elsewhere is no longer the one this draft came from.
+void ThemeStudioPage::themesChanged()
+{
+    if (!m_ownId.isEmpty()) {
+        const auto own = m_themeManager->findTheme(m_ownId);
+        if (!own || contentOf(*own) != m_ownContent) m_ownId.clear();
+    }
+    fillTemplateMenu();
+}
+
+QList<ToolPage::Unfinished> ThemeStudioPage::unfinished() const
+{
+    if (contentOf(m_draft) == m_savedContent) return {};
+    return {{tr("The changes to the theme '%1' were not saved and will be lost.").arg(m_draft.id)}};
 }
 
 void ThemeStudioPage::showPart(const int index)
@@ -479,6 +512,7 @@ bool ThemeStudioPage::saveCurrentTheme(QString* error)
         m_settings->setActiveAccentId({});
     }
     m_themeManager->setActiveTheme(m_draft.id, {});
+    rememberSaved();
     stopTryOnPreview();
     fillTemplateMenu();
     return true;

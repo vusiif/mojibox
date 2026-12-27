@@ -1,4 +1,5 @@
 #include "VaultCore.h"
+#include <new>
 #include "util/CoreUtils.h"
 
 #include <QFile>
@@ -521,10 +522,19 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
 #endif
 }
 
+namespace {
+// A file is held in memory about three times over, which a big one may not get.
+VaultResult outOfMemory() {
+    VaultResult res;
+    res.errorMessage = QStringLiteral("Not enough memory for a file of this size. Close other programs and try again.");
+    return res;
+}
+} // namespace
+
 VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
                                    const QString& destRpxPath,
                                    const QString& password,
-                                   int iterations) {
+                                   int iterations) try {
     QElapsedTimer timer;
     timer.start();
 
@@ -539,7 +549,8 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
         res.errorMessage = QString("Cannot read source file: %1").arg(sourceFilePath);
         return res;
     }
-    if (srcFile.size() < 0 || srcFile.size() > MAX_VAULT_FILE_BYTES) {
+    const qint64 sourceSize = srcFile.size();
+    if (sourceSize < 0 || sourceSize > MAX_VAULT_FILE_BYTES) {
         res.errorMessage = QString("Source file exceeds maximum supported size (%1 MB).")
                                .arg(MAX_VAULT_FILE_BYTES / (1024 * 1024));
         return res;
@@ -547,10 +558,15 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
 
     QFileInfo srcInfo(sourceFilePath);
     const QString origFilename = srcInfo.fileName();
-    QByteArray plainData = srcFile.readAll();
+    // One byte more than expected shows a file that is still growing.
+    QByteArray plainData = srcFile.read(sourceSize + 1);
     ByteArrayWiper plainWiper(plainData);
     if (srcFile.error() != QFileDevice::NoError) {
         res.errorMessage = QString("Failed to read source file: %1").arg(sourceFilePath);
+        return res;
+    }
+    if (plainData.size() != sourceSize) {
+        res.errorMessage = QString("The source file changed while it was read: %1").arg(sourceFilePath);
         return res;
     }
     srcFile.close();
@@ -575,11 +591,13 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
     res.processedBytes = encryptedRpx.size();
     res.elapsedMs = timer.elapsed();
     return res;
+} catch (const std::bad_alloc&) {
+    return outOfMemory();
 }
 
 VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
                                    const QString& outputDirOrFile,
-                                   const QString& password) {
+                                   const QString& password) try {
     QElapsedTimer timer;
     timer.start();
 
@@ -594,13 +612,14 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
         res.errorMessage = QString("Cannot open container file: %1").arg(rpxFilePath);
         return res;
     }
-    if (rpxFile.size() < 0 || rpxFile.size() > MAX_VAULT_CONTAINER_BYTES) {
+    const qint64 containerSize = rpxFile.size();
+    if (containerSize < 0 || containerSize > MAX_VAULT_CONTAINER_BYTES) {
         res.errorMessage = QString("Container file exceeds maximum supported size (%1 MB).")
                                .arg(MAX_VAULT_FILE_BYTES / (1024 * 1024));
         return res;
     }
 
-    const QByteArray rpxData = rpxFile.readAll();
+    const QByteArray rpxData = rpxFile.read(containerSize + 1);
     if (rpxFile.error() != QFileDevice::NoError) {
         res.errorMessage = QString("Failed to read container file: %1").arg(rpxFilePath);
         return res;
@@ -635,6 +654,8 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
     res.processedBytes = plainData.size();
     res.elapsedMs = timer.elapsed();
     return res;
+} catch (const std::bad_alloc&) {
+    return outOfMemory();
 }
 
 } // namespace vault

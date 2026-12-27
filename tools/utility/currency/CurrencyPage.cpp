@@ -46,7 +46,7 @@ private:
     void shorten() {
         const QString shown = fontMetrics().elidedText(m_text, Qt::ElideRight, width() - 24);
         setText(shown);
-        setToolTip(shown == m_text ? QString() : m_text);
+        setToolTip(shown == m_text ? QString() : ui::plainToolTip(m_text));
     }
     QString m_text;
 };

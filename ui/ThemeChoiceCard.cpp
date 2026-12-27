@@ -36,7 +36,7 @@ ThemeChoiceCard::ThemeChoiceCard(const theme::ThemeManifest& manifest, const QSt
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
     setFixedWidth(166);
-    setToolTip(displayName);
+    setToolTip(ui::plainToolTip(displayName));
 
     auto* box = new QVBoxLayout(this);
     box->setContentsMargins(6, 6, 6, 6);

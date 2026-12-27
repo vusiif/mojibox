@@ -46,7 +46,7 @@ void CandidateCard::changeEvent(QEvent* event) {
 void CandidateCard::setContent(const WorkspaceCandidate& content) {
     m_content = content;
     // Accessible names and tooltips carry what the custom painting shows.
-    setToolTip(content.title + (content.subtitle.isEmpty() ? QString() : "\n" + content.subtitle));
+    setToolTip(ui::plainToolTip(content.title + (content.subtitle.isEmpty() ? QString() : "\n" + content.subtitle)));
     setAccessibleName(content.title);
     setFixedHeight(CandidateCard::sizeHint().height());
     update();

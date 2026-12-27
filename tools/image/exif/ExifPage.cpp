@@ -3,6 +3,7 @@
 #include "ImageIoHelpers.h"
 #include "ImagePreviewHelpers.h"
 #include "PictureControls.h"
+#include "fun_progress/FunProgressBar.h"
 
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
@@ -19,6 +20,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <utility>
 
 namespace exif_tool {
 
@@ -45,7 +47,12 @@ QFrame* makeDropHint(QWidget* parent, QLabel*& text) {
 
 } // namespace
 
-ExifPage::ExifPage(QWidget* parent) : ToolPage(parent)
+ExifPage::ExifPage(QWidget* parent)
+    : ToolPage(parent),
+      m_inspectJob(this, [this](const Inspected& inspected) { showInspected(inspected); }),
+      m_addJob(this, [this](const QList<ExifMetadata>& found) { showAdded(found); }),
+      m_stripJob(this, [this](const StripResult& result) { showStripped(result); }),
+      m_batchJob(this, [this](const QList<StripResult>& results) { showBatchResults(results); })
 {
     setObjectName("exifPage");
     setAcceptDrops(true);
@@ -62,6 +69,16 @@ ExifPage::ExifPage(QWidget* parent) : ToolPage(parent)
         m_frame->addFooterButton(button);
         return button;
     };
+    m_progress = new ui::FunProgressBar(this);
+    m_progress->setObjectName("exifProgress");
+    m_progress->setTextVisible(false);
+    m_progress->hide();
+    m_frame->addProgress(m_progress);
+    m_cancelBtn = ui::flatButton(this, "exifCancel", ElaIconType::None, ui::FlatKind::Outline);
+    m_frame->addFooterButton(m_cancelBtn);
+    connect(m_cancelBtn, &QPushButton::clicked, this, [this] { if (m_cancel) m_cancel->store(true); });
+    m_progressPoll.setInterval(150);
+    connect(&m_progressPoll, &QTimer::timeout, this, [this] { m_progress->setValue(m_handled->load()); });
     m_stripSingleBtn = action("exifStripSingleBtn");
     m_runBatchBtn = action("exifRunBatchBtn");
     connect(m_stripSingleBtn, &ElaPushButton::clicked, this, &ExifPage::onStripSingleImage);
@@ -70,6 +87,17 @@ ExifPage::ExifPage(QWidget* parent) : ToolPage(parent)
 
     retranslate();
     refreshFooter();
+}
+
+ExifPage::~ExifPage()
+{
+    if (m_cancel) m_cancel->store(true);  // the jobs wait for the picture at hand
+}
+
+QList<ToolPage::Unfinished> ExifPage::unfinished() const
+{
+    if (!writing()) return {};
+    return {{tr("Clean copies are still being written. Closing finishes the picture at hand and leaves out the rest."), true}};
 }
 
 void ExifPage::setupSingleMode(QVBoxLayout* layout)
@@ -219,7 +247,16 @@ void ExifPage::onBrowseSingleImage()
 void ExifPage::inspect(const QString& path)
 {
     m_pathEdit->setText(path);
-    m_currentMeta = ExifEngine::parse(path);
+    m_currentMeta = {};
+    m_details->hide();
+    // Decoded at preview size, so a large photo is not held in memory.
+    m_inspectJob.run([path] { return Inspected{ExifEngine::parse(path), image_common::loadScaledImage(path, QSize(300, 176))}; });
+    refreshFooter();
+}
+
+void ExifPage::showInspected(const Inspected& inspected)
+{
+    m_currentMeta = inspected.meta;
     m_dropHint->setVisible(!m_currentMeta.isValid);
     m_details->setVisible(m_currentMeta.isValid);
     refreshFooter();
@@ -228,8 +265,7 @@ void ExifPage::inspect(const QString& path)
         return;
     }
 
-    // Decoded at preview size, so a large photo is not held in memory.
-    m_previewImage->setPixmap(image_common::loadScaledPreview(path, QSize(300, 176)));
+    m_previewImage->setPixmap(QPixmap::fromImage(inspected.preview));
     refreshFacts();
     m_rawFilterEdit->clear();
     onFilterRawTags(QString());
@@ -285,7 +321,7 @@ void ExifPage::onOpenMap()
 
 void ExifPage::onStripSingleImage()
 {
-    if (m_currentMeta.filePath.isEmpty()) return;
+    if (m_currentMeta.filePath.isEmpty() || writing()) return;
 
     const QFileInfo source(m_currentMeta.filePath);
     const QString defaultOut = source.dir().filePath(source.completeBaseName() + "_clean." + source.suffix());
@@ -293,8 +329,15 @@ void ExifPage::onStripSingleImage()
         QString("Images (*.%1);;All Files (*.*)").arg(source.suffix()), nullptr, QFileDialog::DontConfirmOverwrite);
     if (savePath.isEmpty()) return;
 
-    const StripResult res = ExifEngine::strip(m_currentMeta.filePath, savePath);
-    if (res.success) m_frame->setStatus(tr("Saved to %1, %2 smaller").arg(savePath, formatBytes(res.originalBytes - res.strippedBytes)), ui::Tone::Success);
+    m_stripPath = savePath;
+    m_stripJob.run([from = m_currentMeta.filePath, savePath] { return ExifEngine::strip(from, savePath); });
+    refreshFooter();
+}
+
+void ExifPage::showStripped(const StripResult& res)
+{
+    refreshFooter();
+    if (res.success) m_frame->setStatus(tr("Saved to %1, %2 smaller").arg(m_stripPath, formatBytes(res.originalBytes - res.strippedBytes)), ui::Tone::Success);
     else m_frame->setStatus(tr("Metadata could not be removed: %1").arg(res.errorMessage), ui::Tone::Danger);
 }
 
@@ -306,16 +349,33 @@ void ExifPage::onAddBatchFiles()
 
 void ExifPage::addBatchFiles(const QStringList& paths)
 {
-    for (const auto& path : paths) {
-        if (path.isEmpty() || std::ranges::any_of(m_batchRows, [&path](const BatchRow& row) { return row.path == path; })) continue;
-        const ExifMetadata meta = ExifEngine::parse(path);
+    if (m_batchJob.busy()) return;  // its results go by the rows of the list
+    for (const auto& path : paths)
+        if (!path.isEmpty() && !m_toAdd.contains(path) && std::ranges::none_of(m_batchRows, [&path](const BatchRow& row) { return row.path == path; }))
+            m_toAdd << path;
+    if (m_toAdd.isEmpty()) return;
+    // Pictures added in the meantime are read together with the ones before.
+    m_addJob.run([paths = m_toAdd] {
+        QList<ExifMetadata> found;
+        for (const auto& path : paths) found << ExifEngine::parse(path);
+        return found;
+    });
+    refreshFooter();
+}
+
+void ExifPage::showAdded(const QList<ExifMetadata>& found)
+{
+    const auto paths = std::exchange(m_toAdd, {});
+    for (qsizetype i = 0; i < paths.size() && i < found.size(); ++i) {
+        const auto& path = paths[i];
+        const auto& meta = found[i];
         const auto device = meta.camera.deviceDescription();
         const int row = m_batchTable->rowCount();
         m_batchTable->insertRow(row);
         int column = 0;
         for (const auto& text : {QFileInfo(path).fileName(), meta.fileFormat, formatBytes(meta.fileSizeBytes), QString(), device.isEmpty() ? QString("-") : device, QString()})
             m_batchTable->setItem(row, column++, new QTableWidgetItem(text));
-        m_batchTable->item(row, 0)->setToolTip(path);
+        m_batchTable->item(row, 0)->setToolTip(ui::plainToolTip(path));
         m_batchRows.append({.path = path, .hasGps = meta.gps.hasGps});
         m_batchLastSuccessCount = -1;
     }
@@ -325,6 +385,8 @@ void ExifPage::addBatchFiles(const QStringList& paths)
 
 void ExifPage::onClearBatch()
 {
+    m_addJob.drop();
+    m_toAdd.clear();
     m_batchRows.clear();
     m_batchLastSuccessCount = -1;
     m_batchTable->setRowCount(0);
@@ -339,18 +401,31 @@ void ExifPage::onBrowseBatchDir()
 
 void ExifPage::onRunBatchStrip()
 {
-    if (m_batchRows.isEmpty()) return;
+    if (m_batchRows.isEmpty() || m_addJob.busy() || writing()) return;
 
     QStringList paths;
     for (const auto& row : m_batchRows) paths << row.path;
-    const auto results = ExifEngine::batchStrip(paths, m_batchOutputDirEdit->text().trimmed());
+    m_cancel = std::make_shared<std::atomic_bool>(false);
+    m_handled = std::make_shared<std::atomic_int>(0);
+    m_progress->setRange(0, static_cast<int>(paths.size()));
+    m_progress->setValue(0);
+    m_progressPoll.start();
+    m_batchJob.run([paths, dir = m_batchOutputDirEdit->text().trimmed(), cancel = m_cancel, handled = m_handled] {
+        return ExifEngine::batchStrip(paths, dir, cancel.get(), handled.get());
+    });
+    refreshFooter();
+}
+
+void ExifPage::showBatchResults(const QList<StripResult>& results)
+{
+    m_progressPoll.stop();
     m_batchLastSuccessCount = 0;
     for (int row = 0; row < results.size() && row < m_batchRows.size(); ++row) {
         const auto& res = results.at(row);
         if (res.success) ++m_batchLastSuccessCount;
         m_batchRows[row].status = res.success ? BatchRow::Status::Stripped : BatchRow::Status::Failed;
         m_batchRows[row].savedBytes = res.success ? res.originalBytes - res.strippedBytes : 0;
-        m_batchTable->item(row, 5)->setToolTip(res.success ? res.outputPath : res.errorMessage);
+        m_batchTable->item(row, 5)->setToolTip(ui::plainToolTip(res.success ? res.outputPath : res.errorMessage));
     }
     refreshBatch();
     refreshFooter();
@@ -373,11 +448,18 @@ void ExifPage::refreshBatch()
 void ExifPage::refreshFooter()
 {
     const bool batch = m_frame->currentMode() == Batch;
+    const bool cleaning = m_batchJob.busy();
     m_stripSingleBtn->setVisible(!batch);
-    m_stripSingleBtn->setEnabled(m_currentMeta.isValid);
-    m_runBatchBtn->setVisible(batch);
-    m_runBatchBtn->setEnabled(!m_batchRows.isEmpty());
-    if (!batch || m_batchRows.isEmpty()) m_frame->setStatus({});
+    m_stripSingleBtn->setEnabled(m_currentMeta.isValid && !writing());
+    m_runBatchBtn->setVisible(batch && !cleaning);
+    m_runBatchBtn->setEnabled(!m_batchRows.isEmpty() && !m_addJob.busy() && !writing());
+    m_cancelBtn->setVisible(cleaning);
+    m_progress->setVisible(cleaning);
+    m_addBatchBtn->setEnabled(!cleaning);
+    m_clearBatchBtn->setEnabled(!cleaning);
+    if (writing()) m_frame->setStatus(tr("Writing the clean copies..."));
+    else if (batch ? m_addJob.busy() : m_inspectJob.busy()) m_frame->setStatus(tr("Reading the pictures..."));
+    else if (!batch || m_batchRows.isEmpty()) m_frame->setStatus({});
     else if (m_batchLastSuccessCount < 0) m_frame->setStatus(tr("%1 pictures").arg(m_batchRows.size()));
     else m_frame->setStatus(tr("%1 of %2 pictures cleaned").arg(m_batchLastSuccessCount).arg(m_batchRows.size()),
                             m_batchLastSuccessCount == m_batchRows.size() ? ui::Tone::Success : ui::Tone::Danger);
@@ -406,6 +488,7 @@ void ExifPage::retranslate()
     m_batch.title->setText(tr("Pictures"));
     m_addBatchBtn->setText(tr("Add Images..."));
     m_clearBatchBtn->setText(tr("Clear"));
+    m_cancelBtn->setText(tr("Cancel"));
     m_batchDropText->setText(tr("Drop pictures here"));
     m_batchDirLabel->setText(tr("Save to"));
     m_batchOutputDirEdit->setPlaceholderText(tr("Default: Same folder with _clean suffix"));

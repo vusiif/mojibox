@@ -850,11 +850,16 @@ ZipValidation ZipArchiveRecovery::validate(const ZipPlan& plan) {
         result.errors[i] = error;
 
         if (e.issue != ZipEntryIssue::Symlink && !e.unsafeRawPath) {
-            const QString key = QString::number(e.parent) + ':' + e.selectedName.toCaseFolded();
-            if (siblingNames.contains(key)) {
+            // By path, not by parent: one folder can be in the archive under two encodings of its
+            // name. The two are extracted into the same folder, so what is in them must not clash.
+            const QString key = fullPath.toCaseFolded();
+            const auto earlier = siblingNames.constFind(key);
+            if (earlier != siblingNames.cend() && e.directory && plan.entries[*earlier].directory && result.paths[*earlier] == fullPath) {
+                // the same folder again
+            } else if (earlier != siblingNames.cend()) {
                 const QString conflict = tr("Name conflict in the same directory (case-insensitive).");
                 result.errors[i] = conflict;
-                result.errors[siblingNames[key]] = conflict;
+                result.errors[*earlier] = conflict;
             } else {
                 siblingNames.insert(key, i);
             }
@@ -944,6 +949,7 @@ ZipExtractResult ZipArchiveRecovery::extract(const ZipPlan& plan, const QString&
     QByteArray inBuf(InBufSize, Qt::Uninitialized);
     QByteArray outBuf(OutBufSize, Qt::Uninitialized);
 
+    QSet<QString> createdPaths;
     for (int i = 0; i < plan.entries.size(); ++i) {
         if (cancelled(cancel)) return fail(tr("Extraction cancelled."));
         const auto& e = plan.entries[i];
@@ -964,8 +970,13 @@ ZipExtractResult ZipArchiveRecovery::extract(const ZipPlan& plan, const QString&
         const QString outputPath = QDir(result.destination).filePath(validation.paths[i]);
         if (e.directory) {
             const QFileInfo outInfo(outputPath);
+            if (createdPaths.contains(validation.paths[i])) {  // the same folder under another encoding
+                if (progress) progress->processed.store(i + 1);
+                continue;
+            }
             if (!QDir(outInfo.absolutePath()).mkdir(outInfo.fileName()))
                 return fail(tr("Could not create an extracted directory."));
+            createdPaths.insert(validation.paths[i]);
             ++result.createdDirectories;
             if (progress) progress->processed.store(i + 1);
             continue;

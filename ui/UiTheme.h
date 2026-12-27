@@ -46,6 +46,9 @@ QString progressBarStyle();
 void setProgressBarStyle(const QString& styleId);
 void onProgressBarStyleChanged(QObject* receiver, std::function<void()> callback);
 QLabel* label(const QString& text, int pointSize, Tone tone = Tone::Primary, QWidget* parent = nullptr);
+// For tooltips that show names or text from outside. Qt reads anything that looks like
+// HTML as rich text, and an <img> in a file name would load a picture, even from a server.
+QString plainToolTip(const QString& text);
 void setTone(QLabel* label, Tone tone);
 // setTone() that also follows later theme changes; label() does this already.
 void keepTone(QLabel* label, Tone tone);

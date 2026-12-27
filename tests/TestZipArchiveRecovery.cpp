@@ -140,6 +140,29 @@ class TestZipArchiveRecovery : public QObject {
     Q_OBJECT
 
 private slots:
+    void sameFolderInTwoEncodings() {
+        QTemporaryDir dir;
+        const QString folder = QString::fromUtf8("中文文件夹");
+        const auto gbk = EncodingConverter::encode(folder, Encoding::Gbk);
+        QVERIFY(gbk);
+        const auto check = [&](const char* name, const QByteArray& second) {
+            const auto path = dir.filePath(name);
+            if (!writeZip(path, {{.rawName = folder.toUtf8() + '/', .flags = 0x0800u, .method = 0},
+                                 {.rawName = folder.toUtf8() + "/a.txt", .payload = "a", .flags = 0x0800u, .method = 0},
+                                 {.rawName = *gbk + '/', .method = 0},
+                                 {.rawName = *gbk + second, .payload = "b", .method = 0}})) return ZipPlan{};
+            return ZipArchiveRecovery::scan(path);
+        };
+        const auto plan = check("same.zip", "/b.txt");
+        const auto validation = ZipArchiveRecovery::validate(plan);
+        QVERIFY2(validation.valid(), qPrintable(validation.errors.join("; ")));
+        const auto done = ZipArchiveRecovery::extract(plan, dir.filePath("out"));
+        QVERIFY2(done.error.isEmpty(), qPrintable(done.error));
+        const QDir out(dir.filePath("out/" + folder));
+        QCOMPARE(out.entryList(QDir::Files, QDir::Name), (QStringList{"a.txt", "b.txt"}));
+        // The same file twice stays a conflict.
+        QVERIFY(!ZipArchiveRecovery::validate(check("clash.zip", "/a.txt")).valid());
+    }
     void mixedEncodingsAndShiftJisBackslash() {
         QTemporaryDir dir;
         const QString zipPath = dir.filePath("mixed.zip");

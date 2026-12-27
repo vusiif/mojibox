@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 #include <QUuid>
@@ -372,6 +373,7 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items, const std:
                 if (!QDir().rename(op.tempPath, op.origPath)) {
                     items[op.itemIndex].originalPath = op.tempPath;
                     items[op.itemIndex].originalName = QFileInfo(op.tempPath).fileName();
+                    ++result.leftTemporary;
                     result.history.append({op.origPath, op.tempPath});
                 }
             }
@@ -426,27 +428,64 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items, const std:
     }
 
     // Stage 2: Move from temporary name to targetPath
+    enum class State { Temporary, Committed, Restored };
+    QList<State> states(tempOps.size(), State::Temporary);
+    QStringList problems(tempOps.size());
+    QHash<QString, qsizetype> committed;  // by target path
+
+    // Puts a file back. Its old name may be taken by another file of this batch, whose old
+    // name may be taken in turn, so that whole chain goes back, the last one first.
+    const auto restore = [&](const qsizetype failed) {
+        QList<qsizetype> chain{failed};
+        while (true) {
+            const auto next = committed.constFind(pathKey(tempOps[chain.last()].origPath));
+            if (next == committed.cend()) break;
+            const qsizetype k = *next;
+            if (!QDir().rename(tempOps[k].targetPath, tempOps[k].tempPath)) break;
+            committed.erase(next);
+            states[k] = State::Temporary;
+            problems[k] = QStringLiteral("Put back because another file could not be renamed");
+            chain.append(k);
+        }
+        for (qsizetype i = chain.size() - 1; i >= 0; --i) {
+            const auto& op = tempOps[chain[i]];
+            if (!pathOccupied(op.origPath) && QDir().rename(op.tempPath, op.origPath)) states[chain[i]] = State::Restored;
+        }
+    };
+
+    for (qsizetype k = 0; k < tempOps.size(); ++k) {
+        const auto& op = tempOps[k];
+        const bool targetBlocked = opBlocked[k] || pathOccupied(op.targetPath);
+        if (!targetBlocked && QDir().rename(op.tempPath, op.targetPath)) {
+            states[k] = State::Committed;
+            committed.insert(pathKey(op.targetPath), k);
+        } else {
+            problems[k] = targetBlocked ? QStringLiteral("Target path occupied by unmoved file") : QStringLiteral("Failed to commit target name");
+            restore(k);
+        }
+    }
+
     for (qsizetype k = 0; k < tempOps.size(); ++k) {
         const auto& op = tempOps[k];
         auto& item = items[op.itemIndex];
-        const bool targetBlocked = opBlocked[k] || pathOccupied(op.targetPath);
-        if (!targetBlocked && QDir().rename(op.tempPath, op.targetPath)) {
+        if (states[k] == State::Committed) {
             item.status = RenameItemStatus::Success;
             item.statusMessage = "Renamed successfully";
             item.originalPath = op.targetPath;
             item.originalName = item.newName;
             result.successCount++;
-            result.history.append(RenameHistoryEntry{op.origPath, op.targetPath});
-        } else {
-            if (!QDir().rename(op.tempPath, op.origPath)) {
-                item.originalPath = op.tempPath;
-                item.originalName = QFileInfo(op.tempPath).fileName();
-                result.history.append({op.origPath, op.tempPath});
-            }
-            item.status = RenameItemStatus::Error;
-            item.statusMessage = targetBlocked ? "Target path occupied by unmoved file" : "Failed to commit target name";
-            result.failCount++;
+            result.history.append({op.origPath, op.targetPath});
+            continue;
         }
+        if (states[k] == State::Temporary) {
+            item.originalPath = op.tempPath;
+            item.originalName = QFileInfo(op.tempPath).fileName();
+            result.history.append({op.origPath, op.tempPath});
+            ++result.leftTemporary;
+        }
+        item.status = RenameItemStatus::Error;
+        item.statusMessage = problems[k];
+        result.failCount++;
     }
 
     return result;

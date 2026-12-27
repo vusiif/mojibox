@@ -50,6 +50,10 @@ SettingsNavigationTab::SettingsNavigationTab(
     m_navInfo = ui::label({}, 10, ui::Tone::Secondary, card);
     titleCol->addWidget(m_navHeading);
     titleCol->addWidget(m_navInfo);
+    m_navProblem = ui::label({}, 10, ui::Tone::Danger, card);
+    m_navProblem->setObjectName(QStringLiteral("navProblem"));
+    m_navProblem->hide();
+    titleCol->addWidget(m_navProblem);
     box->addLayout(titleCol);
 
     auto* headerBtnHost = new QWidget(card);
@@ -137,33 +141,33 @@ SettingsNavigationTab::SettingsNavigationTab(
         if (!m_navigation || !m_navGroupList->currentItem()) return;
         const QString id = m_navGroupList->currentItem()->data(Qt::UserRole).toString();
         const bool curVis = m_navGroupList->currentItem()->data(Qt::UserRole + 1).toBool();
-        if (m_navigation->setGroupVisible(id, !curVis)) persistNavigationChange();
+        change([&] { return m_navigation->setGroupVisible(id, !curVis); });
     });
     connect(m_navGroupUp, &ElaPushButton::clicked, this, [this] {
         if (!m_navigation || !m_navGroupList->currentItem()) return;
         const QString id = m_navGroupList->currentItem()->data(Qt::UserRole).toString();
-        if (m_navigation->moveGroup(id, -1)) persistNavigationChange();
+        change([&] { return m_navigation->moveGroup(id, -1); });
     });
     connect(m_navGroupDown, &ElaPushButton::clicked, this, [this] {
         if (!m_navigation || !m_navGroupList->currentItem()) return;
         const QString id = m_navGroupList->currentItem()->data(Qt::UserRole).toString();
-        if (m_navigation->moveGroup(id, 1)) persistNavigationChange();
+        change([&] { return m_navigation->moveGroup(id, 1); });
     });
     connect(m_navToolToggle, &ElaPushButton::clicked, this, [this] {
         if (!m_navigation || !m_navToolList->currentItem()) return;
         const QString id = m_navToolList->currentItem()->data(Qt::UserRole).toString();
         const bool curVis = m_navToolList->currentItem()->data(Qt::UserRole + 1).toBool();
-        if (m_navigation->setItemVisible(id, !curVis)) persistNavigationChange();
+        change([&] { return m_navigation->setItemVisible(id, !curVis); });
     });
     connect(m_navToolUp, &ElaPushButton::clicked, this, [this] {
         if (!m_navigation || !m_navToolList->currentItem()) return;
         const QString id = m_navToolList->currentItem()->data(Qt::UserRole).toString();
-        if (m_navigation->moveItem(id, -1)) persistNavigationChange();
+        change([&] { return m_navigation->moveItem(id, -1); });
     });
     connect(m_navToolDown, &ElaPushButton::clicked, this, [this] {
         if (!m_navigation || !m_navToolList->currentItem()) return;
         const QString id = m_navToolList->currentItem()->data(Qt::UserRole).toString();
-        if (m_navigation->moveItem(id, 1)) persistNavigationChange();
+        change([&] { return m_navigation->moveItem(id, 1); });
     });
     connect(m_navResetBtn, &ElaPushButton::clicked, this, [this] {
         if (m_confirmDestructive && !m_confirmDestructive(
@@ -171,7 +175,8 @@ SettingsNavigationTab::SettingsNavigationTab(
                 tr("Reset all category and tool visibility and order back to defaults?"))) {
             return;
         }
-        emit navigationResetRequested();
+        // The window goes back to the defaults when it hears that the file is gone.
+        showProblem(m_settings.clearNavigationConfig() ? QString() : tr("The navigation could not be reset. Another program may be using navigation.json."));
     });
     connect(m_navJsonToggleBtn, &ElaPushButton::clicked, this, [this] {
         const bool show = m_navJsonToggleBtn->isChecked();
@@ -213,11 +218,21 @@ void SettingsNavigationTab::updateButtonStates()
     m_navToolDown->setEnabled(tRow >= 0 && tRow < tCount - 1);
 }
 
-void SettingsNavigationTab::persistNavigationChange()
+void SettingsNavigationTab::change(const std::function<bool()>& edit)
 {
-    if (!m_navigation) return;
-    m_settings.setNavigationConfigJson(m_navigation->toJson());
+    const NavigationManager before = *m_navigation;
+    if (!edit()) return;
+    const bool saved = m_settings.setNavigationConfigJson(m_navigation->toJson());
+    // What is not saved must not look as if it was.
+    if (!saved) *m_navigation = before;
+    showProblem(saved ? QString() : tr("The change could not be saved and was taken back. Another program may be using navigation.json."));
     refreshNavigationView();
+}
+
+void SettingsNavigationTab::showProblem(const QString& text)
+{
+    m_navProblem->setText(text);
+    m_navProblem->setVisible(!text.isEmpty());
 }
 
 void SettingsNavigationTab::refreshNavigationView()

@@ -1368,6 +1368,23 @@ void TestAiRefinement::voteSurvivesFailuresAndResumes() {
         QCOMPARE(later.text(), VoteTruth);
         QVERIFY(later.explanation().join('\n').contains("combine 3"));
     }
+    {
+        // Stopped while the replies were being combined: all three are there and none is asked for again.
+        auto state = ai.saveState();
+        auto chunks = state[QStringLiteral("chunks")].toArray();
+        auto chunk = chunks[0].toMap();
+        auto replies = chunk[QStringLiteral("replies")].toArray();
+        QCOMPARE(replies.size(), 2);
+        replies.append(QCborValue(replies[0]));
+        chunk[QStringLiteral("replies")] = replies; chunks[0] = chunk; state[QStringLiteral("chunks")] = chunks;
+        MojibakeAi later(&settings);
+        QVERIFY(later.restoreState(state));
+        const int already = server.requests;
+        later.refine(later.local());
+        QTRY_VERIFY_WITH_TIMEOUT(!later.busy(), 10000);
+        QCOMPARE(server.requests, already);
+        QCOMPARE(later.text(), VoteTruth);
+    }
     const int sent = server.requests;
     ai.refine(local);
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);

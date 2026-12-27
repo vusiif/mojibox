@@ -352,8 +352,17 @@ void TestThemeStudio::newDraftsNeverReplaceSavedThemes()
     // Opened from the templates it may be changed.
     page.loadDraft(*mgr.findTheme(first));
     page.findChild<ElaLineEdit*>("studioAuthorEdit")->setText(QStringLiteral("second"));
+    QCOMPARE(page.unfinished().size(), 1);
     QVERIFY(page.saveCurrentTheme());
+    QVERIFY(page.unfinished().isEmpty());
     QCOMPARE(mgr.findTheme(first)->author, QStringLiteral("second"));
+    // Deleted and made again elsewhere, it is another theme and may not be overwritten.
+    auto foreign = *mgr.findTheme(first);
+    QVERIFY(mgr.deleteUserTheme(first));
+    foreign.author = QStringLiteral("somebody else");
+    QVERIFY(mgr.saveUserTheme(foreign));
+    QVERIFY(!page.saveCurrentTheme(&error));
+    QCOMPARE(mgr.findTheme(first)->author, QStringLiteral("somebody else"));
     ui::initializeTheme(qApp, nullptr);
 }
 

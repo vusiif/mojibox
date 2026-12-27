@@ -173,7 +173,7 @@ std::optional<Encoding> TextFileRecoveryPage::forcedEncoding() const {
 Encoding TextFileRecoveryPage::outputEncoding() const { return static_cast<Encoding>(m_output->currentData().toInt()); }
 bool TextFileRecoveryPage::lossyTop() const { return !m_result.candidates.isEmpty() && lossy(m_result.candidates.first()); }
 void TextFileRecoveryPage::openFile(const QString& path) {
-    if (path.isEmpty() || m_analyzing || m_exporting) return;
+    if (path.isEmpty() || busy()) return;
     m_ai->reset(); m_reopen.reset();
     m_resetOutput = m_path != path || m_result.bytes.isEmpty();
     m_path = path; m_result = {}; m_found.reset(); m_savedPath.clear(); m_saveError.clear();
@@ -272,7 +272,6 @@ void TextFileRecoveryPage::refresh() {
     const int selected = m_workspace->selected();
     const bool local = selected >= 0 && selected < m_result.candidates.size();
     m_report->setReport(busy ? DiagnosticReport{} : DiagnosticReport::file(m_result, local ? selected : m_result.candidates.isEmpty() ? -1 : 0));
-    m_open->setEnabled(!busy); m_other->setEnabled(!busy); m_source->setEnabled(!busy); m_analyze->setEnabled(!busy && !m_path.isEmpty());
     updateSave();
     m_output->setEnabled(!busy); m_newlines->setEnabled(!busy);
     const bool supportsBom = !ByteEncodingAnalyzer::bom(outputEncoding()).isEmpty();
@@ -298,6 +297,9 @@ void TextFileRecoveryPage::refresh() {
 }
 void TextFileRecoveryPage::updateSave() {
     const bool busy = m_analyzing || m_exporting;
+    // Another file would throw away what the AI is doing: cancel it first.
+    const bool open = !this->busy();
+    m_open->setEnabled(open); m_other->setEnabled(open); m_source->setEnabled(open); m_analyze->setEnabled(open && !m_path.isEmpty());
     const int selected = m_workspace->selected();
     // A copy holds the checked text only: wait while provisional characters are on show.
     const bool ready = !busy && ((selected >= 0 && selected < m_result.candidates.size())
@@ -355,7 +357,7 @@ void TextFileRecoveryPage::showSelection() {
     updateAiControls();
 }
 void TextFileRecoveryPage::requestAi() {
-    if (m_analyzing || m_result.candidates.isEmpty() || m_ai->busy()) return;
+    if (busy() || m_result.candidates.isEmpty()) return;
     m_savedPath.clear(); m_saveError.clear();
     if (lossyTop()) {
         m_ai->refine(m_result.candidates.first().lossy);
@@ -413,11 +415,11 @@ void TextFileRecoveryPage::updateAiControls() {
     arrange();
 }
 void TextFileRecoveryPage::dragEnterEvent(QDragEnterEvent* event) {
-    if (!singleFile(event->mimeData()).isEmpty()) event->acceptProposedAction();
+    if (!busy() && !singleFile(event->mimeData()).isEmpty()) event->acceptProposedAction();
 }
 void TextFileRecoveryPage::dropEvent(QDropEvent* event) {
     const auto path = singleFile(event->mimeData());
-    if (path.isEmpty()) return;
+    if (path.isEmpty() || busy()) return;
     event->acceptProposedAction();
     openFile(path);
 }

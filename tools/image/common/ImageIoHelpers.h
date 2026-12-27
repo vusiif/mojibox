@@ -23,6 +23,8 @@ SaveStatus saveImageNewOnly(const QImage& image, const QString& path, const char
 
 /// Decodes and scales an image preview to fit within maxSize while preserving aspect ratio.
 QPixmap loadScaledPreview(const QString& path, const QSize& maxSize);
+// The same for a thread other than that of the windows.
+QImage loadScaledImage(const QString& path, const QSize& maxSize);
 
 /// Scales image to cover size and keeps its middle part. Only what will be visible is scaled, however long the image is.
 QImage scaledToCover(const QImage& image, const QSize& size);

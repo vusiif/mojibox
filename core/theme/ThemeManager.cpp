@@ -155,6 +155,14 @@ bool writeDirAtomically(const QString& rootDirPath,
         }
     }
 
+    // Only a theme that loads again may take the place of the old one: assets kept from
+    // before can push the new one over the limits.
+    if (const auto written = ThemePackage::inspectDirectory(stagingCanon); !written.ok) {
+        QDir(stagingDirPath).removeRecursively();
+        if (error) *error = written.error;
+        return false;
+    }
+
     QDir rootMover(rootCanon);
     const bool hadTarget = QFileInfo::exists(targetDirPath);
     if (hadTarget) {
@@ -290,6 +298,10 @@ void ThemeManager::loadAll() {
 
     if (!loadedIds.contains(m_activeThemeId)) {
         m_activeThemeId = QStringLiteral("classic");
+        m_activeAccentId.clear();
+    }
+    if (const auto active = findTheme(m_activeThemeId); active && !m_activeAccentId.isEmpty()
+        && std::none_of(active->accents.cbegin(), active->accents.cend(), [this](const auto& accent) { return accent.id == m_activeAccentId; })) {
         m_activeAccentId.clear();
     }
 }
@@ -444,9 +456,14 @@ QString ThemeManager::effectiveOverrideQss(bool dark) const {
 void ThemeManager::reload() {
     const QString prevActiveId = m_activeThemeId;
     const QString prevAccentId = m_activeAccentId;
+    const auto previous = findTheme(m_activeThemeId);
     loadAll();
     emit themesChanged();
-    if (!m_previewTheme.has_value() && (prevActiveId != m_activeThemeId || prevAccentId != m_activeAccentId)) {
+    // The same ID can come back with other colors, after an import over the theme for example.
+    const auto current = findTheme(m_activeThemeId);
+    const bool contentChanged = previous && current
+        && (previous->toJson() != current->toJson() || previous->overrideQss != current->overrideQss);
+    if (!m_previewTheme.has_value() && (contentChanged || prevActiveId != m_activeThemeId || prevAccentId != m_activeAccentId)) {
         emit activeThemeChanged();
     }
 }
@@ -491,7 +508,9 @@ bool ThemeManager::saveUserTheme(const ThemeManifest& manifest, QString* error) 
         const auto dirPkg = ThemePackage::inspectDirectory(existing->sourceDir);
         if (dirPkg.ok) {
             for (auto it = dirPkg.files.cbegin(); it != dirPkg.files.cend(); ++it) {
-                if (it.key() != QLatin1String("theme.json") && it.key() != QLatin1String("override.qss")) {
+                // Windows would write "Override.qss" over the new "override.qss".
+                if (it.key().compare(QLatin1String("theme.json"), Qt::CaseInsensitive) != 0
+                    && it.key().compare(QLatin1String("override.qss"), Qt::CaseInsensitive) != 0) {
                     files.insert(it.key(), it.value());
                 }
             }

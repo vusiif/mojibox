@@ -296,14 +296,14 @@ void BatchFileRecoveryPage::refreshRows() {
         auto* detected = parent ? parent->child(row, 1) : m_view.model->item(row, 1);
         auto* action = parent ? parent->child(row, 2) : m_view.model->item(row, 2);
         if (m_rows[i]->isCheckable()) m_rows[i]->setCheckState(e.convert ? Qt::Checked : Qt::Unchecked);
-        m_rows[i]->setToolTip(e.relativePath);
+        m_rows[i]->setToolTip(ui::plainToolTip(e.relativePath));
         if (detected) {
             detected->setText(stateLabel(e));
-            detected->setToolTip(detected->text());
+            detected->setToolTip(ui::plainToolTip(detected->text()));
         }
         if (action) {
             action->setText(actionLabel(e));
-            action->setToolTip(action->text());
+            action->setToolTip(ui::plainToolTip(action->text()));
         }
     }
     m_updatingModel = false;

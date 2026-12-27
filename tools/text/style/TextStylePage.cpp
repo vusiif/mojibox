@@ -350,7 +350,7 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
         m_aiTimer.stop(); if(m_aiRevision!=m_revision) { refresh(); return; }
         const auto parsed = parseAiReply(reply.json, std::max<int>(1, restoring() && m_success ? m_restored.candidates.size() : 1));
         if (!parsed) { m_aiMessage = tr("The AI response was empty or did not match the required JSON format. Try another model."); refresh(); return; }
-        m_aiReply = *parsed;
+        if (!parsed->text.isEmpty()) m_aiReply = *parsed;
         if (parsed->selectedCandidate >= 0 && restoring() && m_success && parsed->selectedCandidate < m_restored.candidates.size()) {
             m_selectedRestore = parsed->selectedCandidate;
         }
@@ -366,7 +366,11 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     connect(m_aiService,&ai::AiService::cancelled,this,[this] { m_aiTimer.stop(); if(m_aiRevision==m_revision) m_aiMessage=tr("AI request cancelled."); refresh(); });
     connect(m_aiService,&ai::AiService::progress,this,[this](const bool thinking,const int characters) { m_aiThinking=thinking; m_aiCharacters=characters; refreshAi(); });
     m_aiTimer.setInterval(500); connect(&m_aiTimer,&QTimer::timeout,this,&TextStylePage::refreshAi);
-    if(m_settings) connect(m_settings,&AppSettings::aiConfigurationChanged,this,[this] { invalidate(); });
+    if(m_settings) connect(m_settings,&AppSettings::aiConfigurationChanged,this,[this] {
+        // Results that are there already do not depend on the configuration.
+        if(m_aiService->isBusy()) m_aiService->cancel();
+        refresh();
+    });
     syncGroupCheckboxes();
     retranslate();
 }
@@ -541,7 +545,7 @@ void TextStylePage::refresh() {
         vb->setEnabled(has && !busy());
         if (has) {
             vb->setText(compactPreview(m_variants[i].output));
-            vb->setToolTip(m_variants[i].output);
+            vb->setToolTip(ui::plainToolTip(m_variants[i].output));
         }
     }
     for(int i=0;i<5;++i) { auto* b=m_restoreChoices[i]; b->setEnabled(m_success && i<m_restored.candidates.size()); selection(b,!m_showAi && i==m_selectedRestore && m_success);
@@ -549,7 +553,7 @@ void TextStylePage::refresh() {
         b->setText(i==0 ? tr("Keep uncertain") : i<m_restored.candidates.size() && m_restored.candidates[i]==Engine::normalize(input) ? tr("Original") : tr("Candidate %1").arg(i+1)); }
     QStringList ambiguityHints;
     for(const auto& entry : m_restored.ambiguities) { const auto a=entry.toObject(); QStringList choices; for(const auto& c:a["sources"].toArray()) choices.append(c.toString()); ambiguityHints.append(a["text"].toString()+" → "+choices.join(" / ")); }
-    m_frame->status()->setToolTip(ambiguityHints.join('\n'));
+    m_frame->status()->setToolTip(ui::plainToolTip(ambiguityHints.join('\n')));
     m_views->button(0)->setEnabled(m_success); m_views->button(1)->setEnabled(!m_aiReply.text.isEmpty());
     m_views->setVisible(!m_aiReply.text.isEmpty()); m_views->setCurrent(m_showAi ? 1 : 0);
     m_outputPane.title->setText(m_showAi ? tr("AI suggestion") : restoring() ? tr("Restoration candidate") : tr("Styled text"));
@@ -622,7 +626,7 @@ void TextStylePage::showOutput() {
 void TextStylePage::runAi() {
     if(busy() || !m_settings || inputText().isEmpty()) return;
     const auto& loaded = currentStyle();
-    m_aiReply={}; m_showAi=false; m_aiMessage.clear(); showOutput(); m_aiRevision=m_revision;
+    m_aiMessage.clear(); m_aiRevision=m_revision;  // an earlier suggestion stays until there is a new one
     QJsonArray candidates;
     if(m_success && restoring()) for(const auto& text:m_restored.candidates) candidates.append(QJsonObject{{"text",text}});
     else if(m_success) candidates.append(QJsonObject{{"text",m_result.output}});

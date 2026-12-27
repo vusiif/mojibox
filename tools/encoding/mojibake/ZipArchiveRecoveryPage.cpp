@@ -266,10 +266,10 @@ void ZipArchiveRecoveryPage::refreshPlan() {
         auto* statusItem = parent ? parent->child(row, 2) : m_view.model->item(row, 2);
         auto* sizeItem = parent ? parent->child(row, 3) : m_view.model->item(row, 3);
         m_rows[i]->setText(e.selectedName);
-        m_rows[i]->setToolTip(validation.paths[i]);
+        m_rows[i]->setToolTip(ui::plainToolTip(validation.paths[i]));
         if (encItem) {
             encItem->setText(encodingLabel(e));
-            encItem->setToolTip(encItem->text());
+            encItem->setToolTip(ui::plainToolTip(encItem->text()));
         }
         if (statusItem) {
             QString st;
@@ -277,7 +277,7 @@ void ZipArchiveRecoveryPage::refreshPlan() {
             else if (e.issue == ZipEntryIssue::Symlink) st = tr("Ignored (symlink)");
             else st = e.directory ? tr("Create folder") : tr("Ready");
             statusItem->setText(st);
-            statusItem->setToolTip(st);
+            statusItem->setToolTip(ui::plainToolTip(st));
         }
         if (sizeItem) {
             sizeItem->setText(e.directory ? tr("Folder") : formatSize(e.uncompressedSize));

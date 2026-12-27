@@ -2,9 +2,12 @@
 
 #include "tool/ToolPage.h"
 #include "PhantomTypes.h"
+#include "LatestJob.h"
 #include "PictureControls.h"
 #include "ToolFrame.h"
 #include <QImage>
+#include <functional>
+#include <optional>
 
 class ElaPushButton;
 class QTimer;
@@ -46,6 +49,12 @@ private:
     void loadImage(const QString& path, bool hidden);
     void settingChanged();
     void refreshHint();
+    void showResult(const PhantomResult& result);
+    void applyTune(const MirageTuneParams& tune);
+    // The picture is there or on its way, and follows changes.
+    bool following() const { return !m_phantomImg.isNull() || m_job.busy(); }
+    // Makes the newest picture first when it is not there yet.
+    bool waitFor(std::function<void()> action);
 
     ui::ToolFrame* m_frame{nullptr};
     ui::Pane m_effect;
@@ -76,6 +85,9 @@ private:
     // Waits for the settings to rest before making the picture again.
     QTimer* m_updateTimer{nullptr};
     int m_fadeDirection{3};
+    std::function<void()> m_then;  // to save or copy, once the picture is ready
+    image_common::LatestJob<PhantomResult> m_job;
+    image_common::LatestJob<std::optional<MirageTuneParams>> m_tuneJob;
 };
 
 } // namespace phantom

@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include "ExifTypes.h"
 #include <QByteArray>
 #include <QString>
@@ -21,8 +22,10 @@ public:
     // Strip metadata from in-memory byte buffer
     static QPair<QByteArray, QStringList> stripData(const QByteArray& inputData, const QString& format);
 
-    // Batch strip a list of files into a target directory
-    static QList<StripResult> batchStrip(const QStringList& filePaths, const QString& outputDir);
+    // Batch strip a list of files into a target directory. After a cancel the list ends with
+    // the last file that was handled.
+    static QList<StripResult> batchStrip(const QStringList& filePaths, const QString& outputDir,
+                                         const std::atomic_bool* cancel = nullptr, std::atomic_int* handled = nullptr);
 };
 
 } // namespace exif_tool
