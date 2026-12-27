@@ -1,18 +1,43 @@
+<div align="center">
+
 # Mojibox
 
-**English** | [简体中文](README.zh-CN.md)
+**Garbled text? Paste it in, get it back.**
 
-**A local-first Windows toolbox that rescues garbled text.** The name is *mojibake* + *toolbox*; in Chinese it is **拾遗匣**, a box for what was lost.
+A portable Windows toolbox for broken text, files, file names and ZIP archives,<br>with 30 more everyday tools inside.
 
-Mojibox repairs broken text, files, filenames and ZIP archives, and brings 30 more everyday tools along: **31 tools across 9 categories**, built with Qt 6 / C++20 and ElaWidgetTools. No installer: a ~26 MiB **Windows x64** ZIP with Qt and MSVC runtimes bundled. Settings are kept in your Windows user profile (registry and `%APPDATA%\Toolbox`), not in the program folder.
+[**Download for Windows x64**](https://github.com/vusiif/mojibox/releases/latest) · [All 31 tools](#built-in-tools-at-a-glance-31-tools--9-categories) · [简体中文](README.zh-CN.md)
 
-> Mojibox was called *Toolbox* before. Settings, API keys, themes and repair history from earlier versions are kept.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/repair-en-dark.png">
+  <img src="docs/images/repair-en-light.png" alt="Mojibox turns a garbled sentence back into readable text and marks the best of several candidates" width="820">
+</picture>
 
-> **Download**: Grab the latest portable ZIP from [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases), extract, and run `Mojibox.exe`.
+</div>
+
+| You have | Mojibox gives you |
+|---|---|
+| `The cafÃ© in ZÃ¼rich serves crÃ¨me brÃ»lÃ©e.` | `The café in Zürich serves crème brûlée.` |
+| `鎷鹃仐锛氭崱鍥為仐澶辩殑鏂囧瓧` | `拾遗：捡回遗失的文字` |
+
+- **Knows how it broke.** Tries UTF-8, GBK, Big5, Shift-JIS, EUC-KR and more, ranks the results and shows each step.
+- **Works offline.** Repair runs on your PC. AI help is optional, uses your own API key and only runs when you click it.
+- **Safe with your files.** Repaired files are written as new copies; the originals are never overwritten.
+
+Unzip and run `Mojibox.exe`: about 26 MiB, no installer. The program is not code-signed, so Windows SmartScreen may ask before the first start.
 
 ---
 
 ## Built-in Tools at a Glance (31 Tools · 9 Categories)
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-en-dark.png">
+  <img src="docs/images/home-en-light.png" alt="The home page lists every tool by category" width="820">
+</picture>
+
+</div>
 
 ### Text and Encoding
 | Tool | What it does |
@@ -163,6 +188,14 @@ third_party/     Vendored ElaWidgetTools, SarasaFixedSC font and base64.hpp
 ```
 
 Ela owns navigation selection and the page stack; lazy wrappers instantiate each tool page on demand, and language/theme changes refresh existing controls live. MSVC builds use `cmake/Invoke-Msvc.cmd` to emit UTF-8 diagnostics and detect localized `/showIncludes` prefixes cleanly.
+
+---
+
+## About the name and your data
+
+*Mojibox* is *mojibake* + *toolbox*. In Chinese it is **拾遗匣**, a box for what was lost. It was called *Toolbox* before; settings, API keys, themes and repair history from earlier versions are kept.
+
+Settings are stored in your Windows user profile (registry and `%APPDATA%\Toolbox`), not in the program folder. The app is built with Qt 6 / C++20 and ElaWidgetTools.
 
 ---
 

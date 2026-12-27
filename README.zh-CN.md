@@ -1,18 +1,43 @@
+<div align="center">
+
 # 拾遗匣 Mojibox
 
-[English](README.md) | **简体中文**
+**乱码贴进来，原文捡回去。**
 
-**把乱码捡回来的 Windows 离线工具箱。**“拾遗”是捡回遗失的东西；英文名 Mojibox 取自 mojibake（乱码）+ toolbox。
+修复乱码的文本、文件、文件名和 ZIP 压缩包，<br>另带 30 款日常小工具的 Windows 便携工具箱。
 
-拾遗匣能修复乱码的文本、文件、文件名和 ZIP 压缩包，另有 30 款日常小工具，共 **9 大分类、31 款**，基于 Qt 6 / C++20 与 ElaWidgetTools 构建。无需安装，解压约 26 MiB 的 **Windows x64** 压缩包即可运行（已内置 Qt 与 MSVC x64 运行库）。设置保存在当前 Windows 用户名下（注册表和 `%APPDATA%\Toolbox`），不在程序文件夹里。
+[**下载 Windows x64 版**](https://github.com/vusiif/mojibox/releases/latest) · [全部 31 款工具](#内置工具一览31-款工具--9-大分类) · [English](README.md)
 
-> 拾遗匣原名 Toolbox。旧版本的设置、API 密钥、主题和修复历史都会保留。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/repair-zh-dark.png">
+  <img src="docs/images/repair-zh-light.png" alt="拾遗匣把一句乱码还原成原文，并在几个候选里标出推荐结果" width="820">
+</picture>
 
-> **立即下载**：前往 [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases) 下载最新版 Windows x64 便携包，解压后双击 `Mojibox.exe` 即可使用。
+</div>
+
+| 你手里的 | 拾遗匣还给你的 |
+|---|---|
+| `鎷鹃仐锛氭崱鍥為仐澶辩殑鏂囧瓧` | `拾遗：捡回遗失的文字` |
+| `The cafÃ© in ZÃ¼rich serves crÃ¨me brÃ»lÃ©e.` | `The café in Zürich serves crème brûlée.` |
+
+- **看得出是怎么坏的**：逐一尝试 UTF-8、GBK、Big5、Shift-JIS、EUC-KR 等编码，给结果排序，并列出每一步还原过程。
+- **离线就能用**：修复在你自己的电脑上完成。AI 只是可选帮手，用你自己的 API 密钥，点了才会联网。
+- **不动你的原件**：修好的文件一律另存为新文件，绝不覆盖原文件。
+
+解压后运行 `Mojibox.exe` 即可，约 26 MiB，无需安装。程序没有代码签名，首次启动时 Windows SmartScreen 可能会询问。
 
 ---
 
 ## 内置工具一览（31 款工具 · 9 大分类）
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-zh-dark.png">
+  <img src="docs/images/home-zh-light.png" alt="主页按分类列出全部工具" width="820">
+</picture>
+
+</div>
 
 ### 文本与编码
 | 工具名称 | 功能简介 |
@@ -137,6 +162,14 @@ translations/    简体中文与繁体中文 Qt 翻译源文件
 tests/           51 套单元、乱码语料库、性能基准与原生 Windows UI 回归测试
 third_party/     内置 ElaWidgetTools、Sarasa Fixed SC 字体与 base64.hpp
 ```
+
+---
+
+## 名字与数据
+
+“拾遗”是捡回遗失的东西；英文名 *Mojibox* 取自 mojibake（乱码）+ toolbox。它原名 Toolbox，旧版本的设置、API 密钥、主题和修复历史都会保留。
+
+设置保存在当前 Windows 用户名下（注册表和 `%APPDATA%\Toolbox`），不在程序文件夹里。程序基于 Qt 6 / C++20 与 ElaWidgetTools 构建。
 
 ---
 

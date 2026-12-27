@@ -158,6 +158,8 @@ try {
 
     $packageDocs = Join-Path $package 'docs'
     New-Item -ItemType Directory -Path $packageDocs -Force | Out-Null
+    # The READMEs show these pictures.
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/images') -Destination $packageDocs -Recurse
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/File-Recovery-Testing.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Filename-Recovery-Testing.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Clipboard-Testing.md') -Destination $packageDocs
