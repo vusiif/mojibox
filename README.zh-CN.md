@@ -1,14 +1,18 @@
-# Toolbox 桌面工具箱
+# 拾遗匣 Mojibox
 
 [English](README.md) | **简体中文**
 
-一款基于 Qt 6 / C++20 与 ElaWidgetTools 构建的 **Windows x64 便携桌面工具箱**，内置 **9 大分类、28 款实用工具**。本地优先、无需安装、不写注册表，解压约 26 MiB 独立压缩包即可直接运行（已内置 Qt 与 MSVC x64 运行库）。
+**把乱码捡回来的 Windows 离线工具箱。**“拾遗”是捡回遗失的东西；英文名 Mojibox 取自 mojibake（乱码）+ toolbox。
 
-> **立即下载**：前往 [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases) 下载最新版 Windows x64 便携包，解压后双击 `Toolbox.exe` 即可使用。
+拾遗匣能修复乱码的文本、文件、文件名和 ZIP 压缩包，另有 30 款日常小工具，共 **9 大分类、31 款**，基于 Qt 6 / C++20 与 ElaWidgetTools 构建。无需安装，解压约 26 MiB 的 **Windows x64** 压缩包即可运行（已内置 Qt 与 MSVC x64 运行库）。设置保存在当前 Windows 用户名下（注册表和 `%APPDATA%\Toolbox`），不在程序文件夹里。
+
+> 拾遗匣原名 Toolbox。旧版本的设置、API 密钥、主题和修复历史都会保留。
+
+> **立即下载**：前往 [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases) 下载最新版 Windows x64 便携包，解压后双击 `Mojibox.exe` 即可使用。
 
 ---
 
-## 内置工具一览（28 款工具 · 9 大分类）
+## 内置工具一览（31 款工具 · 9 大分类）
 
 ### 文本与编码
 | 工具名称 | 功能简介 |
@@ -45,6 +49,7 @@
 | **素数与分解** | 大整数素性判定与质因数分解。 |
 | **多项式求解** | 求解一元二次、三次、四次方程的全部实根与复数根。 |
 | **矩阵计算** | 计算行列式、逆矩阵、行最简形（RREF）、秩、线性方程组与特征值。 |
+| **笔记计算器** | 像记笔记一样边写边算，支持变量、单位、日期与货币。 |
 
 ### 安全与校验
 | 工具名称 | 功能简介 |
@@ -62,6 +67,7 @@
 | **物理与电子工程** | **电路计算** | 计算欧姆定律、RC/RL/RLC 阻抗、谐振频率与分压网络。 |
 | **音频与语音** | **音色设计** | 在线定制语音音色，支持 WAV 校验、应用内播放/拖动进度与安全导出。 |
 | **休闲与趣味** | **掷骰子** | 投掷多面骰子表达式（如 `2d20+5`）并记录历史结果。 |
+| **休闲与趣味** | **进度条图鉴** | 32 款可以点、可以拖的进度条，选一款作为等待动画。 |
 
 ---
 
@@ -101,11 +107,11 @@
 $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:VCPKG_ROOT 'scripts/buildsystems/vcpkg.cmake'
 cmake --preset default
 cmake --build cmake-build-debug
-windeployqt cmake-build-debug/app/Toolbox.exe
+windeployqt cmake-build-debug/app/Mojibox.exe
 ctest --test-dir cmake-build-debug --output-on-failure
 ```
 
-一键编译 Release、运行全部 45 套自动化测试并生成 Windows x64 便携 ZIP 与 `.sha256`：
+一键编译 Release、运行全部 51 套自动化测试并生成 Windows x64 便携 ZIP 与 `.sha256`：
 
 ```powershell
 ./scripts/Package-Windows.ps1 -CMakePath cmake
@@ -116,7 +122,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 ## 项目结构
 
 ```text
-app/             应用生命周期、28 款工具注册与 ElaWindow 多壳层集成
+app/             应用生命周期、31 款工具注册与 ElaWindow 多壳层集成
 core/ai/         OpenAI 兼容 SSE 流式客户端、思考防死循环守卫与模型发现
 core/navigation/ 导航分组/排序配置、JSON 持久化与校验
 core/services/   AppSettings、Windows DPAPI 密钥加密与安全文件写入
@@ -124,11 +130,11 @@ core/theme/      声明式 UI 主题引擎、WCAG 色彩数学与 .tbtheme 安�
 core/text/       共享 ZhWordLm 词频前缀树与文本工具
 core/tool/       工具描述符、注册表与页面生命周期
 ui/              可搜索首页、懒加载容器、设置页与统一 Ela 布局组件
-tools/           按分类组织的 27 款工具（encoding、text、image、speech、
+tools/           按分类组织的 31 款工具（encoding、text、image、speech、
                  security、dev、math、utility、physics、casual）
 resources/       内置火星文字典（styles/）与中文词频模型（charlm/zh_wordlm.bin）
-translations/    简体中文与繁体中文 Qt 翻译源文件（2,076 条全覆盖）
-tests/           45 套单元、乱码语料库、性能基准与原生 Windows UI 回归测试
+translations/    简体中文与繁体中文 Qt 翻译源文件
+tests/           51 套单元、乱码语料库、性能基准与原生 Windows UI 回归测试
 third_party/     内置 ElaWidgetTools、Sarasa Fixed SC 字体与 base64.hpp
 ```
 
@@ -136,7 +142,7 @@ third_party/     内置 ElaWidgetTools、Sarasa Fixed SC 字体与 base64.hpp
 
 ## 开源许可与第三方致谢
 
-Copyright (C) 2026 Toolbox contributors.
+Copyright (C) 2026 Mojibox contributors.
 
 本项目采用 **GNU General Public License v3.0 or later**（SPDX：`GPL-3.0-or-later`）开源，不提供任何担保，完整条款见 [LICENSE](LICENSE)。
 

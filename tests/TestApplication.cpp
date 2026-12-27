@@ -24,11 +24,26 @@ class TestApplication : public QObject {
 public:
     explicit TestApplication(Application& app) : m_app(app) {}
 private slots:
+    void newNameKeepsEarlierData();
     void registersAllToolsAndOpensPages();
     void namesAreShortAndTheSameEverywhere();
 private:
     Application& m_app;
 };
+
+void TestApplication::newNameKeepsEarlierData() {
+    // Themes, navigation and repair history live in a folder with this name since 0.1.
+    QCOMPARE(QCoreApplication::applicationName(), QStringLiteral("Toolbox"));
+    QVERIFY(QCoreApplication::organizationName().isEmpty());
+    const auto original = m_app.settings()->localePreference();
+    const std::pair<QString, QString> titles[] = {
+        {"en", "Mojibox"}, {"zh_CN", QStringLiteral("拾遗匣 Mojibox")}, {"zh_TW", QStringLiteral("拾遺匣 Mojibox")}};
+    for (const auto& [locale, title] : titles) {
+        QVERIFY(m_app.settings()->setLocale(locale));
+        QTRY_COMPARE(m_app.window()->windowTitle(), title);
+    }
+    QVERIFY(m_app.settings()->setLocale(original));
+}
 
 void TestApplication::registersAllToolsAndOpensPages() {
     auto* window = m_app.window();

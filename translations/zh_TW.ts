@@ -1590,6 +1590,10 @@
     <context>
         <name>MainWindow</name>
         <message>
+            <source>Mojibox</source>
+            <translation>拾遺匣 Mojibox</translation>
+        </message>
+        <message>
             <source>Work is still running</source>
             <translation>還有任務在進行</translation>
         </message>
@@ -1598,8 +1602,8 @@
             <translation>還有結果沒儲存</translation>
         </message>
         <message>
-            <source>If you close Toolbox now:</source>
-            <translation>現在關閉 Toolbox：</translation>
+            <source>If you close Mojibox now:</source>
+            <translation>現在關閉拾遺匣：</translation>
         </message>
         <message>
             <source>Keep going</source>
@@ -2896,8 +2900,8 @@
             <translation>匯入 UI 主題套件</translation>
         </message>
         <message>
-            <source>Toolbox Theme Packages (*.tbtheme *.zip)</source>
-            <translation>Toolbox 主題套件 (*.tbtheme *.zip)</translation>
+            <source>Mojibox Theme Packages (*.tbtheme *.zip)</source>
+            <translation>拾遺匣主題套件 (*.tbtheme *.zip)</translation>
         </message>
         <message>
             <source>Import failed: %1</source>
@@ -2932,8 +2936,8 @@
             <translation>匯出主題套件</translation>
         </message>
         <message>
-            <source>Toolbox Theme Package (*.tbtheme)</source>
-            <translation>Toolbox 主題套件 (*.tbtheme)</translation>
+            <source>Mojibox Theme Package (*.tbtheme)</source>
+            <translation>拾遺匣主題套件 (*.tbtheme)</translation>
         </message>
         <message>
             <source>Export failed: %1</source>
@@ -5704,10 +5708,10 @@ Starts at byte %2</source>
         </message>
         <message>
             <source>【System Notice】
-Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.
+Welcome to Mojibox! This release adds 《File Tree Generator》 and “Regex Assistant.
 Notice the opening double quote in this sentence is not closed.</source>
             <translation>【系統通知】
-歡迎使用 Toolbox！本版本新增了《檔案樹產生器》與“正規表示式助手。
+歡迎使用拾遺匣！本版本新增了《檔案樹產生器》與“正規表示式助手。
 注意這句話中的左雙引號沒有閉合。</translation>
         </message>
         <message>
@@ -10760,8 +10764,8 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>匯出主題套件</translation>
         </message>
         <message>
-            <source>Toolbox Theme Packages (*.tbtheme)</source>
-            <translation>Toolbox 主題套件 (*.tbtheme)</translation>
+            <source>Mojibox Theme Packages (*.tbtheme)</source>
+            <translation>拾遺匣主題套件 (*.tbtheme)</translation>
         </message>
         <message>
             <source>Export failed: %1</source>
@@ -11183,8 +11187,8 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
     <context>
         <name>HomeHeaderChrome</name>
         <message>
-            <source>Toolbox</source>
-            <translation>Toolbox 工具箱</translation>
+            <source>Mojibox</source>
+            <translation>拾遺匣 Mojibox</translation>
         </message>
         <message>
             <source>Theme Studio</source>
@@ -11438,7 +11442,7 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>正在使用</translation>
         </message>
         <message>
-            <source>Use in Toolbox</source>
+            <source>Use in Mojibox</source>
             <translation>用作等待動畫</translation>
         </message>
         <message>
@@ -11450,7 +11454,7 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>隨機使用</translation>
         </message>
         <message>
-            <source>%1 playful progress bars to click and drag. The one you choose is shown in Toolbox while you wait.</source>
+            <source>%1 playful progress bars to click and drag. The one you choose is shown in Mojibox while you wait.</source>
             <translation>%1 款可以點、可以拖的趣味進度條。選中的那款會在工具箱裡需要等待時顯示。</translation>
         </message>
         <message>

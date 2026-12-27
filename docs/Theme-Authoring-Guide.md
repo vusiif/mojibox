@@ -1,6 +1,6 @@
-# Toolbox UI Theme Authoring Guide (`.tbtheme` Schema v1)
+# Mojibox UI Theme Authoring Guide (`.tbtheme` Schema v1)
 
-Toolbox ships with **5 official built-in UI themes** powered by the exact same declarative engine available to community creators — each combining a distinct desktop shell skeleton, typography voice, button surface style, and Home dashboard layout:
+Mojibox ships with **5 official built-in UI themes** powered by the exact same declarative engine available to community creators — each combining a distinct desktop shell skeleton, typography voice, button surface style, and Home dashboard layout:
 
 | Theme ID | Display Name | Shell Layout | Default Home View | Typography / Buttons | Character |
 |---|---|---|---|---|---|

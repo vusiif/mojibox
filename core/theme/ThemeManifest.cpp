@@ -637,7 +637,7 @@ ThemeManifest ThemeManifest::builtinClassic() {
         {QStringLiteral("en"), QStringLiteral("Default balanced light and dark theme.")},
         {QStringLiteral("zh_CN"), QStringLiteral("默认的平衡浅色与深色主题。")},
     };
-    m.author = QStringLiteral("Toolbox");
+    m.author = QStringLiteral("Mojibox");
     m.version = QStringLiteral("1.0.0");
     m.minAppVersion = QStringLiteral("0.4.0");
     m.defaultMode = QStringLiteral("system");

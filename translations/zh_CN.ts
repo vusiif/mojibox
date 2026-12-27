@@ -1590,6 +1590,10 @@
     <context>
         <name>MainWindow</name>
         <message>
+            <source>Mojibox</source>
+            <translation>拾遗匣 Mojibox</translation>
+        </message>
+        <message>
             <source>Work is still running</source>
             <translation>还有任务在进行</translation>
         </message>
@@ -1598,8 +1602,8 @@
             <translation>还有结果没保存</translation>
         </message>
         <message>
-            <source>If you close Toolbox now:</source>
-            <translation>现在关闭 Toolbox：</translation>
+            <source>If you close Mojibox now:</source>
+            <translation>现在关闭拾遗匣：</translation>
         </message>
         <message>
             <source>Keep going</source>
@@ -2896,8 +2900,8 @@
             <translation>导入 UI 主题包</translation>
         </message>
         <message>
-            <source>Toolbox Theme Packages (*.tbtheme *.zip)</source>
-            <translation>Toolbox 主题包 (*.tbtheme *.zip)</translation>
+            <source>Mojibox Theme Packages (*.tbtheme *.zip)</source>
+            <translation>拾遗匣主题包 (*.tbtheme *.zip)</translation>
         </message>
         <message>
             <source>Import failed: %1</source>
@@ -2932,8 +2936,8 @@
             <translation>导出主题包</translation>
         </message>
         <message>
-            <source>Toolbox Theme Package (*.tbtheme)</source>
-            <translation>Toolbox 主题包 (*.tbtheme)</translation>
+            <source>Mojibox Theme Package (*.tbtheme)</source>
+            <translation>拾遗匣主题包 (*.tbtheme)</translation>
         </message>
         <message>
             <source>Export failed: %1</source>
@@ -5704,10 +5708,10 @@ Starts at byte %2</source>
         </message>
         <message>
             <source>【System Notice】
-Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.
+Welcome to Mojibox! This release adds 《File Tree Generator》 and “Regex Assistant.
 Notice the opening double quote in this sentence is not closed.</source>
             <translation>【系统通知】
-欢迎使用 Toolbox！本版本新增了《文件树生成器》和“正则助手。
+欢迎使用拾遗匣！本版本新增了《文件树生成器》和“正则助手。
 注意这句话中的左双引号没有闭合。</translation>
         </message>
         <message>
@@ -10760,8 +10764,8 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>导出主题包</translation>
         </message>
         <message>
-            <source>Toolbox Theme Packages (*.tbtheme)</source>
-            <translation>Toolbox 主题包 (*.tbtheme)</translation>
+            <source>Mojibox Theme Packages (*.tbtheme)</source>
+            <translation>拾遗匣主题包 (*.tbtheme)</translation>
         </message>
         <message>
             <source>Export failed: %1</source>
@@ -11183,8 +11187,8 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
     <context>
         <name>HomeHeaderChrome</name>
         <message>
-            <source>Toolbox</source>
-            <translation>Toolbox 工具箱</translation>
+            <source>Mojibox</source>
+            <translation>拾遗匣 Mojibox</translation>
         </message>
         <message>
             <source>Theme Studio</source>
@@ -11438,7 +11442,7 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>正在使用</translation>
         </message>
         <message>
-            <source>Use in Toolbox</source>
+            <source>Use in Mojibox</source>
             <translation>用作等待动画</translation>
         </message>
         <message>
@@ -11450,7 +11454,7 @@ Format V%3 %4  ·  AES-256-GCM  ·  PBKDF2-HMAC-SHA256, %5 iterations</source>
             <translation>随机使用</translation>
         </message>
         <message>
-            <source>%1 playful progress bars to click and drag. The one you choose is shown in Toolbox while you wait.</source>
+            <source>%1 playful progress bars to click and drag. The one you choose is shown in Mojibox while you wait.</source>
             <translation>%1 款可以点、可以拖的趣味进度条。选中的那款会在工具箱里需要等待时显示。</translation>
         </message>
         <message>

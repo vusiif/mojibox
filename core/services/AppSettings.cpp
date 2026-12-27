@@ -49,6 +49,7 @@ ElaThemeType::ThemeMode systemTheme()
 }
 std::unique_ptr<QSettings> AppSettings::openStore() const
 {
+    // The app was called Toolbox before Mojibox; the key stays so that settings and API keys are kept.
     return m_iniPath.isEmpty() ? std::make_unique<QSettings>("Toolbox", "Toolbox")
         : std::make_unique<QSettings>(m_iniPath, QSettings::IniFormat);
 }

@@ -7,11 +7,11 @@
     "zh_TW": "經典預設"
   },
   "description": {
-    "en": "The original Toolbox appearance with standard Fluent accents and balanced density.",
-    "zh_CN": "Toolbox 原始经典外观，保留标准 Fluent 蓝与均衡密度。",
-    "zh_TW": "Toolbox 原始經典外觀，保留標準 Fluent 藍與均衡密度。"
+    "en": "The original Mojibox appearance with standard Fluent accents and balanced density.",
+    "zh_CN": "拾遗匣原始经典外观，保留标准 Fluent 蓝与均衡密度。",
+    "zh_TW": "拾遺匣原始經典外觀，保留標準 Fluent 藍與均衡密度。"
   },
-  "author": "Toolbox Official",
+  "author": "Mojibox Official",
   "version": "1.0.0",
   "min_app_version": "0.4.0",
   "default_mode": "system",

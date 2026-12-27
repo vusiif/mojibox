@@ -78,7 +78,7 @@ try {
     $deployTool = Join-Path $QtBin 'windeployqt.exe'
     if (-not (Test-Path -LiteralPath $deployTool)) { throw "Missing $deployTool" }
     $qtVersion = (& (Join-Path $QtBin 'qtpaths.exe') -query QT_VERSION).Trim()
-    Write-Output "Packaging Toolbox $version ($Configuration) with Qt $qtVersion from $QtBin"
+    Write-Output "Packaging Mojibox $version ($Configuration) with Qt $qtVersion from $QtBin"
 
     if (-not $SkipBuild) {
         Invoke-Checked $CMakePath @('--build', '--preset', $preset, '--parallel', "$Jobs")
@@ -89,10 +89,10 @@ try {
     }
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $package = Join-Path $projectRoot "dist/Toolbox-$version-windows-x64-$configLower-$stamp"
+    $package = Join-Path $projectRoot "dist/Mojibox-$version-windows-x64-$configLower-$stamp"
     New-Item -ItemType Directory -Path $package -Force | Out-Null
 
-    $exePath = Join-Path $binaryDir 'app/Toolbox.exe'
+    $exePath = Join-Path $binaryDir 'app/Mojibox.exe'
     if (-not (Test-Path -LiteralPath $exePath)) {
         throw "Missing executable: $exePath"
     }
@@ -114,7 +114,7 @@ try {
         '--no-svg',
         '--exclude-plugins', 'ffmpegmediaplugin,qsvg,qsvgicon',
         '--translations', 'en,zh_CN,zh_TW',
-        (Join-Path $package 'Toolbox.exe')
+        (Join-Path $package 'Mojibox.exe')
     )
 
     if ($Configuration -eq 'Release') {
@@ -153,7 +153,7 @@ try {
     if (-not $commit) { $commit = 'unknown' }
     $dirtyOut = git -C $projectRoot status --porcelain --untracked-files=no 2>$null
     $dirty = if ($dirtyOut) { ' (uncommitted changes)' } else { '' }
-    "Toolbox $version ($Configuration)`ncommit: $commit$dirty`nqt: $qtVersion`nbuilt: $stamp" |
+    "Mojibox $version ($Configuration)`ncommit: $commit$dirty`nqt: $qtVersion`nbuilt: $stamp" |
         Set-Content -LiteralPath (Join-Path $package 'VERSION.txt') -Encoding utf8
 
     $packageDocs = Join-Path $package 'docs'

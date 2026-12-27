@@ -14,4 +14,5 @@ target_link_libraries(ToolboxAppLib PUBLIC ToolboxShell ${toolbox_tool_targets})
 target_compile_definitions(ToolboxAppLib PRIVATE TOOLBOX_VERSION="${PROJECT_VERSION}")
 
 add_executable(Toolbox WIN32 main.cpp)
+set_target_properties(Toolbox PROPERTIES OUTPUT_NAME Mojibox)
 target_link_libraries(Toolbox PRIVATE ToolboxAppLib)

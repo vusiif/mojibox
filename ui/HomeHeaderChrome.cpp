@@ -41,7 +41,7 @@ void HomeHeaderChrome::setToolCount(const int count)
 
 void HomeHeaderChrome::retranslate()
 {
-    m_title->setText(tr("Toolbox"));
+    m_title->setText(tr("Mojibox"));
     m_studioBtn->setText(tr("Theme Studio"));
     setToolCount(m_toolCount);
 }

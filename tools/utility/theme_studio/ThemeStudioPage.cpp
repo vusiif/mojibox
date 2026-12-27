@@ -143,7 +143,7 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     connect(m_exportBtn, &ElaPushButton::clicked, this, [this] {
         const QString defaultFile = m_draft.id + QStringLiteral(".tbtheme");
         const QString path = QFileDialog::getSaveFileName(
-            this, tr("Export Theme Package"), defaultFile, tr("Toolbox Theme Packages (*.tbtheme)"));
+            this, tr("Export Theme Package"), defaultFile, tr("Mojibox Theme Packages (*.tbtheme)"));
         if (path.isEmpty()) return;
         QString err;
         if (!exportCurrentThemeToPath(path, &err)) {
@@ -167,7 +167,7 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
         {QStringLiteral("zh_CN"), QStringLiteral("我的自定义主题")},
         {QStringLiteral("zh_TW"), QStringLiteral("我的自訂主題")},
     };
-    starter.description = {{QStringLiteral("en"), QStringLiteral("Created with Toolbox Theme Studio.")}};
+    starter.description = {{QStringLiteral("en"), QStringLiteral("Created with Mojibox Theme Studio.")}};
     makeUnique(starter);
     loadDraft(starter);
     showPart(0);
@@ -242,7 +242,7 @@ void ThemeStudioPage::loadTemplateById(const QString& templateId)
         m.builtIn = false;
         m.sourceDir.clear();
         m.name = {{QStringLiteral("en"), QStringLiteral("My Custom Theme")}};
-        m.description = {{QStringLiteral("en"), QStringLiteral("Created with Toolbox Theme Studio.")}};
+        m.description = {{QStringLiteral("en"), QStringLiteral("Created with Mojibox Theme Studio.")}};
         makeUnique(m);
         loadDraft(m);
         setStatus(tr("Loaded blank starter template."));

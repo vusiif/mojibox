@@ -68,7 +68,7 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     m_railDrawerUserExpanded = m_settings.railDrawerExpanded();
 
     setObjectName("toolboxWindow");
-    setWindowTitle("Toolbox");
+    setWindowTitle(tr("Mojibox"));
     setWindowIcon(ui::appIcon());
     resize(1000, 700);
     setMinimumSize(640, 480);
@@ -89,7 +89,7 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     auto* last = box && box->count() > 0 ? box->itemAt(box->count() - 1) : nullptr;
     auto* right = last ? qobject_cast<QHBoxLayout*>(last->layout()) : nullptr;
     if (auto* first = right && right->count() > 1 ? right->itemAt(0) : nullptr; first && first->layout()) right->insertLayout(1, right->takeAt(0)->layout());
-    else qWarning("Toolbox: ElaAppBar layout changed; keeping the default title bar button order.");
+    else qWarning("Mojibox: ElaAppBar layout changed; keeping the default title bar button order.");
 
     if (bar) {
         connect(bar, &ElaAppBar::navigationButtonClicked, this, [this] {
@@ -562,6 +562,7 @@ QString MainWindow::groupKey(const QString& id) const { return m_groupKeys.value
 
 void MainWindow::retranslate()
 {
+    setWindowTitle(tr("Mojibox"));
     if (const auto homeKey = pageKey("home"); !homeKey.isEmpty()) setNavigationNodeTitle(homeKey, tr("Home"));
     setNavigationNodeTitle(pageKey("settings"), tr("Settings"));
     for (auto it = m_groupNames.cbegin(); it != m_groupNames.cend(); ++it)
@@ -665,7 +666,7 @@ bool MainWindow::mayClose()
         layout->addWidget(label);
         return label;
     };
-    line(tr("If you close Toolbox now:"), ui::kBodySize, ui::Tone::Primary);
+    line(tr("If you close Mojibox now:"), ui::kBodySize, ui::Tone::Primary);
     line(lines.join('\n'), ui::kBodySize, ui::Tone::Primary)->setObjectName("closeDialogLosses");
     layout->addSpacing(6);
     auto* buttons = new QHBoxLayout;

@@ -1,14 +1,18 @@
-# Toolbox
+# Mojibox
 
 **English** | [简体中文](README.zh-CN.md)
 
-A portable **Windows x64** desktop utility suite (**28 tools across 9 categories**) built with Qt 6 / C++20 and ElaWidgetTools. Local-first, zero installer, ~26 MiB standalone ZIP with Qt and MSVC runtimes bundled.
+**A local-first Windows toolbox that rescues garbled text.** The name is *mojibake* + *toolbox*; in Chinese it is **拾遗匣**, a box for what was lost.
 
-> **Download**: Grab the latest portable ZIP from [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases), extract, and run `Toolbox.exe`.
+Mojibox repairs broken text, files, filenames and ZIP archives, and brings 30 more everyday tools along: **31 tools across 9 categories**, built with Qt 6 / C++20 and ElaWidgetTools. No installer: a ~26 MiB **Windows x64** ZIP with Qt and MSVC runtimes bundled. Settings are kept in your Windows user profile (registry and `%APPDATA%\Toolbox`), not in the program folder.
+
+> Mojibox was called *Toolbox* before. Settings, API keys, themes and repair history from earlier versions are kept.
+
+> **Download**: Grab the latest portable ZIP from [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases), extract, and run `Mojibox.exe`.
 
 ---
 
-## Built-in Tools at a Glance (28 Tools · 9 Categories)
+## Built-in Tools at a Glance (31 Tools · 9 Categories)
 
 ### Text and Encoding
 | Tool | What it does |
@@ -45,6 +49,7 @@ A portable **Windows x64** desktop utility suite (**28 tools across 9 categories
 | **Prime Factorization** | Primality testing and large integer factorization. |
 | **Polynomial Equation Solver** | Solve quadratic, cubic, and quartic equations with exact real and complex roots. |
 | **Matrix Analysis & Solver** | Compute determinants, inverses, RREF, rank, linear systems, and eigenvalues. |
+| **Note Calculator** | Notebook-style live calculator with variables, units, dates, and currencies. |
 
 ### Security & Checksum
 | Tool | What it does |
@@ -62,6 +67,7 @@ A portable **Windows x64** desktop utility suite (**28 tools across 9 categories
 | **Physics & Electronics** | **Circuit & Impedance** | Calculate Ohm's law, RC/RL/RLC impedance, resonance frequency, and dividers. |
 | **Audio & Speech** | **Voice Designer** | Online custom voice timbre design, WAV validation, playback/seek, and safe export. |
 | **Casual & Utility** | **Dice Roller** | Roll polyhedral dice formulas (`2d20+5`, etc.) with roll history. |
+| **Casual & Utility** | **Fun Progress Gallery** | Play with 32 animated progress bars and pick the one shown while you wait. |
 
 ---
 
@@ -124,7 +130,7 @@ On first configure, CMake picks the Qt kit in this order:
 $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:VCPKG_ROOT 'scripts/buildsystems/vcpkg.cmake'
 cmake --preset default
 cmake --build cmake-build-debug
-windeployqt cmake-build-debug/app/Toolbox.exe
+windeployqt cmake-build-debug/app/Mojibox.exe
 ctest --test-dir cmake-build-debug --output-on-failure
 ```
 
@@ -134,7 +140,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 ./scripts/Package-Windows.ps1 -CMakePath cmake
 ```
 
-The script reads the version from `CMakeLists.txt`, runs Release build + CTest, deploys Qt and MSVC x64 CRT DLLs, writes `VERSION.txt`, and produces `dist/Toolbox-<version>-windows-x64-release-<stamp>.zip` alongside its `.sha256`. Pass `-SkipArchive` to keep older builds in `dist/` locally, or `-LocalOnly` to prune without uploading to the `dist-archive` prerelease (`./scripts/Archive-Old-Dist.ps1 -PlanOnly` to inspect retention).
+The script reads the version from `CMakeLists.txt`, runs Release build + CTest, deploys Qt and MSVC x64 CRT DLLs, writes `VERSION.txt`, and produces `dist/Mojibox-<version>-windows-x64-release-<stamp>.zip` alongside its `.sha256`. Pass `-SkipArchive` to keep older builds in `dist/` locally, or `-LocalOnly` to prune without uploading to the `dist-archive` prerelease (`./scripts/Archive-Old-Dist.ps1 -PlanOnly` to inspect retention).
 
 ---
 
@@ -148,11 +154,11 @@ core/services/   AppSettings, DPAPI key protection and safe file I/O helpers
 core/text/       Shared ZhWordLm trie loader and text utilities
 core/tool/       Tool descriptors, registry and page lifecycle
 ui/              HomePage, LazyToolPage, SettingsPage and shared Ela layout helpers
-tools/           27 tools grouped by category (encoding, text, image, speech,
+tools/           31 tools grouped by category (encoding, text, image, speech,
                  security, dev, math, utility, physics, casual)
 resources/       Built-in style dictionaries (styles/) and zh_wordlm.bin (charlm/)
 translations/    Simplified and Traditional Chinese Qt translation sources
-tests/           45 unit, corpus, benchmark and native Windows UI regression suites
+tests/           51 unit, corpus, benchmark and native Windows UI regression suites
 third_party/     Vendored ElaWidgetTools, SarasaFixedSC font and base64.hpp
 ```
 
@@ -162,9 +168,9 @@ Ela owns navigation selection and the page stack; lazy wrappers instantiate each
 
 ## Third-Party Software & License
 
-Copyright (C) 2026 Toolbox contributors.
+Copyright (C) 2026 Mojibox contributors.
 
-Toolbox is free software licensed under the **GNU General Public License v3.0 or later** (SPDX: `GPL-3.0-or-later`). Distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
+Mojibox is free software licensed under the **GNU General Public License v3.0 or later** (SPDX: `GPL-3.0-or-later`). Distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
 
 Bundled third-party components keep their own licenses:
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools) (MIT, linked statically from `third_party/ElaWidgetTools-main/ElaWidgetTools` with local navigation/animation lifetime fixes; uses Qt Widgets private APIs, so rebuild together when upgrading Qt)

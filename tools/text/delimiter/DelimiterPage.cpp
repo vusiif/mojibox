@@ -201,7 +201,7 @@ QString DelimiterPage::sample(const int index)
                   "    return result;\n"
                   "}");
     return tr("【System Notice】\n"
-              "Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.\n"
+              "Welcome to Mojibox! This release adds 《File Tree Generator》 and “Regex Assistant.\n"
               "Notice the opening double quote in this sentence is not closed.");
 }
 
