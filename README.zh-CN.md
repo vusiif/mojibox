@@ -181,6 +181,7 @@ Copyright (C) 2026 Mojibox contributors.
 
 内置第三方组件保留各自许可协议：
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools)（MIT，静态链接并包含本地导航动画生命周期修复）
+- [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
 - **Sarasa Fixed SC** 等宽字体（SIL OFL 1.1）
 - `resources/charlm/` 词频模型（衍生自 jieba，MIT）
 - `resources/styles/` 火星文词典数据（MIT，详见目录内 `DATA-NOTICES.txt`）

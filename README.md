@@ -207,6 +207,7 @@ Mojibox is free software licensed under the **GNU General Public License v3.0 or
 
 Bundled third-party components keep their own licenses:
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools) (MIT, linked statically from `third_party/ElaWidgetTools-main/ElaWidgetTools` with local navigation/animation lifetime fixes; uses Qt Widgets private APIs, so rebuild together when upgrading Qt)
+- [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT)
 - **Sarasa Fixed SC** font (SIL OFL 1.1)
 - **jieba**-derived word frequency model in `resources/charlm/` (MIT)
 - Text style data in `resources/styles/` (MIT, see `DATA-NOTICES.txt`)

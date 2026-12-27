@@ -19,6 +19,8 @@
 #include <QMenu>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMetaEnum>
+#include <QRawFont>
 #include <QMap>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -53,6 +55,14 @@
 #include <windows.h>
 #include <dwmapi.h>
 #endif
+
+void TestUi::everyIconIsInTheFont() {
+    const auto font = QRawFont::fromFont(QFont("ElaAwesome"));
+    QCOMPARE(font.familyName(), QString("ElaAwesome"));
+    const auto icons = QMetaEnum::fromType<ElaIconType::IconName>();
+    for (int i = 0; i < icons.keyCount(); ++i)
+        if (icons.value(i)) QVERIFY2(font.supportsCharacter(static_cast<char32_t>(icons.value(i))), icons.key(i));
+}
 
 void TestUi::translationsFromSeveralThreads()
 {

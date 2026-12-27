@@ -49,6 +49,7 @@ class TestUi : public QObject {
     Q_OBJECT
 
 private slots:
+    void everyIconIsInTheFont();
     void systemDefaults();
     void translationsFromSeveralThreads();
     void settingsPersistence();

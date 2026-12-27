@@ -16,6 +16,7 @@ libjpeg-turbo        IJG, BSD-3-Clause            libjpeg-turbo-LICENSE.txt
 OpenJPEG             BSD-2-Clause                 OpenJPEG-LICENSE.txt
 zlib                 Zlib                         zlib-LICENSE.txt
 ElaWidgetTools       MIT, changed for Mojibox     ElaWidgetTools-LICENSE.txt
+Fluent System Icons  MIT, selection as a font     FluentIcons-LICENSE.txt
 base64 (T. Locker)   MIT                          base64-LICENSE.txt
 Sarasa Fixed SC      OFL-1.1                      SarasaFixedSC-OFL.txt, SarasaFixedSC-FONT-NOTICE.md
 jieba word list      MIT                          jieba-LICENSE.txt, Word-Model-NOTICE.txt

@@ -5,7 +5,7 @@ release `v1.0.44`, archive `SarasaFixedSC-TTF-Unhinted-1.0.44.7z`.
 The actual Regular font identifies itself as **Sarasa Fixed SC**,
 style **Regular**, version **1.0.44**.
 
-Only `SarasaFixedSC-Regular.ttf` (unhinted) is embedded in Toolbox. Other
+Only `SarasaFixedSC-Regular.ttf` (unhinted) is embedded in Mojibox. Other
 weights and italic styles from the release archive are not bundled.
 
 SHA256: `aea03aa8a3ae0054d8e7cb92af32e02be7d741fec54c1945463be47cc7d57b3f`.

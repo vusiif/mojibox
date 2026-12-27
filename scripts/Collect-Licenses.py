@@ -21,6 +21,7 @@ OWN_FILES = [
     ("SarasaFixedSC-OFL.txt", "third_party/SarasaFixedSC/OFL.txt"),
     ("SarasaFixedSC-FONT-NOTICE.md", "third_party/SarasaFixedSC/FONT-NOTICE.md"),
     ("ElaWidgetTools-LICENSE.txt", "third_party/ElaWidgetTools-main/LICENSE"),
+    ("FluentIcons-LICENSE.txt", "third_party/FluentIcons/LICENSE"),
     ("base64-LICENSE.txt", "third_party/licenses/base64-LICENSE.txt"),
     ("jieba-LICENSE.txt", "resources/charlm/jieba-LICENSE.txt"),
     ("Word-Model-NOTICE.txt", "resources/charlm/NOTICE.txt"),
