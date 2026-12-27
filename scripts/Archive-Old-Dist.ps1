@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 100)][int]$KeepLast = 3,
-    [string]$Repository = 'vusiif/lolicon-toolbox',
+    [string]$Repository = 'vusiif/mojibox',
     [string]$ArchiveTag = 'dist-archive',
     [string]$GhPath = '',
     [switch]$PlanOnly,
@@ -27,8 +27,9 @@ function Assert-LocalPath([string]$Path) {
     }
     return $resolved
 }
+# Builds made before the rename are called Toolbox-*; both names count as one series.
 $builds = @(Get-ChildItem -LiteralPath $distRoot -File |
-    Where-Object { $_.Name -match '^Toolbox-[0-9]+\.[0-9]+\.[0-9]+-windows-x64(-(debug|release))?-[0-9]{8}-[0-9]{6}\.zip$' } |
+    Where-Object { $_.Name -match '^(Toolbox|Mojibox)-[0-9]+\.[0-9]+\.[0-9]+-windows-x64(-(debug|release))?-[0-9]{8}-[0-9]{6}\.zip$' } |
     Sort-Object @{ Expression = { $_.Name.Substring($_.Name.Length - 19, 15) }; Descending = $true })
 $older = @($builds | Select-Object -Skip $KeepLast)
 Write-Output "Builds: $($builds.Count); keep newest $KeepLast; archive $($older.Count)."
@@ -82,7 +83,7 @@ function Remove-VerifiedBuild($Build) {
     if (Test-Path -LiteralPath $Build.Directory) {
         $directory = Assert-LocalPath $Build.Directory
         foreach ($entry in Get-ChildItem -LiteralPath $directory -Recurse -Force) { $null = Assert-LocalPath $entry.FullName }
-        foreach ($process in Get-Process -Name Toolbox -ErrorAction SilentlyContinue) {
+        foreach ($process in Get-Process -Name Toolbox, Mojibox -ErrorAction SilentlyContinue) {
             if (-not $process.Path -or $process.Path.StartsWith($directory + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
                 throw "Build is running (PID $($process.Id)); local files retained: $directory"
             }
@@ -106,7 +107,7 @@ catch {
     Push-Location $projectRoot
     try {
         $remote = & git remote get-url origin
-        if ($LASTEXITCODE -ne 0 -or $remote -notin @("https://github.com/$Repository.git", "git@github.com:$Repository.git")) {
+        if ($LASTEXITCODE -ne 0 -or $remote -notin @("https://github.com/$Repository", "https://github.com/$Repository.git", "git@github.com:$Repository.git")) {
             throw 'Archive repository does not match origin.'
         }
         $null = & git rev-parse --verify --quiet "refs/tags/$ArchiveTag"
@@ -118,10 +119,10 @@ catch {
         if ($LASTEXITCODE -ne 0) { throw 'Could not publish archive tag; local builds retained.' }
     } finally { Pop-Location }
     $null = Invoke-Gh @('release', 'create', $ArchiveTag, '--repo', $Repository, '--verify-tag', '--prerelease', '--latest=false',
-        '--title', 'Toolbox historical development builds', '--notes', "$marker`nHistorical Windows x64 build archives. Each filename records its own build time; this is a collection, not one unified source build. ZIPs include Qt/MSVC runtime files; SHA-256 files accompany them.")
+        '--title', 'Mojibox historical development builds', '--notes', "$marker`nHistorical Windows x64 build archives. Each filename records its own build time; this is a collection, not one unified source build. ZIPs include Qt/MSVC runtime files; SHA-256 files accompany them.")
     $release = Read-Release
 }
-if ($release.body -notlike "*$marker*") { throw 'Existing release is not a Toolbox dist archive; refusing to modify it.' }
+if ($release.body -notlike "*$marker*") { throw 'Existing release is not a Mojibox dist archive; refusing to modify it.' }
 function Assert-RemoteAsset($Release, [string]$Path) {
     $file = Get-Item -LiteralPath $Path
     $assets = @($Release.assets | Where-Object { $_.name -ceq $file.Name })

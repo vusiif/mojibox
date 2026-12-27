@@ -78,7 +78,7 @@ try {
     $deployTool = Join-Path $QtBin 'windeployqt.exe'
     if (-not (Test-Path -LiteralPath $deployTool)) { throw "Missing $deployTool" }
     $qtVersion = (& (Join-Path $QtBin 'qtpaths.exe') -query QT_VERSION).Trim()
-    Write-Output "Packaging Toolbox $version ($Configuration) with Qt $qtVersion from $QtBin"
+    Write-Output "Packaging Mojibox $version ($Configuration) with Qt $qtVersion from $QtBin"
 
     if (-not $SkipBuild) {
         Invoke-Checked $CMakePath @('--build', '--preset', $preset, '--parallel', "$Jobs")
@@ -89,10 +89,10 @@ try {
     }
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $package = Join-Path $projectRoot "dist/Toolbox-$version-windows-x64-$configLower-$stamp"
+    $package = Join-Path $projectRoot "dist/Mojibox-$version-windows-x64-$configLower-$stamp"
     New-Item -ItemType Directory -Path $package -Force | Out-Null
 
-    $exePath = Join-Path $binaryDir 'app/Toolbox.exe'
+    $exePath = Join-Path $binaryDir 'app/Mojibox.exe'
     if (-not (Test-Path -LiteralPath $exePath)) {
         throw "Missing executable: $exePath"
     }
@@ -114,7 +114,7 @@ try {
         '--no-svg',
         '--exclude-plugins', 'ffmpegmediaplugin,qsvg,qsvgicon',
         '--translations', 'en,zh_CN,zh_TW',
-        (Join-Path $package 'Toolbox.exe')
+        (Join-Path $package 'Mojibox.exe')
     )
 
     if ($Configuration -eq 'Release') {
@@ -149,15 +149,24 @@ try {
         Copy-Item -LiteralPath $zhReadme -Destination $package
     }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $package 'LICENSE.txt')
+    # Stops the packaging if any license text is missing.
+    Invoke-Checked 'python' @(
+        (Join-Path $PSScriptRoot 'Collect-Licenses.py'),
+        '--vcpkg-share', (Join-Path $binaryDir 'vcpkg_installed/x64-windows/share'),
+        '--qt-sbom', (Join-Path (Split-Path $QtBin) 'sbom'),
+        '--out', (Join-Path $package 'licenses')
+    )
     $commit = git -C $projectRoot rev-parse HEAD 2>$null
     if (-not $commit) { $commit = 'unknown' }
     $dirtyOut = git -C $projectRoot status --porcelain --untracked-files=no 2>$null
     $dirty = if ($dirtyOut) { ' (uncommitted changes)' } else { '' }
-    "Toolbox $version ($Configuration)`ncommit: $commit$dirty`nqt: $qtVersion`nbuilt: $stamp" |
+    "Mojibox $version ($Configuration)`ncommit: $commit$dirty`nqt: $qtVersion`nbuilt: $stamp" |
         Set-Content -LiteralPath (Join-Path $package 'VERSION.txt') -Encoding utf8
 
     $packageDocs = Join-Path $package 'docs'
     New-Item -ItemType Directory -Path $packageDocs -Force | Out-Null
+    # The READMEs show these pictures.
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/images') -Destination $packageDocs -Recurse
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/File-Recovery-Testing.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Filename-Recovery-Testing.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Clipboard-Testing.md') -Destination $packageDocs
@@ -168,15 +177,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Voice-Designer-Testing.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Voice-Designer-Implementation.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Character-Art-Testing.md') -Destination $packageDocs
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party/SarasaFixedSC/OFL.txt') -Destination (Join-Path $package 'SarasaFixedSC-OFL.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party/SarasaFixedSC/FONT-NOTICE.md') -Destination (Join-Path $package 'SarasaFixedSC-FONT-NOTICE.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Style-Data-Sources.md') -Destination $packageDocs
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/styles/LICENSE.txt') -Destination (Join-Path $package 'Text-Style-Data-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/styles/DATA-NOTICES.txt') -Destination (Join-Path $package 'Text-Style-Data-NOTICES.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/styles/licenses/marspeak-LICENSE.txt') -Destination (Join-Path $package 'marspeak-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party/ElaWidgetTools-main/LICENSE') -Destination (Join-Path $package 'ElaWidgetTools-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/charlm/jieba-LICENSE.txt') -Destination (Join-Path $package 'jieba-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/charlm/NOTICE.txt') -Destination (Join-Path $package 'Word-Model-NOTICE.txt')
 
     Compress-Archive -LiteralPath $package -DestinationPath "$package.zip"
     Get-FileHash -LiteralPath "$package.zip" -Algorithm SHA256 |

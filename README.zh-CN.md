@@ -1,21 +1,50 @@
-# Toolbox 桌面工具箱
+<div align="center">
 
-[English](README.md) | **简体中文**
+# 拾遗匣 Mojibox
 
-一款基于 Qt 6 / C++20 与 ElaWidgetTools 构建的 **Windows x64 便携桌面工具箱**，内置 **9 大分类、28 款实用工具**。本地优先、无需安装、不写注册表，解压约 26 MiB 独立压缩包即可直接运行（已内置 Qt 与 MSVC x64 运行库）。
+**乱码贴进来，原文捡回去。**
 
-> **立即下载**：前往 [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases) 下载最新版 Windows x64 便携包，解压后双击 `Toolbox.exe` 即可使用。
+修复乱码的文本、文件、文件名和 ZIP 压缩包，<br>另带 30 款日常小工具的 Windows 便携工具箱。
+
+[**下载 Windows x64 版**](https://github.com/vusiif/mojibox/releases/latest) · [全部 31 款工具](#内置工具一览31-款工具--9-大分类) · [English](README.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/repair-zh-dark.png">
+  <img src="docs/images/repair-zh-light.png" alt="拾遗匣把一句乱码还原成原文，并在几个候选里标出推荐结果" width="820">
+</picture>
+
+</div>
+
+| 你手里的 | 拾遗匣还给你的 |
+|---|---|
+| `鎷鹃仐锛氭崱鍥為仐澶辩殑鏂囧瓧` | `拾遗：捡回遗失的文字` |
+| `The cafÃ© in ZÃ¼rich serves crÃ¨me brÃ»lÃ©e.` | `The café in Zürich serves crème brûlée.` |
+
+- **看得出是怎么坏的**：逐一尝试 UTF-8、GBK、Big5、Shift-JIS、EUC-KR 等编码，给结果排序，并列出每一步还原过程。
+- **离线就能用**：修复在你自己的电脑上完成。AI 只是可选帮手，用你自己的 API 密钥，点了才会联网。
+- **不动你的原件**：修好的文件一律另存为新文件，绝不覆盖原文件。
+
+解压后运行 `Mojibox.exe` 即可，约 26 MiB，无需安装。程序没有代码签名，首次启动时 Windows SmartScreen 可能会询问。
 
 ---
 
-## 内置工具一览（28 款工具 · 9 大分类）
+## 内置工具一览（31 款工具 · 9 大分类）
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-zh-dark.png">
+  <img src="docs/images/home-zh-light.png" alt="主页按分类列出全部工具" width="820">
+</picture>
+
+</div>
 
 ### 文本与编码
 | 工具名称 | 功能简介 |
 |---|---|
 | **乱码恢复** | 修复粘贴文本、单文件、多文件批量转码、文件名/目录名、**混血编码 ZIP 压缩包**、剪贴板快照及有损 GBK / UTF-8 乱码（纯离线 + 可选 AI 深度精修）。 |
 | **Base64 编解码** | 本地 Base64 编码与解码，支持合法性校验与剪贴板快捷操作。 |
-| **文本风格转换** | 经典火星文与多种风格转换/还原（内置 4,791 条单字 + 38 条词组规则、可复现随机种子、可选 AI 风格化与还原）。 |
+| **文本风格转换** | 经典火星文与多种风格转换/还原（内置 3,283 条单字 + 38 条词组规则、可复现随机种子、可选 AI 风格化与还原）。 |
 | **大小写转换** | 在驼峰（`camelCase`）、下划线（`snake_case`）、短横线（`kebab-case`）、大驼峰与标题格式间互转。 |
 | **括号引号检查** | 检查文本或代码中的括号、引号及成对分隔符不匹配位置。 |
 | **URL 编解码** | URL 编解码、修复多重转义/编码错误，并拆解查看查询参数与 JSON 参数。 |
@@ -45,6 +74,7 @@
 | **素数与分解** | 大整数素性判定与质因数分解。 |
 | **多项式求解** | 求解一元二次、三次、四次方程的全部实根与复数根。 |
 | **矩阵计算** | 计算行列式、逆矩阵、行最简形（RREF）、秩、线性方程组与特征值。 |
+| **笔记计算器** | 像记笔记一样边写边算，支持变量、单位、日期与货币。 |
 
 ### 安全与校验
 | 工具名称 | 功能简介 |
@@ -62,6 +92,7 @@
 | **物理与电子工程** | **电路计算** | 计算欧姆定律、RC/RL/RLC 阻抗、谐振频率与分压网络。 |
 | **音频与语音** | **音色设计** | 在线定制语音音色，支持 WAV 校验、应用内播放/拖动进度与安全导出。 |
 | **休闲与趣味** | **掷骰子** | 投掷多面骰子表达式（如 `2d20+5`）并记录历史结果。 |
+| **休闲与趣味** | **进度条图鉴** | 32 款可以点、可以拖的进度条，选一款作为等待动画。 |
 
 ---
 
@@ -71,7 +102,7 @@
 - **可搜索首页与现代界面**：首页支持关键字搜索、分类筛选、置顶收藏与最近使用；工具页按需懒加载；支持跟随系统或手动切换浅色/深色主题、窗口置顶，以及 **English / 简体中文 / 繁體中文** 实时无缝切换。
 - **乱码恢复（6 大工作模式）**：覆盖粘贴文本（最大 1 MiB）、单个文本文件（最大 10 MiB）、批量目录转码、文件名/目录名修复（含同目录兄弟先验与外部解压损毁提示）、**混血编码 ZIP 压缩包安全直解**、剪贴板快照对比；内置混合多编码逐行/分段解码、反向有损 UTF-8 恢复（`Big5` / `Shift-JIS` / `EUC-KR`、Windows-1252 五未定义字节精确回补、GBK/GB18030 单字节残存坏洞回补）、有损 GBK 重建（字节兼容 NW 全局对齐）与可选厂商自适应 AI 精修。
 - **字符画**：内置 **Sarasa Fixed SC** 字体确保中英文严格等宽标定，提供普通/自定义字符集、中文剪影填字、纯离线词网拼图（3,500 高频字标定 + 共享 `zh_wordlm.bin` 动态规划求解）以及双阶段 AI 可读字符画（本地密度审计 + Pass 2 定点润色 + 显式点击才触发的 ≤512 px 缩略图主题识别）。详见 [使用与测试说明](docs/Character-Art-Testing.md)。
-- **文本风格转换**：支持三档火星文强度、成对行装饰、可复现种子、4,791 单字与 38 词组规则（614 组多候选项）、本地保守/备选还原及可选 AI 风格化与还原（最大 16 KiB）。相关文档：[规格说明](docs/Text-Style-Converter.md)、[手工测试](docs/Text-Style-Testing.md)、[数据来源](docs/Style-Data-Sources.md)、[还原与 AI 测试](docs/Text-Style-Restoration-AI-Testing.md)。
+- **文本风格转换**：支持三档火星文强度、成对行装饰、可复现种子、3,283 单字与 38 词组规则（304 组多候选项）、本地保守/备选还原及可选 AI 风格化与还原（最大 16 KiB）。相关文档：[规格说明](docs/Text-Style-Converter.md)、[手工测试](docs/Text-Style-Testing.md)、[数据来源](docs/Style-Data-Sources.md)、[还原与 AI 测试](docs/Text-Style-Restoration-AI-Testing.md)。
 - **音色设计**：在设置中独立配置语音 API 地址、密钥与模型（与文本 AI 分离），音频仅保留在内存中直至手动导出为新 WAV 文件，绝不覆盖已有文件。详见 [实现进度](docs/Voice-Designer-Implementation.md) 与 [手工验收步骤](docs/Voice-Designer-Testing.md)。
 
 ---
@@ -101,11 +132,11 @@
 $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:VCPKG_ROOT 'scripts/buildsystems/vcpkg.cmake'
 cmake --preset default
 cmake --build cmake-build-debug
-windeployqt cmake-build-debug/app/Toolbox.exe
+windeployqt cmake-build-debug/app/Mojibox.exe
 ctest --test-dir cmake-build-debug --output-on-failure
 ```
 
-一键编译 Release、运行全部 45 套自动化测试并生成 Windows x64 便携 ZIP 与 `.sha256`：
+一键编译 Release、运行全部 51 套自动化测试并生成 Windows x64 便携 ZIP 与 `.sha256`：
 
 ```powershell
 ./scripts/Package-Windows.ps1 -CMakePath cmake
@@ -116,7 +147,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 ## 项目结构
 
 ```text
-app/             应用生命周期、28 款工具注册与 ElaWindow 多壳层集成
+app/             应用生命周期、31 款工具注册与 ElaWindow 多壳层集成
 core/ai/         OpenAI 兼容 SSE 流式客户端、思考防死循环守卫与模型发现
 core/navigation/ 导航分组/排序配置、JSON 持久化与校验
 core/services/   AppSettings、Windows DPAPI 密钥加密与安全文件写入
@@ -124,26 +155,37 @@ core/theme/      声明式 UI 主题引擎、WCAG 色彩数学与 .tbtheme 安�
 core/text/       共享 ZhWordLm 词频前缀树与文本工具
 core/tool/       工具描述符、注册表与页面生命周期
 ui/              可搜索首页、懒加载容器、设置页与统一 Ela 布局组件
-tools/           按分类组织的 27 款工具（encoding、text、image、speech、
+tools/           按分类组织的 31 款工具（encoding、text、image、speech、
                  security、dev、math、utility、physics、casual）
 resources/       内置火星文字典（styles/）与中文词频模型（charlm/zh_wordlm.bin）
-translations/    简体中文与繁体中文 Qt 翻译源文件（2,076 条全覆盖）
-tests/           45 套单元、乱码语料库、性能基准与原生 Windows UI 回归测试
+translations/    简体中文与繁体中文 Qt 翻译源文件
+tests/           51 套单元、乱码语料库、性能基准与原生 Windows UI 回归测试
 third_party/     内置 ElaWidgetTools、Sarasa Fixed SC 字体与 base64.hpp
 ```
 
 ---
 
+## 名字与数据
+
+“拾遗”是捡回遗失的东西；英文名 *Mojibox* 取自 mojibake（乱码）+ toolbox。它原名 Toolbox，旧版本的设置、API 密钥、主题和修复历史都会保留。
+
+设置保存在当前 Windows 用户名下（注册表和 `%APPDATA%\Toolbox`），不在程序文件夹里。程序基于 Qt 6 / C++20 与 ElaWidgetTools 构建。
+
+---
+
 ## 开源许可与第三方致谢
 
-Copyright (C) 2026 Toolbox contributors.
+Copyright (C) 2026 Mojibox contributors.
 
 本项目采用 **GNU General Public License v3.0 or later**（SPDX：`GPL-3.0-or-later`）开源，不提供任何担保，完整条款见 [LICENSE](LICENSE)。
 
 内置第三方组件保留各自许可协议：
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools)（MIT，静态链接并包含本地导航动画生命周期修复）
+- [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
 - **Sarasa Fixed SC** 等宽字体（SIL OFL 1.1）
 - `resources/charlm/` 词频模型（衍生自 jieba，MIT）
-- `resources/styles/` 火星文词典数据（MIT，详见目录内 `LICENSE.txt` 与 `DATA-NOTICES.txt`）
-- `third_party/base64.hpp`
-- **zlib**（zlib License）、**MuPDF**（AGPL-3.0，与 `GPL-3.0-or-later` 兼容）与 **Qt 6**（LGPL-3.0）
+- `resources/styles/` 火星文词典数据（MIT，详见目录内 `DATA-NOTICES.txt`）
+- [base64](https://github.com/tobiaslocker/base64)（MIT）
+- **MuPDF** 与 **jbig2dec**（AGPL-3.0，与 `GPL-3.0-or-later` 兼容）、**FreeType**（FTL）、**libjpeg-turbo**（IJG 与 BSD）、**OpenJPEG**（BSD）、**zlib**（zlib License）与 **Qt 6**（LGPL-3.0）
+
+安装包的 `licenses` 文件夹里有全部许可证原文，总览见 [THIRD-PARTY-NOTICES.txt](third_party/licenses/THIRD-PARTY-NOTICES.txt)。

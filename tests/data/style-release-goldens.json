@@ -1,6 +1,6 @@
 {
   "input": "你好，我喜欢你！ABC 123 😀\n谢谢朋友，晚安。",
-  "style_sha256": "afd1417bc285e590025f611e035ef05c7ae38113b7acfa1e5b4c5ef7f92f7b04",
+  "style_sha256": "740f2f0fae74d6653c2d382cc82e6db5d15ce23f62fd281532fee8b6abf951f7",
   "reference": "Independent Python integer-stream trace for this simple CJK/ASCII sample, not a general Unicode segmenter.",
   "cases": [
     {

@@ -268,7 +268,7 @@ void ExchangeRateFetcher::startRequest(const QUrl& url, const QUrl& fallbackUrl,
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     req.setRawHeader("Accept", "application/json");
-    req.setRawHeader("User-Agent", "Toolbox-NoteCalc/1.0");
+    req.setRawHeader("User-Agent", "Mojibox-NoteCalc/1.0");
 
     QNetworkReply* reply = m_nam->get(req);
     auto* timer = new QTimer(reply);

@@ -1,6 +1,7 @@
 // Manual: renders every page of the real main window to PNG, at several window
 // sizes and in both themes, and lists simple layout problems it can measure.
 // Usage: UiGallery [output-dir] [--themes | --pages id,id]   (default: ui-gallery)
+//        UiGallery --readme output-dir   (the pictures in the READMEs)
 // The app keeps its settings in the registry (QSettings("Toolbox", "Toolbox")),
 // and switching themes or closing the window writes there. The tool snapshots
 // those settings first and puts them back on exit, so the user's own theme,
@@ -11,6 +12,7 @@
 #include "LazyToolPage.h"
 #include "UiTheme.h"
 #include "theme/ThemeManager.h"
+#include "services/AppSettings.h"
 #include <ElaTheme.h>
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -42,6 +44,7 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QThread>
 
 namespace {
@@ -355,8 +358,49 @@ void fillExample(QWidget* page, const QString& id, const QDir& out)
 }
 }
 
+// The pictures in the READMEs, in both languages and themes. They use fresh settings,
+// so nothing of the user's own (theme, pinned and recent tools) is read, shown or changed.
+int readmePictures(int argc, char* argv[], const QString& outPath)
+{
+    QTemporaryDir dir;
+    if (!dir.isValid()) return 1;
+    Application app(argc, argv, dir.filePath("readme.ini"), true);
+    auto* window = app.window();
+    window->resize(1000, 600);
+    window->show();
+    QDir out(outPath);
+    out.mkpath(".");
+    for (const QString locale : {"en", "zh_CN"}) {
+        if (!app.settings()->setLocale(locale)) return 1;
+        window->navigation(window->pageKey("encoding.mojibake"));
+        settle(600);
+        auto* page = window->findChild<LazyToolPage*>("encoding.mojibake");
+        auto* input = page ? page->findChild<QPlainTextEdit*>("mojibakeInput") : nullptr;
+        auto* analyze = page ? page->findChild<QPushButton*>("mojibakeAnalyze") : nullptr;
+        if (!input || !analyze) { qCritical("UiGallery: the mojibake page has changed"); return 1; }
+        // UTF-8 text that was read as Windows-1252, and as GBK.
+        input->setPlainText(locale == "en" ? QStringLiteral("The cafÃ© in ZÃ¼rich serves crÃ¨me brÃ»lÃ©e.")
+                                           : QStringLiteral("鎷鹃仐锛氭崱鍥為仐澶辩殑鏂囧瓧"));
+        analyze->click();
+        settle(2500);
+        for (const QString id : {"encoding.mojibake", "home"}) {
+            window->navigation(window->pageKey(id));
+            for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
+                eTheme->setThemeMode(mode);
+                settle(900);
+                const auto file = QString("%1-%2-%3.png").arg(id == "home" ? "home" : "repair", locale == "en" ? "en" : "zh",
+                                                               mode == ElaThemeType::Light ? "light" : "dark");
+                if (!window->grab().save(out.filePath(file))) return 1;
+            }
+        }
+    }
+    window->close();
+    return 0;
+}
+
 int main(int argc, char* argv[])
 {
+    if (argc == 3 && qstrcmp(argv[1], "--readme") == 0) return readmePictures(argc, argv, QString::fromLocal8Bit(argv[2]));
     // The copy stays in the registry until the end, so the next run can undo a crash of this one.
     const auto copyAll = [](const QString& from, const QString& to) {
         const QSettings source("Toolbox", from);

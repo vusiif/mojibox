@@ -1,21 +1,50 @@
-# Toolbox
+<div align="center">
 
-**English** | [简体中文](README.zh-CN.md)
+# Mojibox
 
-A portable **Windows x64** desktop utility suite (**28 tools across 9 categories**) built with Qt 6 / C++20 and ElaWidgetTools. Local-first, zero installer, ~26 MiB standalone ZIP with Qt and MSVC runtimes bundled.
+**Garbled text? Paste it in, get it back.**
 
-> **Download**: Grab the latest portable ZIP from [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases), extract, and run `Toolbox.exe`.
+A portable Windows toolbox for broken text, files, file names and ZIP archives,<br>with 30 more everyday tools inside.
+
+[**Download for Windows x64**](https://github.com/vusiif/mojibox/releases/latest) · [All 31 tools](#built-in-tools-at-a-glance-31-tools--9-categories) · [简体中文](README.zh-CN.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/repair-en-dark.png">
+  <img src="docs/images/repair-en-light.png" alt="Mojibox turns a garbled sentence back into readable text and marks the best of several candidates" width="820">
+</picture>
+
+</div>
+
+| You have | Mojibox gives you |
+|---|---|
+| `The cafÃ© in ZÃ¼rich serves crÃ¨me brÃ»lÃ©e.` | `The café in Zürich serves crème brûlée.` |
+| `鎷鹃仐锛氭崱鍥為仐澶辩殑鏂囧瓧` | `拾遗：捡回遗失的文字` |
+
+- **Knows how it broke.** Tries UTF-8, GBK, Big5, Shift-JIS, EUC-KR and more, ranks the results and shows each step.
+- **Works offline.** Repair runs on your PC. AI help is optional, uses your own API key and only runs when you click it.
+- **Safe with your files.** Repaired files are written as new copies; the originals are never overwritten.
+
+Unzip and run `Mojibox.exe`: about 26 MiB, no installer. The program is not code-signed, so Windows SmartScreen may ask before the first start.
 
 ---
 
-## Built-in Tools at a Glance (28 Tools · 9 Categories)
+## Built-in Tools at a Glance (31 Tools · 9 Categories)
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-en-dark.png">
+  <img src="docs/images/home-en-light.png" alt="The home page lists every tool by category" width="820">
+</picture>
+
+</div>
 
 ### Text and Encoding
 | Tool | What it does |
 |---|---|
 | **Mojibake Repair** | Recover garbled text, single/batch text files, filenames, mixed-encoding ZIP archives, clipboard snapshots, and lossy GBK / UTF-8 damage (offline + optional AI). |
 | **Base64** | Local Base64 encoding and decoding with validation and clipboard actions. |
-| **Text Style Converter** | Classic Martian & stylized Chinese text converter/restorer (4,791 char + 38 phrase rules, reproducible seeds, optional AI). |
+| **Text Style Converter** | Classic Martian & stylized Chinese text converter/restorer (3,283 char + 38 phrase rules, reproducible seeds, optional AI). |
 | **Case Converter** | Convert identifiers between `camelCase`, `snake_case`, `kebab-case`, `PascalCase`, and title styles. |
 | **Delimiter & Bracket Checker** | Detect mismatched brackets, quotes, and paired delimiters across text or code. |
 | **URL Repair & Codec** | Decode, repair garbled URLs, and inspect query strings and JSON parameters. |
@@ -45,6 +74,7 @@ A portable **Windows x64** desktop utility suite (**28 tools across 9 categories
 | **Prime Factorization** | Primality testing and large integer factorization. |
 | **Polynomial Equation Solver** | Solve quadratic, cubic, and quartic equations with exact real and complex roots. |
 | **Matrix Analysis & Solver** | Compute determinants, inverses, RREF, rank, linear systems, and eigenvalues. |
+| **Note Calculator** | Notebook-style live calculator with variables, units, dates, and currencies. |
 
 ### Security & Checksum
 | Tool | What it does |
@@ -62,6 +92,7 @@ A portable **Windows x64** desktop utility suite (**28 tools across 9 categories
 | **Physics & Electronics** | **Circuit & Impedance** | Calculate Ohm's law, RC/RL/RLC impedance, resonance frequency, and dividers. |
 | **Audio & Speech** | **Voice Designer** | Online custom voice timbre design, WAV validation, playback/seek, and safe export. |
 | **Casual & Utility** | **Dice Roller** | Roll polyhedral dice formulas (`2d20+5`, etc.) with roll history. |
+| **Casual & Utility** | **Fun Progress Gallery** | Play with 32 animated progress bars and pick the one shown while you wait. |
 
 ---
 
@@ -71,7 +102,7 @@ A portable **Windows x64** desktop utility suite (**28 tools across 9 categories
 - **Searchable Home & Modern Shell**: Keyword search, category filters, pinned favorites, recent tools, lazy-loaded pages, light/dark theme synced with Windows (manual override in title bar), pin-on-top, and live English / 简体中文 / 繁體中文 switching.
 - **Mojibake Repair (6 Modes)**: Pasted text (up to 1 MiB), single text file (up to 10 MiB), batch directory conversion, filename/folder recovery with sibling directory priors, **mixed-encoding ZIP direct safe extraction**, and clipboard snapshot comparison—plus mixed-encoding line-by-line decoding, reverse lossy UTF-8 hole recovery (`Big5`, `Shift-JIS`, `EUC-KR`, CP1252 five-byte fill, GBK/GB18030 surviving-byte fill), lossy GBK reconstruction, and optional provider-adaptive AI refinement.
 - **Character Art Generator**: Powered by bundled **Sarasa Fixed SC** for accurate CJK/ASCII fixed-width calibration, supporting custom Unicode grapheme palettes, Simplified Chinese silhouette text, offline dynamic-programming word mosaic (3,500 calibrated glyphs + shared `zh_wordlm.bin`), two-pass AI readable art with local Sarasa density auditing, and opt-in multimodal thumbnail theme recognition (≤512 px / ≤128 KiB JPEG only when clicked). See [usage and tests](docs/Character-Art-Testing.md).
-- **Text Style Converter**: Classic Martian with three intensities, paired line decorations, reproducible seeds, 4,791 character and 38 phrase rules (614 with alternatives), local restoration, and optional AI styling/restoration (up to 16 KiB). Docs: [contract](docs/Text-Style-Converter.md), [manual testing](docs/Text-Style-Testing.md), [data sources](docs/Style-Data-Sources.md), [restoration & AI testing](docs/Text-Style-Restoration-AI-Testing.md).
+- **Text Style Converter**: Classic Martian with three intensities, paired line decorations, reproducible seeds, 3,283 character and 38 phrase rules (304 with alternatives), local restoration, and optional AI styling/restoration (up to 16 KiB). Docs: [contract](docs/Text-Style-Converter.md), [manual testing](docs/Text-Style-Testing.md), [data sources](docs/Style-Data-Sources.md), [restoration & AI testing](docs/Text-Style-Restoration-AI-Testing.md).
 - **Voice Designer**: Uses its own Voice API URL, key, and model in Settings (separate from text AI), keeping audio in memory until exported without overwriting existing files. Docs: [implementation progress](docs/Voice-Designer-Implementation.md), [manual testing](docs/Voice-Designer-Testing.md).
 
 ---
@@ -124,7 +155,7 @@ On first configure, CMake picks the Qt kit in this order:
 $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:VCPKG_ROOT 'scripts/buildsystems/vcpkg.cmake'
 cmake --preset default
 cmake --build cmake-build-debug
-windeployqt cmake-build-debug/app/Toolbox.exe
+windeployqt cmake-build-debug/app/Mojibox.exe
 ctest --test-dir cmake-build-debug --output-on-failure
 ```
 
@@ -134,7 +165,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 ./scripts/Package-Windows.ps1 -CMakePath cmake
 ```
 
-The script reads the version from `CMakeLists.txt`, runs Release build + CTest, deploys Qt and MSVC x64 CRT DLLs, writes `VERSION.txt`, and produces `dist/Toolbox-<version>-windows-x64-release-<stamp>.zip` alongside its `.sha256`. Pass `-SkipArchive` to keep older builds in `dist/` locally, or `-LocalOnly` to prune without uploading to the `dist-archive` prerelease (`./scripts/Archive-Old-Dist.ps1 -PlanOnly` to inspect retention).
+The script reads the version from `CMakeLists.txt`, runs Release build + CTest, deploys Qt and MSVC x64 CRT DLLs, writes `VERSION.txt`, and produces `dist/Mojibox-<version>-windows-x64-release-<stamp>.zip` alongside its `.sha256`. Pass `-SkipArchive` to keep older builds in `dist/` locally, or `-LocalOnly` to prune without uploading to the `dist-archive` prerelease (`./scripts/Archive-Old-Dist.ps1 -PlanOnly` to inspect retention).
 
 ---
 
@@ -148,11 +179,11 @@ core/services/   AppSettings, DPAPI key protection and safe file I/O helpers
 core/text/       Shared ZhWordLm trie loader and text utilities
 core/tool/       Tool descriptors, registry and page lifecycle
 ui/              HomePage, LazyToolPage, SettingsPage and shared Ela layout helpers
-tools/           27 tools grouped by category (encoding, text, image, speech,
+tools/           31 tools grouped by category (encoding, text, image, speech,
                  security, dev, math, utility, physics, casual)
 resources/       Built-in style dictionaries (styles/) and zh_wordlm.bin (charlm/)
 translations/    Simplified and Traditional Chinese Qt translation sources
-tests/           45 unit, corpus, benchmark and native Windows UI regression suites
+tests/           51 unit, corpus, benchmark and native Windows UI regression suites
 third_party/     Vendored ElaWidgetTools, SarasaFixedSC font and base64.hpp
 ```
 
@@ -160,16 +191,27 @@ Ela owns navigation selection and the page stack; lazy wrappers instantiate each
 
 ---
 
+## About the name and your data
+
+*Mojibox* is *mojibake* + *toolbox*. In Chinese it is **拾遗匣**, a box for what was lost. It was called *Toolbox* before; settings, API keys, themes and repair history from earlier versions are kept.
+
+Settings are stored in your Windows user profile (registry and `%APPDATA%\Toolbox`), not in the program folder. The app is built with Qt 6 / C++20 and ElaWidgetTools.
+
+---
+
 ## Third-Party Software & License
 
-Copyright (C) 2026 Toolbox contributors.
+Copyright (C) 2026 Mojibox contributors.
 
-Toolbox is free software licensed under the **GNU General Public License v3.0 or later** (SPDX: `GPL-3.0-or-later`). Distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
+Mojibox is free software licensed under the **GNU General Public License v3.0 or later** (SPDX: `GPL-3.0-or-later`). Distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
 
 Bundled third-party components keep their own licenses:
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools) (MIT, linked statically from `third_party/ElaWidgetTools-main/ElaWidgetTools` with local navigation/animation lifetime fixes; uses Qt Widgets private APIs, so rebuild together when upgrading Qt)
+- [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT)
 - **Sarasa Fixed SC** font (SIL OFL 1.1)
 - **jieba**-derived word frequency model in `resources/charlm/` (MIT)
-- Text style data in `resources/styles/` (MIT, see `LICENSE.txt` and `DATA-NOTICES.txt`)
-- `third_party/base64.hpp`
-- **zlib** (zlib License), **MuPDF** (AGPL-3.0, compatible with `GPL-3.0-or-later`), and **Qt 6** (LGPL-3.0)
+- Text style data in `resources/styles/` (MIT, see `DATA-NOTICES.txt`)
+- [base64](https://github.com/tobiaslocker/base64) (MIT)
+- **MuPDF** and **jbig2dec** (AGPL-3.0, compatible with `GPL-3.0-or-later`), **FreeType** (FTL), **libjpeg-turbo** (IJG and BSD), **OpenJPEG** (BSD), **zlib** (zlib License), and **Qt 6** (LGPL-3.0)
+
+Every package carries the full texts in its `licenses` folder; the overview is [THIRD-PARTY-NOTICES.txt](third_party/licenses/THIRD-PARTY-NOTICES.txt).

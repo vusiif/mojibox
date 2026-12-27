@@ -295,7 +295,7 @@ void ProgressGalleryPage::syncUseButtons()
     };
     for (auto& entry : m_cards) {
         const bool used = active == entry.info.id;
-        entry.useBtn->setText(used ? tr("In use") : tr("Use in Toolbox"));
+        entry.useBtn->setText(used ? tr("In use") : tr("Use in Mojibox"));
         show(entry.useBtn, used, ElaIconType::None);
     }
     const bool random = active == QLatin1String("random");
@@ -305,7 +305,7 @@ void ProgressGalleryPage::syncUseButtons()
 
 void ProgressGalleryPage::retranslate()
 {
-    m_frame->setTitle(tr("Fun Progress Gallery"), tr("%1 playful progress bars to click and drag. The one you choose is shown in Toolbox while you wait.").arg(m_cards.size()));
+    m_frame->setTitle(tr("Fun Progress Gallery"), tr("%1 playful progress bars to click and drag. The one you choose is shown in Mojibox while you wait.").arg(m_cards.size()));
     m_search->setPlaceholderText(tr("Search by name or number..."));
     m_pauseAllBtn->setText(m_allPaused ? tr("Resume All") : tr("Pause All"));
     ui::setFlatIcon(m_pauseAllBtn, m_allPaused ? ElaIconType::Play : ElaIconType::Pause);

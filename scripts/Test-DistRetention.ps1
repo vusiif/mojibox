@@ -27,7 +27,7 @@ function Prepare([string]$Name, [bool]$BadDigest) {
     $null = New-Item -ItemType Directory -Path $scripts, $dist -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Archive-Old-Dist.ps1') -Destination $scripts
     for ($index = 1; $index -le 5; $index++) {
-        $name = 'Toolbox-0.2.0-windows-x64-20261001-00000' + $index
+        $name = ($index -gt 3 ? 'Mojibox' : 'Toolbox') + '-0.2.0-windows-x64-20261001-00000' + $index
         $directory = Join-Path $dist $name
         $null = New-Item -ItemType Directory -Path $directory
         Set-Content -LiteralPath (Join-Path $directory 'payload.txt') -Value "build $index" -Encoding utf8

@@ -260,7 +260,7 @@ QWidget* SettingsPage::buildAppearanceTab()
     connect(m_importTheme, &QAction::triggered, this, [this] {
         if (!m_themeManager) return;
         const QString path = QFileDialog::getOpenFileName(
-            this, tr("Import UI Theme Package"), {}, tr("Toolbox Theme Packages (*.tbtheme *.zip)"));
+            this, tr("Import UI Theme Package"), {}, tr("Mojibox Theme Packages (*.tbtheme *.zip)"));
         if (path.isEmpty()) return;
 
         const auto inspected = theme::ThemePackage::inspectPackage(path);
@@ -326,7 +326,7 @@ QWidget* SettingsPage::buildAppearanceTab()
         const QString id = m_themeManager->activeThemeId();
         const QString dest = QFileDialog::getSaveFileName(
             this, tr("Export Theme Package"), id + QStringLiteral(".tbtheme"),
-            tr("Toolbox Theme Package (*.tbtheme)"));
+            tr("Mojibox Theme Package (*.tbtheme)"));
         if (dest.isEmpty()) return;
         QString err;
         if (!m_themeManager->exportTheme(id, dest, &err)) {

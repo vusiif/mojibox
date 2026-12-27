@@ -416,15 +416,15 @@ void TestUi::textStyleRestoreAiWorkflow()
     QString clipboard; page.setClipboardWriter([&](const QString& text) { clipboard=text; return true; });
     QCOMPARE(server.requests,0); page.findChild<QPushButton*>("textStyleRestoreMode")->click();
     QVERIFY(page.findChild<ElaLineEdit*>("textStyleSeed")->isHidden() || !page.findChild<ElaLineEdit*>("textStyleSeed")->isVisible());
-    input->setPlainText("☆莪愛沵☆\n妑"); run->click(); QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(),5000);
-    QVERIFY(!output->toPlainText().contains("☆")); QVERIFY(output->toPlainText().contains("妑")); const auto conservative=output->toPlainText();
+    input->setPlainText("☆莪愛沵☆\n嘚"); run->click(); QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(),5000);
+    QVERIFY(!output->toPlainText().contains("☆")); QVERIFY(output->toPlainText().contains("嘚")); const auto conservative=output->toPlainText();
     auto* choice=page.findChild<ElaPushButton*>("textStyleRestoreCandidate1"); QVERIFY(choice->isEnabled()); choice->click(); QVERIFY(output->toPlainText()!=conservative);
     page.findChild<ElaPushButton*>("textStyleRestoreCandidate0")->click(); QCOMPARE(output->toPlainText(),conservative);
     QCOMPARE(server.requests,0); server.response=TestHttpServer::success("我爱你\n把"); aiRun->click();
     QTRY_VERIFY_WITH_TIMEOUT(aiView->isEnabled(),5000); QCOMPARE(output->toPlainText(),QString("我爱你\n把"));
     QCOMPARE(server.requests,1); const auto body=QJsonDocument::fromJson(server.lastBody).object();
     const auto messages=body["messages"].toArray(); const auto payload=QJsonDocument::fromJson(messages.last().toObject()["content"].toString().toUtf8()).object();
-    QCOMPARE(payload["task"].toString(),QString("text_style_restore")); QCOMPARE(payload["original_text"].toString(),QString("☆莪愛沵☆\n妑")); QVERIFY(!payload["ambiguities"].toArray().isEmpty());
+    QCOMPARE(payload["task"].toString(),QString("text_style_restore")); QCOMPARE(payload["original_text"].toString(),QString("☆莪愛沵☆\n嘚")); QVERIFY(!payload["ambiguities"].toArray().isEmpty());
     local->click(); QCOMPARE(output->toPlainText(),conservative); aiView->click();
     page.findChild<QPushButton*>("textStyleCopy")->click(); QCOMPARE(clipboard,QString("我爱你\n把"));
     input->setPlainText("new input"); QVERIFY(output->toPlainText().isEmpty()); QVERIFY(!aiView->isEnabled());
@@ -438,7 +438,7 @@ void TestUi::textStyleRestoreAiWorkflow()
     QCOMPARE(QJsonDocument::fromJson(encodeMessages.last().toObject()["content"].toString().toUtf8()).object()["task"].toString(),QString("text_style_encode"));
     QVERIFY(!local->isEnabled());
     input->setPlainText(QString(16*1024+1,'x')); QVERIFY(!aiRun->isEnabled());
-    input->setPlainText("莪愛沵"); page.findChild<QPushButton*>("textStyleRestoreMode")->click(); run->click(); QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(),5000);
+    input->setPlainText("莪愛沵嘚惢"); page.findChild<QPushButton*>("textStyleRestoreMode")->click(); run->click(); QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(),5000);
     aiRun->click(); QTRY_COMPARE_WITH_TIMEOUT(output->toPlainText(),QString("styled AI"),5000);
     // A failed or cancelled retry and another model leave the suggestion that is there alone.
     server.status=400; aiRun->click(); QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("HTTP 400"),3000); QVERIFY(local->isEnabled());

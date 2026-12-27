@@ -76,6 +76,8 @@ QString earlierNames(const QString& id)
 
 Application::Application(int& argc, char** argv, const QString& settingsPath, const bool headless) : QApplication(argc, argv)
 {
+    // Not the public name (Mojibox): it is part of the path of the user's themes, navigation and
+    // repair history, so changing it would hide the data of every earlier version.
     setApplicationName("Toolbox");
     setApplicationVersion(TOOLBOX_VERSION);
     eApp->init();
