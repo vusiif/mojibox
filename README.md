@@ -209,6 +209,8 @@ Bundled third-party components keep their own licenses:
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools) (MIT, linked statically from `third_party/ElaWidgetTools-main/ElaWidgetTools` with local navigation/animation lifetime fixes; uses Qt Widgets private APIs, so rebuild together when upgrading Qt)
 - **Sarasa Fixed SC** font (SIL OFL 1.1)
 - **jieba**-derived word frequency model in `resources/charlm/` (MIT)
-- Text style data in `resources/styles/` (MIT, see `LICENSE.txt` and `DATA-NOTICES.txt`)
-- `third_party/base64.hpp`
-- **zlib** (zlib License), **MuPDF** (AGPL-3.0, compatible with `GPL-3.0-or-later`), and **Qt 6** (LGPL-3.0)
+- Text style data in `resources/styles/` (mixed sources, see `DATA-NOTICES.txt`)
+- [base64](https://github.com/tobiaslocker/base64) (MIT)
+- **MuPDF** and **jbig2dec** (AGPL-3.0, compatible with `GPL-3.0-or-later`), **FreeType** (FTL), **libjpeg-turbo** (IJG and BSD), **OpenJPEG** (BSD), **zlib** (zlib License), and **Qt 6** (LGPL-3.0)
+
+Every package carries the full texts in its `licenses` folder; the overview is [THIRD-PARTY-NOTICES.txt](third_party/licenses/THIRD-PARTY-NOTICES.txt).

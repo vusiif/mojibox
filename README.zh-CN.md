@@ -183,6 +183,8 @@ Copyright (C) 2026 Mojibox contributors.
 - [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools)（MIT，静态链接并包含本地导航动画生命周期修复）
 - **Sarasa Fixed SC** 等宽字体（SIL OFL 1.1）
 - `resources/charlm/` 词频模型（衍生自 jieba，MIT）
-- `resources/styles/` 火星文词典数据（MIT，详见目录内 `LICENSE.txt` 与 `DATA-NOTICES.txt`）
-- `third_party/base64.hpp`
-- **zlib**（zlib License）、**MuPDF**（AGPL-3.0，与 `GPL-3.0-or-later` 兼容）与 **Qt 6**（LGPL-3.0）
+- `resources/styles/` 火星文词典数据（来源不一，详见目录内 `DATA-NOTICES.txt`）
+- [base64](https://github.com/tobiaslocker/base64)（MIT）
+- **MuPDF** 与 **jbig2dec**（AGPL-3.0，与 `GPL-3.0-or-later` 兼容）、**FreeType**（FTL）、**libjpeg-turbo**（IJG 与 BSD）、**OpenJPEG**（BSD）、**zlib**（zlib License）与 **Qt 6**（LGPL-3.0）
+
+安装包的 `licenses` 文件夹里有全部许可证原文，总览见 [THIRD-PARTY-NOTICES.txt](third_party/licenses/THIRD-PARTY-NOTICES.txt)。

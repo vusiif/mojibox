@@ -1,0 +1,34 @@
+Third-party software in Mojibox
+===============================
+
+Mojibox itself is licensed under the GNU General Public License v3.0 or later; see LICENSE.txt
+next to the program. Source code: https://github.com/vusiif/mojibox
+
+The components below keep their own licenses. The files named here are in this folder.
+
+Component            License                      File
+-------------------  ---------------------------  -----------------------------------------------
+Qt 6                 LGPL-3.0-only                LGPL-3.0-only.txt, Qt-NOTICES.txt
+MuPDF (trimmed)      AGPL-3.0-or-later            MuPDF-LICENSE.txt
+jbig2dec             AGPL-3.0-or-later            jbig2dec-LICENSE.txt
+FreeType             FTL                          FreeType-LICENSE.txt
+libjpeg-turbo        IJG, BSD-3-Clause            libjpeg-turbo-LICENSE.txt
+OpenJPEG             BSD-2-Clause                 OpenJPEG-LICENSE.txt
+zlib                 Zlib                         zlib-LICENSE.txt
+ElaWidgetTools       MIT, changed for Mojibox     ElaWidgetTools-LICENSE.txt
+base64 (T. Locker)   MIT                          base64-LICENSE.txt
+Sarasa Fixed SC      OFL-1.1                      SarasaFixedSC-OFL.txt, SarasaFixedSC-FONT-NOTICE.md
+jieba word list      MIT                          jieba-LICENSE.txt, Word-Model-NOTICE.txt
+Text style data      see the notices              Text-Style-Data-LICENSE.txt,
+                                                  Text-Style-Data-NOTICES.txt, marspeak-LICENSE.txt
+
+MuPDF and jbig2dec are linked into the program. MuPDF is built without its fonts and without the
+document types other than PDF; the build files are in cmake/vcpkg-overlays/libmupdf of the source
+code. Their sources: https://github.com/ArtifexSoftware/mupdf and
+https://github.com/ArtifexSoftware/jbig2dec
+
+Portions of this software are copyright (c) The FreeType Project (https://freetype.org). All rights
+reserved. This software is based in part on the work of the Independent JPEG Group.
+
+The files vcruntime140*.dll and msvcp140*.dll are the Microsoft Visual C++ runtime, distributed
+under the Microsoft Software License Terms for Visual Studio.

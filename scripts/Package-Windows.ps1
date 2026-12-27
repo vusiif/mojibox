@@ -149,6 +149,13 @@ try {
         Copy-Item -LiteralPath $zhReadme -Destination $package
     }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $package 'LICENSE.txt')
+    # Stops the packaging if any license text is missing.
+    Invoke-Checked 'python' @(
+        (Join-Path $PSScriptRoot 'Collect-Licenses.py'),
+        '--vcpkg-share', (Join-Path $binaryDir 'vcpkg_installed/x64-windows/share'),
+        '--qt-sbom', (Join-Path (Split-Path $QtBin) 'sbom'),
+        '--out', (Join-Path $package 'licenses')
+    )
     $commit = git -C $projectRoot rev-parse HEAD 2>$null
     if (-not $commit) { $commit = 'unknown' }
     $dirtyOut = git -C $projectRoot status --porcelain --untracked-files=no 2>$null
@@ -170,15 +177,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Voice-Designer-Testing.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Voice-Designer-Implementation.md') -Destination $packageDocs
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Character-Art-Testing.md') -Destination $packageDocs
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party/SarasaFixedSC/OFL.txt') -Destination (Join-Path $package 'SarasaFixedSC-OFL.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party/SarasaFixedSC/FONT-NOTICE.md') -Destination (Join-Path $package 'SarasaFixedSC-FONT-NOTICE.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Style-Data-Sources.md') -Destination $packageDocs
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/styles/LICENSE.txt') -Destination (Join-Path $package 'Text-Style-Data-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/styles/DATA-NOTICES.txt') -Destination (Join-Path $package 'Text-Style-Data-NOTICES.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/styles/licenses/marspeak-LICENSE.txt') -Destination (Join-Path $package 'marspeak-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party/ElaWidgetTools-main/LICENSE') -Destination (Join-Path $package 'ElaWidgetTools-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/charlm/jieba-LICENSE.txt') -Destination (Join-Path $package 'jieba-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/charlm/NOTICE.txt') -Destination (Join-Path $package 'Word-Model-NOTICE.txt')
 
     Compress-Archive -LiteralPath $package -DestinationPath "$package.zip"
     Get-FileHash -LiteralPath "$package.zip" -Algorithm SHA256 |
