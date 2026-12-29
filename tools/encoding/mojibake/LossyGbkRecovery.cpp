@@ -505,13 +505,43 @@ void LossyRecovery::count() {
 bool LossyGbkRecovery::modelAvailable() { return tables().model; }
 bool LossyGbkRecovery::applicable(const QString& damaged) {
     qsizetype replacement = 0, debris = 0, cjk = 0;
-    for (auto c : damaged) {
-        if (const auto u = c.unicode(); u == 0xfffd) ++replacement;
-        else if (u >= 0x80 && u < 0x800) ++debris;
-        else if (u >= 0x3000 && u <= 0x9fff) ++cjk;
+    qsizetype isoHighAscii = 0, nonAsciiSpaces = 0;
+    const auto isNonAsciiOrRep = [](const QChar c) {
+        return c == QChar(0xfffd) || c.unicode() >= 0x80;
+    };
+    const qsizetype n = damaged.size();
+    for (qsizetype i = 0; i < n; ++i) {
+        const auto u = damaged[i].unicode();
+        if (u == 0xfffd) {
+            ++replacement;
+        } else if (u >= 0x80 && u < 0x800) {
+            ++debris;
+        } else if (u >= 0x3000 && u <= 0x9fff) {
+            ++cjk;
+        } else if (u >= 0x40 && u <= 0x7e) {
+            // Standard GB2312 Chinese characters have trail bytes in 0xA1..0xFE, never
+            // 0x40..0x7E. Isolated single ASCII characters in 0x40..0x7E sandwiched between
+            // U+FFFD/debris are the surviving trail bytes of Big5 or Shift-JIS, not GBK.
+            const bool left = i > 0 && isNonAsciiOrRep(damaged[i - 1]);
+            const bool right = i + 1 < n && isNonAsciiOrRep(damaged[i + 1]);
+            if ((left && (right || i + 1 == n || damaged[i + 1] == '\n' || damaged[i + 1] == '\r'))
+                || (right && (i == 0 || damaged[i - 1] == '\n' || damaged[i - 1] == '\r'))) {
+                ++isoHighAscii;
+            }
+        } else if (u == ' ') {
+            // Word-separating ASCII spaces between damaged runs indicate Korean (EUC-KR/CP949),
+            // not Chinese (GBK).
+            if (i > 0 && i + 1 < n && isNonAsciiOrRep(damaged[i - 1]) && isNonAsciiOrRep(damaged[i + 1])) {
+                ++nonAsciiSpaces;
+            }
+        }
     }
     // A stray replacement character inside ordinary Chinese text is a hole, not this pattern.
-    return replacement >= 4 && replacement * 8 >= damaged.size() && debris > cjk;
+    if (!(replacement >= 4 && replacement * 8 >= n && debris > cjk)) return false;
+    const qsizetype damagedTokens = std::max<qsizetype>(1, replacement + debris);
+    if (isoHighAscii >= 2 && isoHighAscii * 16 >= damagedTokens) return false;
+    if (nonAsciiSpaces >= 2 && nonAsciiSpaces * 16 >= damagedTokens) return false;
+    return true;
 }
 namespace { QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel); }
 LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellation& cancel, const std::function<void(double)>& progress) {

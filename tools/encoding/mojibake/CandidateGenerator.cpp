@@ -1300,6 +1300,128 @@ std::optional<QString> partialLegacy(const QString& text, const Encoding from, c
     return result;
 }
 
+// Reconstructs surviving characters when UTF-16LE/BE bytes were read lossily as UTF-8
+// (producing NUL bytes alongside U+FFFD and surviving ASCII/2-byte UTF-8 byte runs).
+std::optional<QString> partialUtf16(const QString& text, const Encoding to, const Cancellation& cancel = {}) {
+    if (to != Encoding::Utf16LE && to != Encoding::Utf16BE) return {};
+    if (!text.contains(QChar(0)) || !text.contains(QChar(0xfffd))) return {};
+    const bool little = (to == Encoding::Utf16LE);
+
+    const int inputAnomalies = CandidateScorer::anomalies(text);
+    std::vector<int> byteSlots;
+    byteSlots.reserve(static_cast<size_t>(text.size()) * 2);
+    int nulCount = 0;
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        if ((i & 255) == 0 && cancel && cancel->load()) return {};
+        const char16_t u = text[i].unicode();
+        if (u == 0xfffd) {
+            byteSlots.push_back(SlotHole);
+            continue;
+        }
+        if (u == 0) ++nulCount;
+        const auto len = text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate() ? 2 : 1;
+        const QByteArray utf8 = QStringView(text.constData() + i, len).toUtf8();
+        i += len - 1;
+        for (const char b : utf8) byteSlots.push_back(static_cast<unsigned char>(b));
+    }
+    if (nulCount < 2 || byteSlots.size() < 4) return {};
+
+    // Solve in bounded chunks (split at clear UTF-16 newline anchors when present) via 2-state DP.
+    QString result;
+    result.reserve(text.size());
+    qsizetype goodChars = 0, holeCount = 0;
+
+    auto decodeChunk = [&](const size_t beg, const size_t end) {
+        const size_t n = end - beg;
+        if (n == 0) return;
+        constexpr float NegInf = -1e30f;
+        struct Back { int prev = -1; uint8_t prevHole = 0; char16_t ch = 0; bool isHole = false; bool isGood = false; };
+        std::vector<std::array<float, 2>> dp(n + 1, {NegInf, NegInf});
+        std::vector<std::array<Back, 2>> back(n + 1);
+        dp[0][0] = 0.0f;
+
+        for (size_t i = 0; i < n; ++i) {
+            const int s0 = byteSlots[beg + i];
+            for (uint8_t h = 0; h < 2; ++h) {
+                const float cur = dp[i][h];
+                if (cur <= NegInf / 2) continue;
+                if (s0 >= 0 && i + 1 < n && byteSlots[beg + i + 1] >= 0) {
+                    const int s1 = byteSlots[beg + i + 1];
+                    const char16_t u = little
+                        ? static_cast<char16_t>(s0 | (s1 << 8))
+                        : static_cast<char16_t>((s0 << 8) | s1);
+                    const bool isAsciiPrint = u == '\n' || u == '\r' || u == '\t' || (u >= 0x20 && u <= 0x7e);
+                    const bool isPunct = isCommonCjkPunct(u) || (u >= 0x3000 && u <= 0x3017) || (u >= 0xff01 && u <= 0xff1f);
+                    const bool isCjk = (u >= 0x3400 && u <= 0x9fff) || (u >= 0x3041 && u <= 0x30ff) || (u >= 0xac00 && u <= 0xd7a3);
+                    if (isAsciiPrint || isPunct || isCjk) {
+                        float sc = 0.0f;
+                        bool good = false;
+                        if (isAsciiPrint) { sc = 4.5f; good = true; }
+                        else if (isPunct) { sc = 4.5f; good = true; }
+                        else {
+                            const QString chStr(1, QChar(u));
+                            if (CandidateScorer::rareCharacters(chStr) == 0) { sc = 4.5f; good = true; }
+                            else sc = -1.0f;
+                        }
+                        if (cur + sc > dp[i + 2][0]) {
+                            dp[i + 2][0] = cur + sc;
+                            back[i + 2][0] = {static_cast<int>(i), h, u, false, good};
+                        }
+                    }
+                }
+                const float holeCost = (s0 < 0) ? (h == 1 ? -0.3f : -2.5f) : (h == 1 ? -1.8f : -5.0f);
+                if (cur + holeCost > dp[i + 1][1]) {
+                    dp[i + 1][1] = cur + holeCost;
+                    back[i + 1][1] = {static_cast<int>(i), h, 0, true, false};
+                }
+            }
+        }
+        uint8_t curH = dp[n][0] >= dp[n][1] ? 0 : 1;
+        if (dp[n][curH] <= NegInf / 2) return;
+        std::vector<char16_t> out;
+        out.reserve(n / 2 + 1);
+        size_t pos = n;
+        while (pos > 0) {
+            const auto& b = back[pos][curH];
+            if (b.prev < 0) break;
+            if (b.isHole) {
+                if (b.prevHole == 0) { out.push_back(0xfffd); ++holeCount; }
+            } else {
+                out.push_back(b.ch);
+                if (b.isGood) ++goodChars;
+            }
+            pos = static_cast<size_t>(b.prev);
+            curH = b.prevHole;
+        }
+        for (auto it = out.rbegin(); it != out.rend(); ++it) result += QChar(*it);
+    };
+
+    constexpr size_t ChunkLimit = 4096;
+    size_t start = 0;
+    for (size_t i = 0; i < byteSlots.size(); ++i) {
+        if ((i & 255) == 0 && cancel && cancel->load()) return {};
+        const bool nlAnchor = i + 1 < byteSlots.size() &&
+            ((little && byteSlots[i] == '\n' && byteSlots[i + 1] == 0) ||
+             (!little && byteSlots[i] == 0 && byteSlots[i + 1] == '\n'));
+        if (nlAnchor && i + 2 - start >= 256) {
+            decodeChunk(start, i + 2);
+            start = i + 2;
+            ++i;
+        } else if (i - start >= ChunkLimit && byteSlots[i] == SlotHole) {
+            decodeChunk(start, i + 1);
+            start = i + 1;
+        }
+    }
+    decodeChunk(start, byteSlots.size());
+
+    if (goodChars < 4 || holeCount > goodChars * 2) return {};
+    result.replace(QRegularExpression("\\x{FFFD}+"), QString(QChar(0xfffd)));
+    const int inputBaseAnom = std::max(0, inputAnomalies - 7 * static_cast<int>(text.count(QChar(0xfffd))));
+    const int resultBaseAnom = std::max(0, CandidateScorer::anomalies(result) - 7 * static_cast<int>(result.count(QChar(0xfffd))));
+    if (result == text || resultBaseAnom >= inputBaseAnom) return {};
+    return result;
+}
+
 struct DupResolvedResult {
     QString text;
     bool usedNonCanonical = false;
@@ -1533,7 +1655,7 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 if (all.size() >= 100) { limited = true; return all; }
             }
             qsizetype cjk = 0;
-            bool hasFffd = false, hasSub = false, hasQuestion = false, hasSjisDot = false;
+            bool hasFffd = false, hasSub = false, hasQuestion = false, hasSjisDot = false, hasNul = false;
             for (const QChar ch : parent.text) {
                 const auto u = ch.unicode();
                 if (u >= 0x3400 && u <= 0x9fff) ++cjk;
@@ -1541,6 +1663,23 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 else if (u == 0x001a) hasSub = true;
                 else if (u == '?') hasQuestion = true;
                 else if (u == 0x30fb) hasSjisDot = true;
+                else if (u == 0) hasNul = true;
+            }
+            if (parent.path.isEmpty() && hasNul && hasFffd) {
+                for (const Encoding wideTo : {Encoding::Utf16LE, Encoding::Utf16BE}) {
+                    if (cancel && cancel->load()) return all;
+                    if (const auto wideText = partialUtf16(parent.text, wideTo, cancel)) {
+                        if (!seen.contains(*wideText)) {
+                            Candidate candidate{.text = *wideText, .path = {Transformation{.encodeAs = Encoding::Utf8, .decodeAs = wideTo, .segmented = false, .partial = true}}};
+                            candidate.anomalies = CandidateScorer::anomalies(candidate.text);
+                            candidate.reversible = false;
+                            candidate.score = CandidateScorer::score(candidate);
+                            seen.insert(candidate.text);
+                            all.append(candidate);
+                            if (all.size() >= 100) { limited = true; return all; }
+                        }
+                    }
+                }
             }
             for (auto from : encodings) {
                 if (cancel && cancel->load()) return all;
@@ -1829,6 +1968,7 @@ std::optional<QString> CandidateGenerator::transform(const QString& text, const 
     }
     if (step.partial) {
         if (step.decodeAs == Encoding::Utf8) return partialUtf8(text, step.encodeAs);
+        if (step.decodeAs == Encoding::Utf16LE || step.decodeAs == Encoding::Utf16BE) return partialUtf16(text, step.decodeAs);
         return partialLegacy(text, step.encodeAs, step.decodeAs);
     }
     if (!step.segmented) {

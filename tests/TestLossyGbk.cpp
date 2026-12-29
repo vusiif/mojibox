@@ -85,6 +85,25 @@ void TestLossyGbk::detectsPattern() {
     QVERIFY(!LossyGbkRecovery::applicable("正常的中文文本。"));
     QVERIFY(!LossyGbkRecovery::applicable("请小组负责人在群内汇报，方便指导�师掌握情况�祝顺利"));
     QVERIFY(!LossyGbkRecovery::applicable("café naïve Straße"));
+    QVERIFY(LossyGbkRecovery::applicable(damage(readFixture("lossy_gbk_essay.txt"))));
+    // Big5, Shift-JIS, and EUC-KR read as UTF-8 must not be misclassified as GBK.
+    auto encodeAs = [](const QString& text, const char* codec) -> QByteArray {
+        QStringEncoder enc(codec, QStringConverter::Flag::Stateless);
+        return enc(text);
+    };
+    const QString big5Damaged = LossyGbkRecovery::lossyUtf8(encodeAs(
+        QString::fromUtf8("明天早上八點開會，記得帶上電腦。這份報告需要在週五之前提交給經理審核。"), "Big5"));
+    const QString sjisDamaged = LossyGbkRecovery::lossyUtf8(encodeAs(
+        QString::fromUtf8("明日の会議は午前十時から始まります。しばらくしてからもう一度お試しください。"), "Shift_JIS"));
+    const QString euckrDamaged = LossyGbkRecovery::lossyUtf8(encodeAs(
+        QString::fromUtf8("잠시 후에 다시 시도해 주세요. 내일 회의는 오전 열 시에 시작합니다."), "windows-949"));
+    for (const QString& nonGbk : {big5Damaged, sjisDamaged, euckrDamaged}) {
+        QVERIFY(!LossyGbkRecovery::applicable(nonGbk));
+        const auto res = MojibakeAnalyzer::analyze(nonGbk);
+        QVERIFY(res.possibleLoss);
+        QVERIFY(!res.likelyMojibake);
+        QVERIFY(!res.candidates.first().lossy);
+    }
 }
 void TestLossyGbk::recoversProse() {
     const auto truth = readFixture("lossy_gbk_prose.txt");

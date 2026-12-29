@@ -66,6 +66,29 @@ double MojibakeAnalyzer::lossyScore(const QString& text, const int partial, cons
     const double length = std::max<qsizetype>(8, text.size());
     return std::clamp(100.0 / (1.0 + 4.0 * bad / length) - 16.5, 0.0, 100.0);
 }
+static bool plausibleGbkRecovery(const LossyRecovery& r) {
+    if (!r.success || r.exact + r.partial <= 0) return false;
+    qsizetype recoveredNonAscii = 0;
+    qsizetype spacedCjk = 0;
+    const auto isCjkOrUnknown = [](const QChar c) {
+        const auto u = c.unicode();
+        return u == LossyGbkRecovery::UnknownMark || (u >= 0x3400 && u <= 0x9fff);
+    };
+    const qsizetype n = r.text.size();
+    for (qsizetype i = 0; i < n; ++i) {
+        const auto u = r.text[i].unicode();
+        if (u >= 0x80 && u != LossyGbkRecovery::UnknownMark) ++recoveredNonAscii;
+        if (u == ' ' && i > 0 && i + 1 < n && isCjkOrUnknown(r.text[i - 1]) && isCjkOrUnknown(r.text[i + 1]))
+            ++spacedCjk;
+    }
+    if (recoveredNonAscii == 0) return false;
+    const int rare = CandidateScorer::rareCharacters(r.text);
+    // Reject bogus reconstructions that mostly fabricate rare GBK extension hanzi
+    // (typical of Big5/Shift-JIS) or word-spaced pseudo-Chinese (typical of Korean EUC-KR).
+    if (rare >= 2 && rare * 3 > recoveredNonAscii) return false;
+    if (spacedCjk >= 2 && spacedCjk * 10 >= recoveredNonAscii) return false;
+    return true;
+}
 Result MojibakeAnalyzer::analyze(const QString& input, const Cancellation& cancel, const std::function<void(double)>& progress) {
     Result result;
     result.original = input;
@@ -78,7 +101,7 @@ Result MojibakeAnalyzer::analyze(const QString& input, const Cancellation& cance
     if (LossyGbkRecovery::applicable(input)) {
         const auto recovery = LossyGbkRecovery::recover(input, cancel, progress);
         if (recovery.cancelled || (cancel && cancel->load())) { result.cancelled = true; result.candidates.clear(); return result; }
-        if (recovery.success && recovery.exact + recovery.partial > 0) {
+        if (plausibleGbkRecovery(recovery)) {
             lossy = std::make_shared<const LossyRecovery>(recovery);
         }
     }
