@@ -44,7 +44,7 @@
 |---|---|
 | **乱码恢复** | 修复粘贴文本、单文件、多文件批量转码、文件名/目录名、**混血编码 ZIP 压缩包**、剪贴板快照及有损 GBK / UTF-8 乱码（纯离线 + 可选 AI 深度精修）。 |
 | **Base64 编解码** | 本地 Base64 编码与解码，支持合法性校验与剪贴板快捷操作。 |
-| **文本风格转换** | 经典火星文与多种风格转换/还原（内置 3,283 条单字 + 38 条词组规则、可复现随机种子、可选 AI 风格化与还原）。 |
+| **文本风格转换** | 经典火星文与多种风格转换/还原（内置 4,099 条单字 + 38 条词组规则、可复现随机种子、可选 AI 风格化与还原）。 |
 | **大小写转换** | 在驼峰（`camelCase`）、下划线（`snake_case`）、短横线（`kebab-case`）、大驼峰与标题格式间互转。 |
 | **括号引号检查** | 检查文本或代码中的括号、引号及成对分隔符不匹配位置。 |
 | **URL 编解码** | URL 编解码、修复多重转义/编码错误，并拆解查看查询参数与 JSON 参数。 |
@@ -102,7 +102,7 @@
 - **可搜索首页与现代界面**：首页支持关键字搜索、分类筛选、置顶收藏与最近使用；工具页按需懒加载；支持跟随系统或手动切换浅色/深色主题、窗口置顶，以及 **English / 简体中文 / 繁體中文** 实时无缝切换。
 - **乱码恢复（6 大工作模式）**：覆盖粘贴文本（最大 1 MiB）、单个文本文件（最大 10 MiB）、批量目录转码、文件名/目录名修复（含同目录兄弟先验与外部解压损毁提示）、**混血编码 ZIP 压缩包安全直解**、剪贴板快照对比；内置混合多编码逐行/分段解码、反向有损 UTF-8 恢复（`Big5` / `Shift-JIS` / `EUC-KR`、Windows-1252 五未定义字节精确回补、GBK/GB18030 单字节残存坏洞回补）、有损 GBK 重建（字节兼容 NW 全局对齐）与可选厂商自适应 AI 精修。
 - **字符画**：内置 **Sarasa Fixed SC** 字体确保中英文严格等宽标定，提供普通/自定义字符集、中文剪影填字、纯离线词网拼图（3,500 高频字标定 + 共享 `zh_wordlm.bin` 动态规划求解）以及双阶段 AI 可读字符画（本地密度审计 + Pass 2 定点润色 + 显式点击才触发的 ≤512 px 缩略图主题识别）。详见 [使用与测试说明](docs/Character-Art-Testing.md)。
-- **文本风格转换**：支持三档火星文强度、成对行装饰、可复现种子、3,283 单字与 38 词组规则（304 组多候选项）、本地保守/备选还原及可选 AI 风格化与还原（最大 16 KiB）。相关文档：[规格说明](docs/Text-Style-Converter.md)、[手工测试](docs/Text-Style-Testing.md)、[数据来源](docs/Style-Data-Sources.md)、[还原与 AI 测试](docs/Text-Style-Restoration-AI-Testing.md)。
+- **文本风格转换**：支持三档火星文强度、成对行装饰、可复现种子、4,099 单字与 38 词组规则（3,818 组多候选项，词库来自自建的 [zang-ai-sans](https://github.com/vusiif/zang-ai-sans)）、本地保守/备选还原及可选 AI 风格化与还原（最大 16 KiB）。相关文档：[规格说明](docs/Text-Style-Converter.md)、[手工测试](docs/Text-Style-Testing.md)、[数据来源](docs/Style-Data-Sources.md)、[还原与 AI 测试](docs/Text-Style-Restoration-AI-Testing.md)。
 - **音色设计**：在设置中独立配置语音 API 地址、密钥与模型（与文本 AI 分离），音频仅保留在内存中直至手动导出为新 WAV 文件，绝不覆盖已有文件。详见 [实现进度](docs/Voice-Designer-Implementation.md) 与 [手工验收步骤](docs/Voice-Designer-Testing.md)。
 
 ---
@@ -184,7 +184,7 @@ Copyright (C) 2026 Mojibox contributors.
 - [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 图标（MIT）
 - **Sarasa Fixed SC** 等宽字体（SIL OFL 1.1）
 - `resources/charlm/` 词频模型（衍生自 jieba，MIT）
-- `resources/styles/` 火星文词典数据（MIT，详见目录内 `DATA-NOTICES.txt`）
+- `resources/styles/` 火星文词典数据（GPL-3.0-or-later，其中原有整理部分为 MIT，详见目录内 `DATA-NOTICES.txt`）
 - [base64](https://github.com/tobiaslocker/base64)（MIT）
 - **MuPDF** 与 **jbig2dec**（AGPL-3.0，与 `GPL-3.0-or-later` 兼容）、**FreeType**（FTL）、**libjpeg-turbo**（IJG 与 BSD）、**OpenJPEG**（BSD）、**zlib**（zlib License）与 **Qt 6**（LGPL-3.0）
 

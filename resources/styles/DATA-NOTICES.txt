@@ -1,18 +1,23 @@
-Mojibox Classic Martian 3.0.0 - data provenance notices
+Mojibox Classic Martian 4.0.0 - data provenance notices
 
 This is a merged, normalized rule pack. Deduplication, JSON conversion and
 candidate weights do not change the rights in the upstream data.
+The compiled pack is distributed under GPL-3.0-or-later.
 
 Own curation: MIT, Copyright (c) 2026 Mojibox contributors.
-curation/mars_classic_base.json and curation/own_dictionary.tsv; see LICENSE.txt.
+curation/mars_classic_base.json; see LICENSE.txt.
 
-Natane0808/marspeak: MIT, Copyright (c) 2026 Natane.
-https://github.com/Natane0808/marspeak
-Revision 25899658398d799b33dbc924e69038db21a4ac88, lib/data/marspeak.tsv.
-The complete upstream license is included as licenses/marspeak-LICENSE.txt.
+zang-ai-sans: GPL-3.0-or-later.
+https://github.com/vusiif/zang-ai-sans
+Release v1.5.0, revision 93f8b624f32464a0e3c53cb4cbe0eeb53f6acc01.
+curation/zang-ai-sans/own_dictionary.tsv and own_dictionary_ext.tsv are unchanged
+copies. Its notice, which lists the data it was made from (Unicode Unihan and
+confusables under the Unicode License v3, CHISE IDS under GPL-2.0-or-later), is
+included as zang-ai-sans/NOTICE.txt, and the Unicode license as
+zang-ai-sans/unicode-license.txt. In a Mojibox package the files are named
+zang-ai-sans-NOTICE.txt and zang-ai-sans-Unicode-LICENSE.txt. Paths inside the
+notice refer to the upstream repository.
 
-Version 2.0.0 also contained two sources without a license. They were removed
-in 3.0.0, and the merge script refuses sources without a license.
+Versions before 4.0.0 contained data from other dictionaries. It was removed.
 
-Reference pair origins, upstream revisions and file hashes are recorded in
-curation/dictionary_references.json. The conversion is not universally reversible.
+The conversion is not universally reversible.

@@ -161,11 +161,11 @@ void TestTextStyle::resourceAndPerformance() {
     for (const auto& rule : loaded.style->rules) { QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme,rule.source); int count = 0; while(boundaries.toNextBoundary()>=0) ++count; characters+=count==1; phrases+=count>1; multi+=rule.choices.size()>1; }
     // The merge report has the numbers, so adding to the own dictionary needs no change here.
     QFile reportFile(QString(TEST_DATA_DIR)+"/../../resources/styles/curation/merge_report.json"); QVERIFY(reportFile.open(QIODevice::ReadOnly)); const auto report = QJsonDocument::fromJson(reportFile.readAll()).object();
-    QCOMPARE(loaded.style->version, report["style_version"].toString()); QCOMPARE(characters,report["character_rules"].toInt()); QCOMPARE(phrases,report["phrase_rules"].toInt()); QCOMPARE(multi,report["multi_candidate_rules"].toInt()); QVERIFY(characters>=3283);
+    QCOMPARE(loaded.style->version, report["style_version"].toString()); QCOMPARE(characters,report["character_rules"].toInt()); QCOMPARE(phrases,report["phrase_rules"].toInt()); QCOMPARE(multi,report["multi_candidate_rules"].toInt()); QVERIFY(characters>=4000);
     qInfo()<<"rules"<<loaded.style->rules.size()<<"characters"<<characters<<"phrases"<<phrases<<"multi"<<multi;
     auto candidates = [&](const QString& source) { QStringList texts; for (const auto& r : loaded.style->rules) if (r.source == source) for (const auto& c : r.choices) texts.append(c.text); return texts; };
-    QVERIFY(candidates("你").contains("沵")); QVERIFY(candidates("你").contains("妳"));
-    QVERIFY(candidates("一").contains("①"));
+    QVERIFY(candidates("你").contains("沵")); QVERIFY(candidates("我").contains("䄉"));
+    QVERIFY(candidates("个").contains("↑"));
     QCOMPARE(Engine::transform("妑",loaded.style,"medium",42).output,QString("妑"));
     const QString chunk = "你好，我喜欢你。谢谢朋友，加油！ABC123 👍🏽 é\n";
     for (int target : {10*1024,256*1024}) {
@@ -199,7 +199,16 @@ void TestTextStyle::restoration() {
     QCOMPARE(tooLarge.error,Error::OutputTooLarge); QVERIFY(tooLarge.candidates.isEmpty()); QCOMPARE(tooLarge.matched,static_cast<uint64_t>(0));
     const auto builtin=Loader::builtin(); QVERIFY(builtin.style);
     QVERIFY(Restore::run("莪愛沵",builtin.style).candidates.contains("我爱你"));
-    const auto ambiguous=Restore::run("嘚",builtin.style); QVERIFY(ambiguous.ambiguous>0); QCOMPARE(ambiguous.candidates.first(),QString("嘚"));
+    const auto ambiguous=Restore::run("吥",builtin.style); QVERIFY(ambiguous.ambiguous>0); QCOMPARE(ambiguous.candidates.first(),QString("吥"));
+    // Symbols and kana stay in ordinary text; the other candidates may still replace them.
+    for (const auto& text : {QString("价格↑，环比＋７％"),QString("入射角λ、Φ与圆周率π"),QString("Ｔ恤第７排"),QString("λ＋７"),QString("スタート カメラ"),QString("這個動畫叫ニコニコ動畫")}) {
+        const auto kept=Restore::run(text,builtin.style); QVERIFY(kept.success()); const auto first=kept.candidates.first();
+        for (const auto c : text) if (QString("↑＋７λΦπＴスタートカメラニコ").contains(c)) QCOMPARE(first.count(c),text.count(c));
+    }
+    QCOMPARE(Restore::run("价格↑",builtin.style).candidates.first(),QString("价格↑")); QVERIFY(Restore::run("价格↑",builtin.style).candidates.contains("价格个"));
+    QCOMPARE(Restore::run("莪愛沵↑λ",builtin.style).candidates.first(),QString("我爱你个人"));
+    QCOMPARE(Restore::run("莪ニ愛カ沵",builtin.style).candidates.first(),QString("我二爱力你"));
+    QCOMPARE(Restore::run("莪愛沵カニ",builtin.style).candidates.first(),QString("我爱你カニ"));
     QElapsedTimer elapsed; elapsed.start(); QVERIFY(Restore::run(QString(128*1024,'X'),style).success()); QVERIFY(elapsed.elapsed()<5000);
 }
 void TestTextStyle::customOptionsAndBuiltins() {
