@@ -83,6 +83,23 @@ bool isHan(const char32_t u) {
     return (u >= 0x3400 && u <= 0x4dbf) || (u >= 0x4e00 && u <= 0x9fff) || (u >= 0xf900 && u <= 0xfaff) || (u >= 0x20000 && u <= 0x3134f);
 }
 bool isKana(const char32_t u) { return u >= 0x3041 && u <= 0x30ff; }
+bool isRuUpper(const char32_t u) { return (u >= 0x0410 && u <= 0x042f) || u == 0x0401; }
+bool isRuLower(const char32_t u) { return (u >= 0x0430 && u <= 0x044f) || u == 0x0451; }
+bool isCyrillic(const char32_t u) { return u >= 0x0400 && u <= 0x04ff; }
+bool isRuVowel(const char32_t u) {
+    switch (u) {
+    case 0x0410: case 0x0415: case 0x0401: case 0x0418: case 0x041e:
+    case 0x0423: case 0x042b: case 0x042d: case 0x042e: case 0x042f:
+    case 0x0430: case 0x0435: case 0x0451: case 0x0438: case 0x043e:
+    case 0x0443: case 0x044b: case 0x044d: case 0x044e: case 0x044f:
+        return true;
+    default:
+        return false;
+    }
+}
+bool isBoxDrawing(const char32_t u) { return (u >= 0x2500 && u <= 0x259f) || u == 0x25a0; }
+bool isGreekLetter(const char32_t u) { return (u >= 0x0391 && u <= 0x03c9) || u == 0x00b5; }
+bool isLatin1Symbol(const char32_t u) { return (u >= 0x00a1 && u <= 0x00bf) && u != 0x00b5 && u != 0x00ab && u != 0x00bb; }
 }
 int CandidateScorer::rareCharacters(const QString& text) {
     const auto& common = commonCharacters();
@@ -93,8 +110,9 @@ int CandidateScorer::rareCharacters(const QString& text) {
         if (u < 0x3000) continue;
         if (QChar::isHighSurrogate(u) && i + 1 < text.size() && text[i + 1].isLowSurrogate())
             u = QChar::surrogateToUcs4(static_cast<char16_t>(u), text[++i].unicode());
-        // Halfwidth katakana and compatibility jamo are almost always codec debris in modern text.
-        if ((u >= 0xff61 && u <= 0xff9f) || (u >= 0x3131 && u <= 0x318e)) ++count;
+        // Halfwidth katakana, compatibility jamo, and CJK squared unit symbols (㎮㎟㎏㎖)
+        // are almost always codec debris in modern prose.
+        if ((u >= 0xff61 && u <= 0xff9f) || (u >= 0x3131 && u <= 0x318e) || (u >= 0x3300 && u <= 0x33ff)) ++count;
         else if ((isHan(u) || (u >= 0xac00 && u <= 0xd7a3)) && !common.contains(u)) ++count;
     }
     return count;
@@ -102,10 +120,32 @@ int CandidateScorer::rareCharacters(const QString& text) {
 int CandidateScorer::anomalies(const QString& text) {
     int count = 0;
     int puaOrC1 = 0;
-    for (auto c : text) {
-        if (const auto u = c.unicode(); u == 0xfffd) count += 8;
+    const qsizetype n = text.size();
+    for (qsizetype i = 0; i < n; ++i) {
+        const auto c = text[i];
+        const auto u = c.unicode();
+        if (u == 0xfffd) count += 8;
         else if (u >= 0xe000 && u <= 0xf8ff) { ++count; ++puaOrC1; }
         else if ((u < 32 && c != '\n' && c != '\r' && c != '\t') || (u >= 0x7f && u < 0xa0)) { count += 3; ++puaOrC1; }
+
+        if (u >= 0x80 && i + 1 < n) {
+            const auto v = text[i + 1].unicode();
+            if (v >= 0x80) {
+                // Lowercase Cyrillic immediately followed by uppercase Cyrillic never occurs in real text
+                // (typical of UTF-8 or KOI8-R misdecoded as Windows-1251).
+                if (isRuLower(u) && isRuUpper(v)) count += 2;
+                // Cyrillic directly touching Latin-1 symbols or soft-hyphen (CP866/UTF-8 read as CP1251).
+                if ((isCyrillic(u) && (isLatin1Symbol(v) || v == 0x00ad)) ||
+                    ((isLatin1Symbol(u) || u == 0x00ad) && isCyrillic(v))) count += 2;
+                // Box-drawing/block characters directly touching non-ASCII letters/symbols (CP437 / KOI8-R debris,
+                // never firing on ASCII file trees such as "├── src").
+                if ((isBoxDrawing(u) && !isBoxDrawing(v)) ||
+                    (!isBoxDrawing(u) && isBoxDrawing(v))) count += 2;
+                // Greek letters directly touching Latin-1 accented letters or symbols (CP437 UTF-8 debris).
+                if ((isGreekLetter(u) && ((v >= 0x00c0 && v <= 0x00ff) || (v >= 0x00a1 && v <= 0x00bf && v != 0x00b5))) ||
+                    (((u >= 0x00c0 && u <= 0x00ff) || (u >= 0x00a1 && u <= 0x00bf && u != 0x00b5)) && isGreekLetter(v))) count += 2;
+            }
+        }
     }
     // When encoding debris (PUA / C1 control characters) is already present, '?' marks
     // adjacent to PUA/C1 or in non-emphatic '??' runs are Windows code-page loss markers.
@@ -159,8 +199,20 @@ double CandidateScorer::score(const Candidate& candidate, const std::optional<En
     value -= 1.5 * candidate.path.size();
     // Equally clean legacy decodings often produce unrelated CJK glyphs.
     // Keep the UTF-8 prior explicit, below the anomaly and damage penalties.
-    if (!candidate.path.isEmpty())
-        if (const auto codec = candidate.path.last().decodeAs; codec != Encoding::Utf8) value -= 6.0 + legacyPrior(codec);
+    if (!candidate.path.isEmpty()) {
+        if (const auto codec = candidate.path.last().decodeAs; codec != Encoding::Utf8) {
+            double prior = legacyPrior(codec);
+            // Unmistakable hiragana/katakana runs in clean Japanese decodings outrank
+            // coincidental pure-Hanzi tie-breaks in Chinese codecs (e.g. EUC-JP vs Big5).
+            if ((codec == Encoding::ShiftJis || codec == Encoding::EucJp) && bad <= 0.5) {
+                int kana = 0;
+                for (const QChar c : candidate.text)
+                    if (c.unicode() >= 0x3041 && c.unicode() <= 0x30fa) ++kana;
+                if (kana >= 3) prior = std::min(prior, 0.2);
+            }
+            value -= 6.0 + prior;
+        }
+    }
     if (partial) value -= 15.0;
     else if (!candidate.reversible) value -= 2.0;
     return std::clamp(value, 0.0, 100.0);
@@ -170,9 +222,22 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
     double bad = 0;
     // Script that the codec is not normally used for: kana from Chinese codecs,
     // hanja from EUC-KR. Each such character is weak evidence of a wrong reading.
+    const bool isCjkCodec = codec == Encoding::Gbk || codec == Encoding::Gb18030 || codec == Encoding::Big5
+                         || codec == Encoding::ShiftJis || codec == Encoding::EucKr || codec == Encoding::EucJp;
+    if (isCjkCodec) {
+        // Unrecovered Windows '?' loss markers sitting directly between non-ASCII characters
+        // (e.g. Big5->GBK leaving '?' intact inside garbled CJK).
+        for (qsizetype i = 1; i + 1 < ucs.size(); ++i) {
+            if (ucs[i] == U'?' && ucs[i - 1] >= 0x80 && ucs[i + 1] >= 0x80) bad += 1.5;
+        }
+    }
     if (codec == Encoding::Gbk || codec == Encoding::Gb18030 || codec == Encoding::Big5)
         bad += 0.5 * std::ranges::count_if(ucs, isKana);
-    else if (codec == Encoding::EucKr) {
+    else if (codec == Encoding::EucJp) {
+        const auto kana = std::ranges::count_if(ucs, isKana);
+        const auto han = std::ranges::count_if(ucs, isHan);
+        if (kana == 0 && han >= 2) bad += 1.5 * static_cast<double>(han);
+    } else if (codec == Encoding::EucKr) {
         bad += 0.5 * std::ranges::count_if(ucs, isHan);
         // Korean uses ASCII punctuation and spaces between words; Chinese fullwidth
         // punctuation (，。、；：“”《》) or long unspaced Hangul runs are strong signs
@@ -187,8 +252,7 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
                 if (u == 0x3001 || u == 0x3002 || u == 0xff0c || u == 0xff1b || u == 0x300a || u == 0x300b) bad += 0.5;
             }
         }
-    }
-    else if (codec == Encoding::Latin1 || codec == Encoding::Windows1252) {
+    } else if (codec == Encoding::Latin1 || codec == Encoding::Windows1252) {
         // Real Western European text is predominantly basic ASCII letters (a-z);
         // CJK/UTF-8 bytes read as Latin-1/Windows-1252 produce dense non-ASCII runs
         // with more accented letters/symbols than basic ASCII letters.
@@ -198,6 +262,61 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
             else if (u >= 0x80) ++nonAscii;
         }
         if (nonAscii >= 4 && nonAscii > asciiLetters) bad += 0.5 * (nonAscii - asciiLetters);
+    } else if (codec == Encoding::Windows1251 || codec == Encoding::Koi8R || codec == Encoding::Cp866) {
+        // Single-byte Cyrillic codecs can decode arbitrary byte streams; require
+        // genuine Cyrillic prose features (predominantly lowercase Russian letters,
+        // normal vowel balance, word spacing, no box-drawing/symbol salad).
+        auto isRareRu = [](const char32_t u) {
+            switch (u) {
+            case 0x0424: case 0x0444: // Ф ф
+            case 0x0429: case 0x0449: // Щ щ
+            case 0x042a: case 0x044a: // Ъ ъ
+            case 0x042d: case 0x044d: // Э э
+            case 0x042e: case 0x044e: // Ю ю
+            case 0x0416: case 0x0436: // Ж ж
+            case 0x0426: case 0x0446: // Ц ц
+            case 0x0428: case 0x0448: // Ш ш
+                return true;
+            default: return false;
+            }
+        };
+        int ruUp = 0, ruLo = 0, ruVowel = 0, ruRare = 0, nonRuCyr = 0, boxCount = 0, symCount = 0, spaces = 0, weirdCase = 0;
+        int wordLen = 0, wordVowels = 0, vowellessWords = 0, consRun = 0, badConsRuns = 0;
+        auto finishWord = [&] {
+            if (wordLen >= 3 && wordVowels == 0) ++vowellessWords;
+            wordLen = 0; wordVowels = 0; consRun = 0;
+        };
+        for (qsizetype i = 0; i < ucs.size(); ++i) {
+            const char32_t u = ucs[i];
+            if (isRuUpper(u) || isRuLower(u)) {
+                if (isRuUpper(u)) ++ruUp; else ++ruLo;
+                if (isRareRu(u)) ++ruRare;
+                ++wordLen;
+                if (isRuVowel(u)) { ++ruVowel; ++wordVowels; consRun = 0; }
+                else if (u != 0x042c && u != 0x044c && u != 0x042a && u != 0x044a) {
+                    if (++consRun == 4) ++badConsRuns;
+                }
+            } else {
+                finishWord();
+                if (isCyrillic(u)) ++nonRuCyr;
+                else if (isBoxDrawing(u)) ++boxCount;
+                else if (isLatin1Symbol(u) || u == 0x00ad || (u >= 0x2013 && u <= 0x203a)) ++symCount;
+                else if (u == U' ') ++spaces;
+            }
+            if (i + 1 < ucs.size() && isRuLower(u) && isRuUpper(ucs[i + 1])) ++weirdCase;
+        }
+        finishWord();
+        const int ruTotal = ruUp + ruLo;
+        if (ruTotal < 3) bad += 6.0;
+        bad += 1.5 * boxCount + 1.5 * symCount + 2.0 * weirdCase + 0.8 * nonRuCyr;
+        bad += 0.25 * ruRare + 1.0 * vowellessWords + 0.75 * badConsRuns;
+        if (ruTotal >= 4 && ruUp > ruLo * 2 && ruLo > 0) bad += 0.5 * ruUp;
+        if (ruTotal >= 5 && (ruVowel * 100 < ruTotal * 15 || ruVowel * 100 > ruTotal * 75)) bad += 0.5 * ruTotal;
+        if (ruTotal >= 12 && spaces == 0) bad += 0.4 * ruTotal;
+    } else if (codec == Encoding::Cp437) {
+        int nonAscii = 0;
+        for (const char32_t u : ucs) if (u >= 0x80) ++nonAscii;
+        bad += 8.0 + 0.5 * nonAscii;
     }
     // Random CJK bytes misdecoded as EUC-KR/CP949 land in arbitrary Hangul syllables
     // with virtually zero common Korean grammatical particles/endings.
@@ -214,16 +333,18 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
     // Chinese and Japanese do not separate words with spaces; Han-space-Han is
     // typical of Korean byte runs read as a Chinese codec. Also detect 5+ Han runs
     // that form zero Chinese bigrams (e.g. Korean words misdecoded as GBK).
-    int hanCount = 0, hanSpaceHan = 0;
+    int hanCount = 0, hanSpaceHan = 0, bigramChecks = 0;
     bool hasZhBigram = false;
     const auto& lm = scorerWordLm();
     for (qsizetype i = 0; i < ucs.size(); ++i) {
         if (isHan(ucs[i])) {
             ++hanCount;
             if (i + 2 < ucs.size() && ucs[i + 1] == U' ' && isHan(ucs[i + 2])) ++hanSpaceHan;
-            if (!hasZhBigram && i + 1 < ucs.size() && isHan(ucs[i + 1]) && ucs[i] <= 0xffff && ucs[i + 1] <= 0xffff &&
-                lm.hasBigram(static_cast<char16_t>(ucs[i]), static_cast<char16_t>(ucs[i + 1]))) {
-                hasZhBigram = true;
+            if (!hasZhBigram && bigramChecks < 256 && i + 1 < ucs.size() && isHan(ucs[i + 1]) &&
+                ucs[i] <= 0xffff && ucs[i + 1] <= 0xffff) {
+                ++bigramChecks;
+                if (lm.hasBigram(static_cast<char16_t>(ucs[i]), static_cast<char16_t>(ucs[i + 1])))
+                    hasZhBigram = true;
             }
         }
     }
@@ -248,6 +369,11 @@ double CandidateScorer::legacyPrior(const Encoding codec) {
     case Encoding::Big5: return 0.3;
     case Encoding::ShiftJis: return 0.4;
     case Encoding::EucKr: return 0.5;
+    case Encoding::EucJp: return 0.55;
+    case Encoding::Windows1251: return 0.60;
+    case Encoding::Koi8R: return 0.65;
+    case Encoding::Cp866: return 0.70;
+    case Encoding::Cp437: return 0.90;
     default: return 0.6;
     }
 }

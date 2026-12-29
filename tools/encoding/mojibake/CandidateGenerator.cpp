@@ -146,6 +146,8 @@ int windowsSingleByte(const Encoding from, const char16_t u) {
         if (u == 0xf8f2) return 0xfe;
         if (u == 0xf8f3) return 0xff;
         return -1;
+    case Encoding::Windows1251:
+        return u == 0x0098 ? 0x98 : -1;
     default:
         return -1;
     }
@@ -155,6 +157,11 @@ QString legacyCodecName(const Encoding from) {
     if (from == Encoding::Latin1) return QStringLiteral("ISO-8859-1");
     if (from == Encoding::ShiftJis) return QStringLiteral("Shift_JIS");
     if (from == Encoding::EucKr) return QStringLiteral("windows-949");
+    if (from == Encoding::EucJp) return QStringLiteral("EUC-JP");
+    if (from == Encoding::Windows1251) return QStringLiteral("windows-1251");
+    if (from == Encoding::Koi8R) return QStringLiteral("KOI8-R");
+    if (from == Encoding::Cp866) return QStringLiteral("IBM866");
+    if (from == Encoding::Cp437) return QStringLiteral("IBM437");
     return EncodingConverter::name(from);
 }
 
@@ -224,7 +231,7 @@ bool hasDuplicateCodeChars(const QString& text, const Encoding enc) {
 // Returns empty if no Windows special character was present or any other character fails.
 std::optional<QByteArray> encodeWithWindowsSingles(const QString& text, const Encoding from) {
     if (from != Encoding::ShiftJis && from != Encoding::EucKr && from != Encoding::Big5 &&
-        from != Encoding::Gbk && from != Encoding::Gb18030) return {};
+        from != Encoding::Gbk && from != Encoding::Gb18030 && from != Encoding::Windows1251) return {};
     bool hasSpecial = false;
     for (const QChar c : text) {
         if (windowsSingleByte(from, c.unicode()) >= 0) { hasSpecial = true; break; }
@@ -406,7 +413,8 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
 
     const bool isCp1252 = (from == Encoding::Windows1252);
     const bool isGbkFamily = (from == Encoding::Gbk || from == Encoding::Gb18030);
-    const bool isCjkLegacy = isGbkFamily || from == Encoding::Big5 || from == Encoding::ShiftJis || from == Encoding::EucKr;
+    const bool isCjkLegacy = isGbkFamily || from == Encoding::Big5 || from == Encoding::ShiftJis
+                          || from == Encoding::EucKr || from == Encoding::EucJp;
     const bool allowZhHoleFill = isGbkFamily;
     const bool hasWinQuestionLoss = (from == Encoding::Gbk || from == Encoding::Gb18030 ||
                                      from == Encoding::Big5 || from == Encoding::EucKr);
@@ -858,7 +866,55 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
 
 bool isPartialLegacyTarget(const Encoding e) {
     return e == Encoding::Gbk || e == Encoding::Gb18030 || e == Encoding::Big5 ||
-           e == Encoding::ShiftJis || e == Encoding::EucKr;
+           e == Encoding::ShiftJis || e == Encoding::EucKr || e == Encoding::EucJp;
+}
+bool isCyrillicCodec(const Encoding e) {
+    return e == Encoding::Windows1251 || e == Encoding::Koi8R || e == Encoding::Cp866;
+}
+
+// Fast check (scans up to 512 chars) requiring genuine Russian/Cyrillic prose features
+// before accepting a single-byte Cyrillic decode (prevents candidate explosion and false positives).
+bool isPlausibleCyrillicText(const QString& text) {
+    const qsizetype limit = std::min<qsizetype>(text.size(), 512);
+    int ruUp = 0, ruLo = 0, ruVowel = 0, nonRuCyr = 0, boxOrSym = 0, weirdCase = 0, spaces = 0;
+    auto isUp = [](const char16_t u) { return (u >= 0x0410 && u <= 0x042f) || u == 0x0401; };
+    auto isLo = [](const char16_t u) { return (u >= 0x0430 && u <= 0x044f) || u == 0x0451; };
+    auto isVowel = [](const char16_t u) {
+        switch (u) {
+        case 0x0410: case 0x0415: case 0x0401: case 0x0418: case 0x041e:
+        case 0x0423: case 0x042b: case 0x042d: case 0x042e: case 0x042f:
+        case 0x0430: case 0x0435: case 0x0451: case 0x0438: case 0x043e:
+        case 0x0443: case 0x044b: case 0x044d: case 0x044e: case 0x044f:
+            return true;
+        default: return false;
+        }
+    };
+    for (qsizetype i = 0; i < limit; ++i) {
+        const char16_t u = text[i].unicode();
+        if (isUp(u)) { ++ruUp; if (isVowel(u)) ++ruVowel; }
+        else if (isLo(u)) { ++ruLo; if (isVowel(u)) ++ruVowel; }
+        else if (u >= 0x0400 && u <= 0x04ff) ++nonRuCyr;
+        else if ((u >= 0x2500 && u <= 0x259f) || u == 0x25a0 || (u >= 0x00a1 && u <= 0x00bf && u != 0x00ab && u != 0x00bb) || u == 0x00ad) ++boxOrSym;
+        else if (u == ' ') ++spaces;
+        if (i + 1 < limit && isLo(u) && isUp(text[i + 1].unicode())) ++weirdCase;
+    }
+    const int ruTotal = ruUp + ruLo;
+    if (ruTotal < 4) return false;
+    if (weirdCase > 0 || boxOrSym > 0) return false;
+    if (nonRuCyr * 4 > ruTotal) return false;
+    if (ruLo > 0 && ruUp > ruLo) return false;
+    if (ruVowel * 100 < ruTotal * 20 || ruVowel * 100 > ruTotal * 70) return false;
+    if (ruTotal >= 14 && spaces == 0) return false;
+    return true;
+}
+
+bool hasJapaneseKana(const QString& text) {
+    const qsizetype limit = std::min<qsizetype>(text.size(), 1024);
+    for (qsizetype i = 0; i < limit; ++i) {
+        const char16_t u = text[i].unicode();
+        if (u >= 0x3041 && u <= 0x30fa) return true;
+    }
+    return false;
 }
 
 struct LegacyDecodeTable {
@@ -891,9 +947,12 @@ LegacyDecodeTable buildLegacyDecodeTable(const Encoding to) {
 
     for (int b0 = 0x81; b0 <= 0xfe; ++b0) {
         if (base == Encoding::ShiftJis && ((b0 >= 0xa0 && b0 <= 0xdf) || b0 >= 0xfd)) continue;
+        if (base == Encoding::EucJp && b0 != 0x8e && b0 < 0xa1) continue;
         for (int b1 = 0x40; b1 <= 0xfe; ++b1) {
             if (b1 == 0x7f) continue;
             if (base == Encoding::Big5 && (b1 >= 0x7f && b1 <= 0xa0)) continue;
+            if (base == Encoding::EucJp && b1 < 0xa1) continue;
+            if (base == Encoding::EucJp && b0 == 0x8e && b1 > 0xdf) continue;
             const char raw[2] = {static_cast<char>(b0), static_cast<char>(b1)};
             const QString s = dec.decode(QByteArrayView(raw, 2));
             if (dec.hasError()) {
@@ -938,6 +997,14 @@ LegacyDecodeTable buildLegacyDecodeTable(const Encoding to) {
                 else if (!isRare && isHan) sc = 1.0f;
                 else if (!isRare) sc = 1.0f;
                 else sc = -3.5f;
+            } else if (base == Encoding::EucJp) {
+                const bool jisL1 = b0 >= 0xb0 && b0 <= 0xcf && b1 >= 0xa1 && b1 <= 0xfe && (b0 < 0xcf || b1 <= 0xd3);
+                if (b0 == 0x8e) sc = -1.5f;
+                else if (isKana) sc = 5.2f;
+                else if (jisL1) sc = 4.5f;
+                else if (!isRare && isHan) sc = 1.0f;
+                else if (!isRare) sc = 1.0f;
+                else sc = -3.5f;
             } else if (base == Encoding::EucKr) {
                 const bool ksHangul = b0 >= 0xb0 && b0 <= 0xc8 && b1 >= 0xa1 && b1 <= 0xfe;
                 if (ksHangul) sc = 5.2f;
@@ -958,10 +1025,12 @@ const LegacyDecodeTable& legacyDecodeTable(const Encoding to) {
     static const LegacyDecodeTable big5 = buildLegacyDecodeTable(Encoding::Big5);
     static const LegacyDecodeTable sjis = buildLegacyDecodeTable(Encoding::ShiftJis);
     static const LegacyDecodeTable euckr = buildLegacyDecodeTable(Encoding::EucKr);
+    static const LegacyDecodeTable eucjp = buildLegacyDecodeTable(Encoding::EucJp);
     switch (to) {
     case Encoding::Big5: return big5;
     case Encoding::ShiftJis: return sjis;
     case Encoding::EucKr: return euckr;
+    case Encoding::EucJp: return eucjp;
     default: return gbk;
     }
 }
@@ -1293,6 +1362,109 @@ std::optional<QString> partialLegacy(const QString& text, const Encoding from, c
     if (holeCount > nativeCommonCount * 2) return {};
     if (rareOutCount * 2 > nativeCommonCount) return {};
 
+    result.replace(QRegularExpression("\\x{FFFD}+"), QString(QChar(0xfffd)));
+    const int inputBaseAnom = std::max(0, inputAnomalies - 7 * static_cast<int>(text.count(QChar(0xfffd))));
+    const int resultBaseAnom = std::max(0, CandidateScorer::anomalies(result) - 7 * static_cast<int>(result.count(QChar(0xfffd))));
+    if (result == text || resultBaseAnom >= inputBaseAnom) return {};
+    return result;
+}
+
+// Reconstructs single-byte Cyrillic text (Windows-1251 / KOI8-R / CP866) when
+// it was read through a double-byte CJK codec with Windows '?' / '・' / U+FFFD loss.
+std::optional<QString> partialCyrillic(const QString& text, const Encoding from, const Encoding to, const Cancellation& cancel = {}) {
+    if (!isCyrillicCodec(to) || from == to) return {};
+    const QString fromCodec = legacyCodecName(from);
+    const QString toCodec = legacyCodecName(to);
+    QStringEncoder fromEnc(fromCodec, QStringConverter::Flag::Stateless);
+    QStringDecoder fromDec(fromCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
+    QStringDecoder toDec(toCodec, QStringConverter::Flag::Stateless);
+    if (!fromEnc.isValid() || !fromDec.isValid() || !toDec.isValid()) return {};
+
+    const int inputAnomalies = CandidateScorer::anomalies(text);
+    const int nonFffdAnom = inputAnomalies - 8 * static_cast<int>(text.count(QChar(0xfffd)));
+    if (nonFffdAnom <= 0) return {};
+
+    const bool hasWinQuestionLoss = (from == Encoding::Gbk || from == Encoding::Gb18030 ||
+                                     from == Encoding::Big5 || from == Encoding::EucKr);
+    const bool hasWinSjisDotLoss = (from == Encoding::ShiftJis);
+
+    QString result;
+    result.reserve(text.size() * 2);
+    qsizetype ruLower = 0, ruUpper = 0, nonRuCyr = 0, holeCount = 0;
+
+    auto decodeByte = [&](const unsigned char b) {
+        if (b < 0x80) {
+            result += QChar(b);
+            return;
+        }
+        const char raw = static_cast<char>(b);
+        const QString s = toDec.decode(QByteArrayView(&raw, 1));
+        if (toDec.hasError()) {
+            toDec = QStringDecoder(toCodec, QStringConverter::Flag::Stateless);
+            result += QChar(0xfffd);
+            ++holeCount;
+            return;
+        }
+        if (s.size() == 1) {
+            const char16_t u = s[0].unicode();
+            if ((u >= 0x0430 && u <= 0x044f) || u == 0x0451) ++ruLower;
+            else if ((u >= 0x0410 && u <= 0x042f) || u == 0x0401) ++ruUpper;
+            else if (u >= 0x0400 && u <= 0x04ff) ++nonRuCyr;
+            result += s;
+        }
+    };
+
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        if ((i & 255) == 0 && cancel && cancel->load()) return {};
+        const auto len = text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate() ? 2 : 1;
+        const QStringView ch(text.constData() + i, len);
+        i += len - 1;
+        if (len == 1 && (ch[0] == QChar(0xfffd) || ch[0] == QChar(0x001a) ||
+                         (hasWinSjisDotLoss && ch[0] == QChar(0x30fb)))) {
+            result += QChar(0xfffd);
+            ++holeCount;
+            continue;
+        }
+        if (len == 1 && hasWinQuestionLoss && ch[0] == QChar('?')) {
+            const bool endsSentence = (i + 1 == text.size() || text[i + 1] == '\n' || text[i + 1] == '\r')
+                && i > 0 && text[i - 1].unicode() < 0x80;
+            if (endsSentence) {
+                result += QChar('?');
+            } else {
+                result += QChar(0xfffd);
+                ++holeCount;
+            }
+            continue;
+        }
+        if (len == 1) {
+            if (const int sb = windowsSingleByte(from, ch[0].unicode()); sb >= 0) {
+                decodeByte(static_cast<unsigned char>(sb));
+                continue;
+            }
+        }
+        if (ch.isValidUtf16()) {
+            const QByteArray b = fromEnc(ch);
+            if (fromEnc.hasError()) {
+                fromEnc = QStringEncoder(fromCodec, QStringConverter::Flag::Stateless);
+                result += ch.toString();
+            } else {
+                const QString restored = fromDec(b);
+                if (fromDec.hasError()) {
+                    fromDec = QStringDecoder(fromCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
+                    result += ch.toString();
+                } else if (restored == ch) {
+                    for (const char byte : b) decodeByte(static_cast<unsigned char>(byte));
+                } else {
+                    result += ch.toString();
+                }
+            }
+        } else {
+            result += ch.toString();
+        }
+    }
+
+    const qsizetype ruTotal = ruLower + ruUpper;
+    if (ruTotal < 4 || ruLower < ruUpper || nonRuCyr * 4 > ruTotal || holeCount > ruTotal) return {};
     result.replace(QRegularExpression("\\x{FFFD}+"), QString(QChar(0xfffd)));
     const int inputBaseAnom = std::max(0, inputAnomalies - 7 * static_cast<int>(text.count(QChar(0xfffd))));
     const int resultBaseAnom = std::max(0, CandidateScorer::anomalies(result) - 7 * static_cast<int>(result.count(QChar(0xfffd))));
@@ -1655,16 +1827,26 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 if (all.size() >= 100) { limited = true; return all; }
             }
             qsizetype cjk = 0;
+            bool hasNonAscii = false, hasCjkAny = false, hasHalfwidthKana = false, hasPua = false, hasCyrillic = false, hasCp437Cue = false;
             bool hasFffd = false, hasSub = false, hasQuestion = false, hasSjisDot = false, hasNul = false;
             for (const QChar ch : parent.text) {
                 const auto u = ch.unicode();
-                if (u >= 0x3400 && u <= 0x9fff) ++cjk;
+                if (u >= 0x80) hasNonAscii = true;
+                if (u == 0x30fb) hasSjisDot = true;
+                if (u >= 0x3400 && u <= 0x9fff) { ++cjk; hasCjkAny = true; }
+                else if ((u >= 0x3041 && u <= 0x30ff) || (u >= 0xac00 && u <= 0xd7a3)) hasCjkAny = true;
+                else if (u >= 0xff61 && u <= 0xff9f) hasHalfwidthKana = true;
+                else if (u >= 0xe000 && u <= 0xf8ff) hasPua = true;
+                else if (u >= 0x0400 && u <= 0x04ff) hasCyrillic = true;
+                else if ((u >= 0x2500 && u <= 0x259f) || u == 0x25a0 || (u >= 0x0391 && u <= 0x03c9) || u == 0x00b5) hasCp437Cue = true;
                 else if (u == 0xfffd) hasFffd = true;
                 else if (u == 0x001a) hasSub = true;
                 else if (u == '?') hasQuestion = true;
-                else if (u == 0x30fb) hasSjisDot = true;
                 else if (u == 0) hasNul = true;
             }
+            // Pure ASCII text is identical in every supported 8-bit/MBCS encoding;
+            // skip the codec matrix completely (escape recovery already ran above).
+            if (!hasNonAscii) continue;
             if (parent.path.isEmpty() && hasNul && hasFffd) {
                 for (const Encoding wideTo : {Encoding::Utf16LE, Encoding::Utf16BE}) {
                     if (cancel && cancel->load()) return all;
@@ -1683,6 +1865,12 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
             }
             for (auto from : encodings) {
                 if (cancel && cancel->load()) return all;
+                // Skip impossible/untenable extended source codecs up front to avoid O(N) failed encodes
+                // and false EUC-JP re-encodings of Shift-JIS halfwidth-katakana debris.
+                if (isCyrillicCodec(from) && (hasCjkAny || !hasCyrillic)) continue;
+                if (from == Encoding::Cp437 && (hasCjkAny || hasCyrillic || !hasCp437Cue)) continue;
+                if (from == Encoding::EucJp && (hasHalfwidthKana || !hasCjkAny)) continue;
+                if (!parent.path.isEmpty() && (isCyrillicCodec(from) || from == Encoding::Cp437 || from == Encoding::EucJp)) continue;
                 // Encoding predominantly CJK text as UTF-8 and reading it as
                 // a legacy codec creates fresh mojibake, rather than repairs it.
                 // Likewise, re-encoding U+FFFD as UTF-8 (EF BF BD) into a legacy codec
@@ -1713,18 +1901,34 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 for (auto to : encodings) {
                     if (cancel && cancel->load()) return all;
                     if (from == to) continue;
+                    // CP437 is only a DOS/ZIP wrong-decoder (`from`), never a repair target (`to`).
+                    if (to == Encoding::Cp437) continue;
+                    // Keep extended targets restricted to depth 0 so multi-step beams stay fast and clean.
+                    if (!parent.path.isEmpty() && (isCyrillicCodec(to) || to == Encoding::EucJp)) continue;
+                    // Fast prefix check for Cyrillic single-byte and EUC-JP targets on large inputs.
+                    if (bytes && bytes->size() > 512) {
+                        if (isCyrillicCodec(to)) {
+                            const auto sample = EncodingConverter::decode(bytes->left(512), to);
+                            if (!sample || !isPlausibleCyrillicText(*sample)) continue;
+                        } else if (to == Encoding::EucJp) {
+                            QStringDecoder sampleDec(QStringLiteral("EUC-JP"), QStringConverter::Flag::Stateless);
+                            const QString sample = sampleDec(bytes->left(512));
+                            if (!hasJapaneseKana(sample)) continue;
+                        }
+                    }
                     // Re-encoding single-byte mojibake (e.g. Big5->CP1252) as UTF-8 and decoding as
                     // a CJK legacy codec fabricates unrelated common hanzi ("氓陇漏") rather than repairing it.
                     if (prevWasSingleByte && from == Encoding::Utf8 &&
                         (to == Encoding::Gbk || to == Encoding::Gb18030 || to == Encoding::Big5 ||
-                         to == Encoding::ShiftJis || to == Encoding::EucKr)) continue;
+                         to == Encoding::ShiftJis || to == Encoding::EucKr || to == Encoding::EucJp)) continue;
                     // A single-byte rendering of CJK bytes can hide damage
                     // markers while destroying the readable text.
                     if (cjk > parent.text.size() / 2 && (to == Encoding::Latin1 || to == Encoding::Windows1252)) continue;
                     // GB18030 writes characters outside GBK as four-byte codes of
                     // digits and 0x81-0x84; reading those as a single-byte codec
                     // yields clean-looking noise ("ƒ2î8"), never a plausible history.
-                    if (from == Encoding::Gb18030 && (to == Encoding::Latin1 || to == Encoding::Windows1252)) continue;
+                    if (from == Encoding::Gb18030 && (to == Encoding::Latin1 || to == Encoding::Windows1252 || isCyrillicCodec(to))) continue;
+                    if (from == Encoding::Utf8 && isCyrillicCodec(to)) continue;
                     auto consider = [&](const Transformation& candidateStep, const QString& candidateText, const bool forceIrreversible = false) -> bool {
                         if (seen.contains(candidateText)) return false;
                         Candidate candidate{.text = candidateText, .path = parent.path};
@@ -1768,6 +1972,14 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                     if (!transformed && bytes) {
                         transformed = EncodingConverter::decode(*bytes, to);
                     }
+                    // Gate single-byte Cyrillic targets and EUC-JP on genuine script evidence so
+                    // they cannot flood the 100-candidate budget or hijack CJK/Western decodings.
+                    if (transformed && isCyrillicCodec(to) && !isPlausibleCyrillicText(*transformed)) {
+                        transformed.reset();
+                    }
+                    if (transformed && to == Encoding::EucJp && !hasJapaneseKana(*transformed)) {
+                        transformed.reset();
+                    }
                     // When Shift-JIS text contains Windows replacement dot '・' (U+30FB, bytes 81 45),
                     // re-encoding it as 81 45 can accidentally complete a 3-byte UTF-8 sequence ending in
                     // 0x81 (e.g. '。' E3 80 82 -> '、E' E3 80 81 45). Reject such spurious exact decodes
@@ -1792,24 +2004,45 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                         // leaving paragraphs split by U+FFFD (such as CP1252's 5 undefined bytes)
                         // untouched; also try partial recovery when a Windows marker ('?'/'・')
                         // happened to decode cleanly into misaligned/anomalous text.
-                        tryPartial = (step.segmented || (hasWinMarkerForFrom && isPartialLegacyTarget(to)))
+                        tryPartial = (step.segmented || (hasWinMarkerForFrom && (isPartialLegacyTarget(to) || isCyrillicCodec(to))))
                                   && CandidateScorer::anomalies(*transformed) > 0;
                     }
                     const bool allowPartialAtDepth = parent.path.isEmpty() || parent.path.last().decodeAs == Encoding::Utf8;
-                    const bool validPartialFrom = (from == Encoding::Gbk || from == Encoding::Gb18030 ||
+                    const bool isCjkFrom = (from == Encoding::Gbk || from == Encoding::Gb18030 ||
                          from == Encoding::Big5 || from == Encoding::ShiftJis || from == Encoding::EucKr ||
-                         from == Encoding::Windows1252 || from == Encoding::Latin1);
-                    if (tryPartial && allowPartialAtDepth && to == Encoding::Utf8 && validPartialFrom && parent.anomalies > 0) {
+                         from == Encoding::EucJp);
+                    const bool validPartialFrom = isCjkFrom || from == Encoding::Windows1252 || from == Encoding::Latin1
+                         || isCyrillicCodec(from) || from == Encoding::Cp437;
+                    const bool hasExplicitLoss = hasFffd || hasSub || hasWinMarkerForFrom;
+                    // Avoid running expensive per-char partialUtf8 / partialLegacy scans for CJK source codecs
+                    // on text that has neither explicit loss markers nor any CJK/kana/PUA characters (e.g. pure Latin-1).
+                    const bool plausiblePartialFrom = !isCjkFrom || hasCjkAny || hasHalfwidthKana || hasPua || hasExplicitLoss;
+                    if (tryPartial && plausiblePartialFrom && allowPartialAtDepth && to == Encoding::Utf8 && validPartialFrom && parent.anomalies > 0) {
                         Transformation partialStep{.encodeAs = from, .decodeAs = to, .segmented = false, .partial = true};
                         if (const auto partialText = partialUtf8(parent.text, from, cancel))
                             if (consider(partialStep, *partialText)) return all;
                     }
-                    const bool hasDamageCue = !strictBytes || hasFffd || hasSub || hasWinMarkerForFrom;
+                    const bool hasDamageCue = hasExplicitLoss || (!strictBytes && plausiblePartialFrom && (hasCjkAny || hasHalfwidthKana || hasPua || hasCp437Cue || hasCyrillic));
                     if (tryPartial && hasDamageCue && parent.path.isEmpty() && validPartialFrom && parent.anomalies > 0 &&
-                        (to == Encoding::Gbk || to == Encoding::Big5 || to == Encoding::ShiftJis || to == Encoding::EucKr)) {
+                        (to == Encoding::Gbk || to == Encoding::Big5 || to == Encoding::ShiftJis ||
+                         to == Encoding::EucKr || to == Encoding::EucJp)) {
                         Transformation partialStep{.encodeAs = from, .decodeAs = to, .segmented = false, .partial = true};
-                        if (const auto partialText = partialLegacy(parent.text, from, to, cancel))
-                            if (consider(partialStep, *partialText)) return all;
+                        if (const auto partialText = partialLegacy(parent.text, from, to, cancel)) {
+                            if (to != Encoding::EucJp || hasJapaneseKana(*partialText)) {
+                                if (consider(partialStep, *partialText)) return all;
+                            }
+                        }
+                    }
+                    if (tryPartial && hasDamageCue && parent.path.isEmpty() && isCyrillicCodec(to) &&
+                        (from == Encoding::Gbk || from == Encoding::Gb18030 || from == Encoding::Big5 ||
+                         from == Encoding::ShiftJis || from == Encoding::EucKr) &&
+                        parent.anomalies > 0) {
+                        Transformation partialStep{.encodeAs = from, .decodeAs = to, .segmented = false, .partial = true};
+                        if (const auto partialText = partialCyrillic(parent.text, from, to, cancel)) {
+                            if (isPlausibleCyrillicText(*partialText)) {
+                                if (consider(partialStep, *partialText)) return all;
+                            }
+                        }
                     }
                 }
             }
@@ -1969,6 +2202,7 @@ std::optional<QString> CandidateGenerator::transform(const QString& text, const 
     if (step.partial) {
         if (step.decodeAs == Encoding::Utf8) return partialUtf8(text, step.encodeAs);
         if (step.decodeAs == Encoding::Utf16LE || step.decodeAs == Encoding::Utf16BE) return partialUtf16(text, step.decodeAs);
+        if (isCyrillicCodec(step.decodeAs)) return partialCyrillic(text, step.encodeAs, step.decodeAs);
         return partialLegacy(text, step.encodeAs, step.decodeAs);
     }
     if (!step.segmented) {
