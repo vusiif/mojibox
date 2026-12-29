@@ -32,6 +32,7 @@ private slots:
     void escapeFalsePositiveGuards();
     void windowsLossMarkersAndSpecialBytes();
     void partialLegacyDoubleByteRecovery();
+    void duplicateCodesAndCp949();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -262,7 +263,7 @@ void TestMojibake::damagedUtf8AsEastAsianLegacy() {
     const QList<Case> cases{
         {"Big5", QString::fromUtf8("繁體中文編碼測試段落，驗證局部恢復與殘存位元組回補。"), QString::fromUtf8("編碼測試"), 45},
         {"Shift_JIS", QString::fromUtf8("日本語の文字化け修復テスト文章です。失われたバイトも復元します。"), QString::fromUtf8("文章です。"), 70},
-        {"EUC-KR", QString::fromUtf8("한국어 인코딩 복구 테스트 문장입니다. 손상된 부분을 확인합니다."), QString::fromUtf8("복구"), 30},
+        {"windows-949", QString::fromUtf8("한국어 인코딩 복구 테스트 문장입니다. 손상된 부분을 확인합니다."), QString::fromUtf8("복구"), 30},
     };
     for (const auto& c : cases) {
         QStringDecoder dec(c.codec, QStringConverter::Flag::Stateless);
@@ -501,6 +502,58 @@ void TestMojibake::partialLegacyDoubleByteRecovery() {
         QVERIFY(!top.reversible);
         QVERIFY2(top.text.contains(QString::fromUtf8("正在")), qPrintable(top.text));
         QVERIFY2(top.text.contains(QString::fromUtf8("，請稍候……")), qPrintable(top.text));
+    }
+}
+void TestMojibake::duplicateCodesAndCp949() {
+    // 1. EUC-KR uses CP949 (windows-949): extended Hangul 0x81 0x41 -> U+AC02 ('갂') round-trips cleanly.
+    {
+        const QByteArray cp949Bytes = QByteArray::fromHex("8141");
+        const auto decoded = EncodingConverter::decode(cp949Bytes, Encoding::EucKr);
+        QVERIFY(decoded.has_value());
+        QCOMPARE(*decoded, QString(QChar(0xac02)));
+        const auto encoded = EncodingConverter::encode(*decoded, Encoding::EucKr);
+        QVERIFY(encoded.has_value());
+        QCOMPARE(*encoded, cp949Bytes);
+    }
+    // 2. Shift-JIS (CP932) duplicate codes (EDxx / EExx / FAxx / 87xx) must not silently corrupt text.
+    //    Build garbled text by decoding original bytes with Shift_JIS (preserving EDxx -> duplicate char).
+    auto decodeRaw = [](const QByteArray& bytes, const char* codec) {
+        QStringDecoder dec(codec, QStringConverter::Flag::Stateless);
+        return dec(bytes);
+    };
+    const QList<std::pair<QString, Encoding>> dupCases{
+        {QString::fromUtf8("这份报告需要在周五之前提交给经理审核。"), Encoding::Gbk},
+        {QString::fromUtf8("春节期间高铁票非常紧张，最好提前一个月预订。"), Encoding::Gbk},
+        {QString::fromUtf8("印表機沒紙了，麻煩幫忙加一下。"), Encoding::Big5},
+    };
+    for (const auto& [truth, srcEnc] : dupCases) {
+        const auto raw = EncodingConverter::encode(truth, srcEnc);
+        QVERIFY2(raw.has_value(), qPrintable(truth));
+        const QString garbled = decodeRaw(*raw, "Shift_JIS");
+        QVERIFY2(!garbled.contains(QChar(0xfffd)), qPrintable(truth));
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth));
+        QCOMPARE(res.candidates.first().text, truth);
+        // Non-canonical duplicate byte resolution must not claim strict reversibility.
+        QVERIFY2(!res.candidates.first().reversible, qPrintable(truth));
+    }
+    // 2b. Combined loss (U+001A) + CP932 duplicate code ('项目' vs '消嗫') in partialLegacy.
+    {
+        const QString truth = QString::fromUtf8("项目进度比预期慢了一周，需要调整计划。");
+        const auto raw = EncodingConverter::encode(truth, Encoding::Gbk);
+        QVERIFY(raw.has_value());
+        const QString garbled = decodeRaw(*raw, "Shift_JIS");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("项目进度比预期")), qPrintable(res.candidates.first().text));
+        QVERIFY2(!res.candidates.first().text.contains(QString::fromUtf8("消嗫")), qPrintable(res.candidates.first().text));
+        QVERIFY(!res.candidates.first().reversible);
+    }
+    // 3. Normal EncodingConverter::encode output for standard file saving remains canonical.
+    {
+        const auto sjisApprox = EncodingConverter::encode(QString(QChar(0x2252)), Encoding::ShiftJis); // ≒
+        QVERIFY(sjisApprox.has_value());
+        QCOMPARE(*sjisApprox, QByteArray::fromHex("81e0"));
     }
 }
 }  // namespace

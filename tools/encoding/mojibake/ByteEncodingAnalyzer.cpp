@@ -91,6 +91,7 @@ bool isPureAscii(const QByteArrayView bytes) {
 QString codecNameForDecoder(const Encoding e) {
     if (e == Encoding::ShiftJis) return QStringLiteral("Shift_JIS");
     if (e == Encoding::Gbk) return QStringLiteral("GB18030");
+    if (e == Encoding::EucKr) return QStringLiteral("windows-949");
     return EncodingConverter::name(e);
 }
 bool decodeUtf8At(const unsigned char* raw, const qsizetype n, const qsizetype i, int& len, char32_t& cp) {

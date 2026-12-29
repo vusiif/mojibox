@@ -6,6 +6,7 @@ QString codecName(const Encoding e) {
     switch(e) {
     case Encoding::Latin1: return "ISO-8859-1";
     case Encoding::ShiftJis: return "Shift_JIS";
+    case Encoding::EucKr: return "windows-949";
     default: return EncodingConverter::name(e);
     }
 }

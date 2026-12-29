@@ -154,7 +154,69 @@ int windowsSingleByte(const Encoding from, const char16_t u) {
 QString legacyCodecName(const Encoding from) {
     if (from == Encoding::Latin1) return QStringLiteral("ISO-8859-1");
     if (from == Encoding::ShiftJis) return QStringLiteral("Shift_JIS");
+    if (from == Encoding::EucKr) return QStringLiteral("windows-949");
     return EncodingConverter::name(from);
+}
+
+// Legacy double-byte tables (Shift-JIS / CP932 has 398 NEC/IBM duplicate codes;
+// Big5 has 10) map multiple distinct 2-byte codes to the same Unicode character.
+// EncodingConverter::encode() always writes one canonical code, which can silently
+// corrupt bytes in the original encoding. This table records all valid 2-byte codes
+// for duplicate characters so recovery can pick the bytes that decode cleanly.
+struct DuplicateCodeTable {
+    std::array<bool, 65536> isDup{};
+    QHash<char16_t, QList<quint16>> alternatives;
+};
+
+DuplicateCodeTable buildDuplicateCodeTable(const Encoding enc) {
+    DuplicateCodeTable table;
+    if (enc != Encoding::ShiftJis && enc != Encoding::Big5) return table;
+    const QString codec = legacyCodecName(enc);
+    QStringDecoder dec(codec, QStringConverter::Flag::Stateless);
+    if (!dec.isValid()) return table;
+    QHash<char16_t, QList<quint16>> all;
+    for (int b0 = 0x81; b0 <= 0xfe; ++b0) {
+        if (enc == Encoding::ShiftJis && ((b0 >= 0xa0 && b0 <= 0xdf) || b0 >= 0xfd)) continue;
+        for (int b1 = 0x40; b1 <= 0xfe; ++b1) {
+            if (b1 == 0x7f) continue;
+            if (enc == Encoding::Big5 && (b1 >= 0x7f && b1 <= 0xa0)) continue;
+            const char raw[2] = {static_cast<char>(b0), static_cast<char>(b1)};
+            const QString s = dec.decode(QByteArrayView(raw, 2));
+            if (dec.hasError()) {
+                dec = QStringDecoder(codec, QStringConverter::Flag::Stateless);
+                continue;
+            }
+            if (s.size() != 1) continue;
+            const char16_t ch = s[0].unicode();
+            if (ch < 0x80 || ch == 0xfffd) continue;
+            all[ch].append(static_cast<quint16>((b0 << 8) | b1));
+        }
+    }
+    for (auto it = all.cbegin(); it != all.cend(); ++it) {
+        if (it.value().size() >= 2) {
+            table.isDup[it.key()] = true;
+            table.alternatives.insert(it.key(), it.value());
+        }
+    }
+    return table;
+}
+
+const DuplicateCodeTable& duplicateCodeTable(const Encoding enc) {
+    static const DuplicateCodeTable empty;
+    static const DuplicateCodeTable sjis = buildDuplicateCodeTable(Encoding::ShiftJis);
+    static const DuplicateCodeTable big5 = buildDuplicateCodeTable(Encoding::Big5);
+    if (enc == Encoding::ShiftJis) return sjis;
+    if (enc == Encoding::Big5) return big5;
+    return empty;
+}
+
+bool hasDuplicateCodeChars(const QString& text, const Encoding enc) {
+    if (enc != Encoding::ShiftJis && enc != Encoding::Big5) return false;
+    const auto& table = duplicateCodeTable(enc);
+    for (const QChar c : text) {
+        if (table.isDup[c.unicode()]) return true;
+    }
+    return false;
 }
 
 // Re-encodes text into `from` bytes when Qt rejects Windows-specific single-byte
@@ -928,12 +990,117 @@ std::optional<QString> partialLegacy(const QString& text, const Encoding from, c
     QString result;
     result.reserve(text.size());
     std::vector<int> byteSlots;
+    struct DupSlot { size_t slotPos = 0; QList<quint16> alts; };
+    std::vector<DupSlot> dupSlots;
+    const bool checkDups = (from == Encoding::ShiftJis || from == Encoding::Big5);
+    const auto& dupTable = duplicateCodeTable(from);
     qsizetype nativeCommonCount = 0;
     qsizetype rareOutCount = 0;
     qsizetype holeCount = 0;
 
+    auto scoreWindowWithDp = [&](const std::vector<int>& slotVec, const size_t winBeg, const size_t winEnd) -> double {
+        const size_t len = winEnd - winBeg;
+        constexpr float NegInf = -1e30f;
+        std::vector<std::array<float, 2>> dp(len + 1, {NegInf, NegInf});
+        struct Back { int prev = -1; uint8_t prevHole = 0; char16_t ch = 0; };
+        std::vector<std::array<Back, 2>> back(len + 1);
+        dp[0][0] = 0.0f;
+        for (size_t i = 0; i < len; ++i) {
+            const int s0 = slotVec[winBeg + i];
+            for (uint8_t h = 0; h < 2; ++h) {
+                const float cur = dp[i][h];
+                if (cur <= NegInf / 2) continue;
+                if (s0 >= 0) {
+                    if (s0 >= 0x80 && i + 1 < len && slotVec[winBeg + i + 1] >= 0) {
+                        const size_t idx = static_cast<size_t>((s0 - 0x80) * 256 + slotVec[winBeg + i + 1]);
+                        if (const char16_t ch = table.pair[idx]; ch != 0) {
+                            const float sc = cur + table.pairScore[idx];
+                            if (sc > dp[i + 2][0]) { dp[i + 2][0] = sc; back[i + 2][0] = {static_cast<int>(i), h, ch}; }
+                        }
+                    }
+                    if (const char16_t ch = table.single[static_cast<size_t>(s0)]; ch != 0) {
+                        const float sc = cur + table.singleScore[static_cast<size_t>(s0)];
+                        if (sc > dp[i + 1][0]) { dp[i + 1][0] = sc; back[i + 1][0] = {static_cast<int>(i), h, ch}; }
+                    }
+                    const float skipCost = cur + ((h == 1) ? -2.2f : -5.5f);
+                    if (skipCost > dp[i + 1][1]) { dp[i + 1][1] = skipCost; back[i + 1][1] = {static_cast<int>(i), h, 0}; }
+                } else {
+                    const float holeCost = cur + ((h == 1) ? -0.3f : -3.0f);
+                    if (holeCost > dp[i + 1][1]) { dp[i + 1][1] = holeCost; back[i + 1][1] = {static_cast<int>(i), h, 0}; }
+                }
+            }
+        }
+        uint8_t curH = dp[len][0] >= dp[len][1] ? 0 : 1;
+        double total = dp[len][curH];
+        if (total <= NegInf / 2) return total;
+        if (to == Encoding::Gbk || to == Encoding::Gb18030 || to == Encoding::Big5) {
+            QString decoded;
+            size_t p = len;
+            while (p > 0) {
+                const auto& b = back[p][curH];
+                if (b.prev < 0) break;
+                if (b.ch != 0) decoded += QChar(b.ch);
+                p = static_cast<size_t>(b.prev);
+                curH = b.prevHole;
+            }
+            std::ranges::reverse(decoded);
+            const auto& lm = wordLm();
+            for (qsizetype k = 0; k < decoded.size(); ++k) {
+                if (const quint32 f1 = lm.lookup(decoded.constData() + k, 1); f1 > 0)
+                    total += 0.35 * std::log(static_cast<double>(f1) + 1.0);
+                if (k + 2 <= decoded.size())
+                    if (const quint32 f2 = lm.lookup(decoded.constData() + k, 2); f2 > 0)
+                        total += 3.0 + std::log(static_cast<double>(f2) + 1.0);
+                if (k + 3 <= decoded.size())
+                    if (const quint32 f3 = lm.lookup(decoded.constData() + k, 3); f3 > 0)
+                        total += 4.5 + std::log(static_cast<double>(f3) + 1.0);
+            }
+        }
+        return total;
+    };
+
+    auto resolveDupSlots = [&] {
+        if (dupSlots.empty()) return;
+        size_t c = 0;
+        while (c < dupSlots.size()) {
+            size_t cEnd = c + 1;
+            while (cEnd < dupSlots.size() && cEnd - c < 6 &&
+                   dupSlots[cEnd].slotPos - dupSlots[cEnd - 1].slotPos <= 8) {
+                ++cEnd;
+            }
+            const size_t winBeg = dupSlots[c].slotPos > 8 ? dupSlots[c].slotPos - 8 : 0;
+            const size_t winEnd = std::min(byteSlots.size(), dupSlots[cEnd - 1].slotPos + 10);
+            double bestSc = -1e30;
+            std::vector<quint16> bestChoice(cEnd - c, 0);
+            std::vector<quint16> curChoice(cEnd - c, 0);
+            auto dfs = [&](auto&& self, const size_t k) -> void {
+                if (k == cEnd - c) {
+                    const double sc = scoreWindowWithDp(byteSlots, winBeg, winEnd);
+                    if (sc > bestSc) { bestSc = sc; bestChoice = curChoice; }
+                    return;
+                }
+                const auto& ds = dupSlots[c + k];
+                for (const quint16 code : ds.alts) {
+                    byteSlots[ds.slotPos] = static_cast<unsigned char>(code >> 8);
+                    byteSlots[ds.slotPos + 1] = static_cast<unsigned char>(code & 0xff);
+                    curChoice[k] = code;
+                    self(self, k + 1);
+                }
+            };
+            dfs(dfs, 0);
+            for (size_t k = 0; k < cEnd - c; ++k) {
+                const auto& ds = dupSlots[c + k];
+                byteSlots[ds.slotPos] = static_cast<unsigned char>(bestChoice[k] >> 8);
+                byteSlots[ds.slotPos + 1] = static_cast<unsigned char>(bestChoice[k] & 0xff);
+            }
+            c = cEnd;
+        }
+        dupSlots.clear();
+    };
+
     auto flushSlots = [&] {
-        if (byteSlots.empty()) return;
+        if (byteSlots.empty()) { dupSlots.clear(); return; }
+        resolveDupSlots();
         const size_t n = byteSlots.size();
         constexpr float NegInf = -1e30f;
         struct Back {
@@ -1107,6 +1274,9 @@ std::optional<QString> partialLegacy(const QString& text, const Encoding from, c
                 if (fromDecoder.hasError()) {
                     fromDecoder = QStringDecoder(fromCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
                 } else if (restored == character) {
+                    if (checkDups && length == 1 && bytes.size() == 2 && dupTable.isDup[character[0].unicode()]) {
+                        dupSlots.push_back({byteSlots.size(), dupTable.alternatives.value(character[0].unicode())});
+                    }
                     for (const char b : bytes) byteSlots.push_back(static_cast<unsigned char>(b));
                     encoded = true;
                 }
@@ -1128,6 +1298,209 @@ std::optional<QString> partialLegacy(const QString& text, const Encoding from, c
     const int resultBaseAnom = std::max(0, CandidateScorer::anomalies(result) - 7 * static_cast<int>(result.count(QChar(0xfffd))));
     if (result == text || resultBaseAnom >= inputBaseAnom) return {};
     return result;
+}
+
+struct DupResolvedResult {
+    QString text;
+    bool usedNonCanonical = false;
+    bool ambiguous = false;
+};
+
+// Scores a decoded window for duplicate-code disambiguation (e.g. Shift-JIS NEC/IBM
+// duplicate codes EDxx vs FAxx, or Big5 A2xx vs F9xx).
+double scoreDupWindow(const QByteArrayView bytes, const QString& decoded, const Encoding to) {
+    double score = 0.0;
+    for (const QChar c : decoded) {
+        const auto u = c.unicode();
+        if (u == 0xfffd) score -= 25.0;
+        else if (u >= 0xe000 && u <= 0xf8ff) score -= 14.0;
+        else if ((u < 32 && c != '\n' && c != '\r' && c != '\t') || (u >= 0x7f && u < 0xa0)) score -= 15.0;
+        else score += 1.5;
+    }
+    score -= 10.0 * CandidateScorer::rareCharacters(decoded);
+    score -= 4.0 * CandidateScorer::scriptPenalty(decoded, to);
+
+    if (isPartialLegacyTarget(to)) {
+        const auto& table = legacyDecodeTable(to);
+        const auto* raw = reinterpret_cast<const unsigned char*>(bytes.data());
+        for (qsizetype i = 0; i < bytes.size();) {
+            if (raw[i] < 0x80 || (to == Encoding::ShiftJis && raw[i] >= 0xa1 && raw[i] <= 0xdf)) {
+                score += table.singleScore[raw[i]];
+                ++i;
+            } else if (i + 1 < bytes.size()) {
+                score += table.pairScore[static_cast<size_t>((raw[i] - 0x80) * 256 + raw[i + 1])];
+                i += 2;
+            } else {
+                ++i;
+            }
+        }
+    }
+    if (to == Encoding::Gbk || to == Encoding::Gb18030 || to == Encoding::Big5 || to == Encoding::Utf8) {
+        const auto& lm = wordLm();
+        for (qsizetype k = 0; k < decoded.size(); ++k) {
+            if (const quint32 f1 = lm.lookup(decoded.constData() + k, 1); f1 > 0)
+                score += 0.35 * std::log(static_cast<double>(f1) + 1.0);
+            if (k + 2 <= decoded.size())
+                if (const quint32 f2 = lm.lookup(decoded.constData() + k, 2); f2 > 0)
+                    score += 3.0 + std::log(static_cast<double>(f2) + 1.0);
+            if (k + 3 <= decoded.size())
+                if (const quint32 f3 = lm.lookup(decoded.constData() + k, 3); f3 > 0)
+                    score += 4.5 + std::log(static_cast<double>(f3) + 1.0);
+        }
+    }
+    return score;
+}
+
+// When `text` contains duplicate-code characters in `from` (Shift-JIS / Big5),
+// tests all valid 2-byte codes for each cluster of duplicates and selects the
+// combination that decodes most cleanly in `to`. Marks `usedNonCanonical` when
+// a non-canonical code beats Qt's default encoding, and `ambiguous` when another
+// valid reading scores almost as well.
+std::optional<DupResolvedResult> resolveDuplicateCodes(const QString& text, const QByteArray& baseBytes,
+                                                       const Encoding from, const Encoding to) {
+    if (from != Encoding::ShiftJis && from != Encoding::Big5) return {};
+    if (to != Encoding::Utf8 && !isPartialLegacyTarget(to)) return {};
+    const auto& dupTable = duplicateCodeTable(from);
+
+    // Map each duplicate character in `text` to its exact 2-byte offset in `baseBytes`.
+    struct DupPos { qsizetype byteOffset = 0; quint16 canonical = 0; QList<quint16> alts; };
+    QList<DupPos> dups;
+    const QString fromCodec = legacyCodecName(from);
+    QStringEncoder fromEnc(fromCodec, QStringConverter::Flag::Stateless);
+    if (!fromEnc.isValid()) return {};
+    qsizetype bytePos = 0;
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const auto len = text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate() ? 2 : 1;
+        const QStringView ch(text.constData() + i, len);
+        i += len - 1;
+        if (len == 1 && windowsSingleByte(from, ch[0].unicode()) >= 0) {
+            ++bytePos;
+            continue;
+        }
+        const QByteArray b = fromEnc(ch);
+        if (fromEnc.hasError()) return {};
+        if (len == 1 && b.size() == 2 && dupTable.isDup[ch[0].unicode()] && bytePos + 2 <= baseBytes.size()) {
+            const quint16 canon = (static_cast<quint16>(static_cast<unsigned char>(baseBytes[bytePos])) << 8)
+                                | static_cast<unsigned char>(baseBytes[bytePos + 1]);
+            dups.append({bytePos, canon, dupTable.alternatives.value(ch[0].unicode())});
+        }
+        bytePos += b.size();
+    }
+    if (dups.isEmpty() || bytePos != baseBytes.size()) return {};
+
+    // Find safe character boundaries in `baseBytes` when decoding as `to` (for long inputs).
+    QByteArray resolved = baseBytes;
+    const QString toCodec = legacyCodecName(to);
+    QStringDecoder toDec(toCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
+    if (!toDec.isValid()) return {};
+
+    auto decodeWindow = [&](const QByteArrayView view) -> std::optional<QString> {
+        const QString s = toDec.decode(view);
+        if (toDec.hasError()) {
+            toDec = QStringDecoder(toCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
+            return {};
+        }
+        if (!s.isValidUtf16()) return {};
+        return s;
+    };
+
+    // Precompute valid character start offsets in `baseBytes` for aligning long-text windows.
+    std::vector<qsizetype> charBounds;
+    if (baseBytes.size() > 128) {
+        const auto* raw = reinterpret_cast<const unsigned char*>(baseBytes.constData());
+        const qsizetype n = baseBytes.size();
+        for (qsizetype p = 0; p < n;) {
+            charBounds.push_back(p);
+            if (to == Encoding::Utf8) {
+                if (raw[p] < 0x80) ++p;
+                else if (raw[p] >= 0xc2 && raw[p] <= 0xdf && p + 2 <= n) p += 2;
+                else if (raw[p] >= 0xe0 && raw[p] <= 0xef && p + 3 <= n) p += 3;
+                else if (raw[p] >= 0xf0 && raw[p] <= 0xf4 && p + 4 <= n) p += 4;
+                else ++p;
+            } else {
+                if (raw[p] < 0x80 || (to == Encoding::ShiftJis && raw[p] >= 0xa1 && raw[p] <= 0xdf)) ++p;
+                else if (p + 2 <= n) p += 2;
+                else ++p;
+            }
+        }
+        charBounds.push_back(n);
+    }
+
+    bool usedNonCanonical = false;
+    bool ambiguous = false;
+    qsizetype c = 0;
+    while (c < dups.size()) {
+        qsizetype cEnd = c + 1;
+        while (cEnd < dups.size() && cEnd - c < 6 &&
+               dups[cEnd].byteOffset - dups[cEnd - 1].byteOffset <= 10) {
+            ++cEnd;
+        }
+        qsizetype winBeg = 0;
+        qsizetype winEnd = resolved.size();
+        if (resolved.size() > 128 && !charBounds.empty()) {
+            const qsizetype firstOff = dups[c].byteOffset;
+            const qsizetype lastOff = dups[cEnd - 1].byteOffset + 2;
+            auto itBeg = std::upper_bound(charBounds.begin(), charBounds.end(), std::max<qsizetype>(0, firstOff - 8));
+            if (itBeg != charBounds.begin()) --itBeg;
+            winBeg = *itBeg;
+            auto itEnd = std::lower_bound(charBounds.begin(), charBounds.end(), std::min<qsizetype>(resolved.size(), lastOff + 8));
+            winEnd = (itEnd != charBounds.end()) ? *itEnd : resolved.size();
+        }
+
+        double bestScore = -1e30;
+        double secondScore = -1e30;
+        QList<quint16> bestCodes(cEnd - c, 0);
+        QList<quint16> curCodes(cEnd - c, 0);
+        bool anyValid = false;
+
+        auto dfs = [&](auto&& self, const qsizetype k) -> void {
+            if (k == cEnd - c) {
+                const QByteArrayView view(resolved.constData() + winBeg, winEnd - winBeg);
+                const auto dec = decodeWindow(view);
+                if (!dec) return;
+                const double sc = scoreDupWindow(view, *dec, to);
+                anyValid = true;
+                if (sc > bestScore) {
+                    secondScore = bestScore;
+                    bestScore = sc;
+                    bestCodes = curCodes;
+                } else if (sc > secondScore) {
+                    secondScore = sc;
+                }
+                return;
+            }
+            const auto& d = dups[c + k];
+            for (const quint16 code : d.alts) {
+                resolved[d.byteOffset] = static_cast<char>(code >> 8);
+                resolved[d.byteOffset + 1] = static_cast<char>(code & 0xff);
+                curCodes[k] = code;
+                self(self, k + 1);
+            }
+        };
+        dfs(dfs, 0);
+
+        if (!anyValid) {
+            // Restore canonical bytes for this cluster if no combination decoded cleanly.
+            for (qsizetype k = 0; k < cEnd - c; ++k) {
+                const auto& d = dups[c + k];
+                resolved[d.byteOffset] = static_cast<char>(d.canonical >> 8);
+                resolved[d.byteOffset + 1] = static_cast<char>(d.canonical & 0xff);
+            }
+            return {};
+        }
+        for (qsizetype k = 0; k < cEnd - c; ++k) {
+            const auto& d = dups[c + k];
+            resolved[d.byteOffset] = static_cast<char>(bestCodes[k] >> 8);
+            resolved[d.byteOffset + 1] = static_cast<char>(bestCodes[k] & 0xff);
+            if (bestCodes[k] != d.canonical) usedNonCanonical = true;
+        }
+        if (secondScore > -1e29 && bestScore - secondScore < 2.5) ambiguous = true;
+        c = cEnd;
+    }
+
+    const auto fullDecoded = decodeWindow(resolved);
+    if (!fullDecoded) return {};
+    return DupResolvedResult{.text = *fullDecoded, .usedNonCanonical = usedNonCanonical, .ambiguous = ambiguous};
 }
 QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel, bool& limited) {
     Candidate original{.text = text, .path = {}};
@@ -1176,6 +1549,18 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 // Likewise, re-encoding U+FFFD as UTF-8 (EF BF BD) into a legacy codec
                 // merely fabricates 锟斤拷 / ï¿½ / 占쏙옙 debris.
                 if (from == Encoding::Utf8 && (cjk > parent.text.size() / 2 || hasFffd)) continue;
+                // A -> B followed immediately by B' -> C (where B and B' share the same byte
+                // space, such as Latin-1/Windows-1252 or GBK/GB18030) merely re-encodes the
+                // same bytes (bypassing A's duplicate-code resolution) instead of repairing another layer.
+                if (!parent.path.isEmpty() && parent.path.last().escape == EscapeKind::None) {
+                    const Encoding prevTo = parent.path.last().decodeAs;
+                    const bool sameFamily = (from == prevTo)
+                        || ((from == Encoding::Latin1 || from == Encoding::Windows1252) &&
+                            (prevTo == Encoding::Latin1 || prevTo == Encoding::Windows1252))
+                        || ((from == Encoding::Gbk || from == Encoding::Gb18030) &&
+                            (prevTo == Encoding::Gbk || prevTo == Encoding::Gb18030));
+                    if (sameFamily) continue;
+                }
                 const bool prevWasSingleByte = !parent.path.isEmpty() &&
                     (parent.path.last().decodeAs == Encoding::Latin1 || parent.path.last().decodeAs == Encoding::Windows1252);
                 const bool hasWinMarkerForFrom =
@@ -1185,6 +1570,7 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 const auto strictBytes = EncodingConverter::encode(parent.text, from);
                 const bool usedWinSingles = !strictBytes.has_value();
                 const auto bytes = strictBytes ? strictBytes : encodeWithWindowsSingles(parent.text, from);
+                const bool parentHasDups = bytes && hasDuplicateCodeChars(parent.text, from);
                 for (auto to : encodings) {
                     if (cancel && cancel->load()) return all;
                     if (from == to) continue;
@@ -1232,7 +1618,17 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                         return false;
                     };
                     Transformation step{.encodeAs = from, .decodeAs = to};
-                    auto transformed = bytes ? EncodingConverter::decode(*bytes, to) : std::nullopt;
+                    bool forceDupIrreversible = false;
+                    std::optional<QString> transformed;
+                    if (parentHasDups) {
+                        if (const auto resolved = resolveDuplicateCodes(parent.text, *bytes, from, to)) {
+                            transformed = resolved->text;
+                            forceDupIrreversible = resolved->usedNonCanonical || resolved->ambiguous;
+                        }
+                    }
+                    if (!transformed && bytes) {
+                        transformed = EncodingConverter::decode(*bytes, to);
+                    }
                     // When Shift-JIS text contains Windows replacement dot '・' (U+30FB, bytes 81 45),
                     // re-encoding it as 81 45 can accidentally complete a 3-byte UTF-8 sequence ending in
                     // 0x81 (e.g. '。' E3 80 82 -> '、E' E3 80 81 45). Reject such spurious exact decodes
@@ -1252,7 +1648,7 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                     }
                     bool tryPartial = !transformed;
                     if (transformed) {
-                        if (consider(step, *transformed, usedWinSingles && !step.segmented)) return all;
+                        if (consider(step, *transformed, (usedWinSingles || forceDupIrreversible) && !step.segmented)) return all;
                         // A segmented Latin-1/Windows-1252 pass can fix one clean line while
                         // leaving paragraphs split by U+FFFD (such as CP1252's 5 undefined bytes)
                         // untouched; also try partial recovery when a Windows marker ('?'/'・')
