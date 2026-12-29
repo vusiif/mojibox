@@ -17,9 +17,12 @@ static void judge(Result& result) {
     const auto baseAnom = [](const QString& s, const int rawAnom) {
         return std::max(0, rawAnom - 7 * static_cast<int>(s.count(QChar(0xfffd))));
     };
+    const double inputScript = CandidateScorer::scriptPenalty(input, {});
+    const double topScript = CandidateScorer::scriptPenalty(
+        top.text, top.path.isEmpty() ? std::optional<Encoding>{} : std::optional<Encoding>(top.path.last().decodeAs));
     const bool anomaliesReduced = partial
         ? baseAnom(top.text, top.anomalies) < baseAnom(input, inputAnomalies)
-        : top.anomalies < inputAnomalies;
+        : (top.anomalies < inputAnomalies || (top.anomalies == inputAnomalies && topScript + 1.0 <= inputScript));
     result.possibleLoss = result.possibleLoss || partial;
     result.likelyMojibake = top.text != input && (gain >= 8 || partial) && anomaliesReduced;
     if (!result.likelyMojibake) {

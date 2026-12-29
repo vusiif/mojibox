@@ -33,6 +33,7 @@ private slots:
     void windowsLossMarkersAndSpecialBytes();
     void partialLegacyDoubleByteRecovery();
     void duplicateCodesAndCp949();
+    void koreanRankingAndSpacedChineseGuard();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -554,6 +555,43 @@ void TestMojibake::duplicateCodesAndCp949() {
         const auto sjisApprox = EncodingConverter::encode(QString(QChar(0x2252)), Encoding::ShiftJis); // ≒
         QVERIFY(sjisApprox.has_value());
         QCOMPARE(*sjisApprox, QByteArray::fromHex("81e0"));
+    }
+}
+void TestMojibake::koreanRankingAndSpacedChineseGuard() {
+    // 1. Spaced Korean read as GBK must rank the original Korean first.
+    for (const auto& truth : {
+             QString::fromUtf8("잠시 후에 다시 시도해 주세요."),
+             QString::fromUtf8("내일 회의는 오전 열 시에 시작합니다."),
+             QString::fromUtf8("인쇄가 완료되었습니다."),
+             QString::fromUtf8("파일을 저장했습니다."),
+         }) {
+        const auto raw = EncodingConverter::encode(truth, Encoding::EucKr);
+        QVERIFY(raw.has_value());
+        const auto garbled = EncodingConverter::decode(*raw, Encoding::Gbk);
+        QVERIFY(garbled.has_value());
+        const auto res = MojibakeAnalyzer::analyze(*garbled);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth));
+        QCOMPARE(res.candidates.first().text, truth);
+    }
+    // 2. Korean read as Big5 (including single-word greetings) must rank Korean over pseudo-GBK hanzi.
+    for (const auto& truth : {QString::fromUtf8("안녕하세요"), QString::fromUtf8("감사합니다")}) {
+        const auto raw = EncodingConverter::encode(truth, Encoding::EucKr);
+        QVERIFY(raw.has_value());
+        const auto garbled = EncodingConverter::decode(*raw, Encoding::Big5);
+        QVERIFY(garbled.has_value());
+        const auto res = MojibakeAnalyzer::analyze(*garbled);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth));
+        QCOMPARE(res.candidates.first().text, truth);
+    }
+    // 3. Genuine spaced Chinese must never be misrepaired into random Hangul.
+    for (const auto& clean : {
+             QString::fromUtf8("北京 上海 广州 深圳"),
+             QString::fromUtf8("第一章 引言 第二章 概述"),
+             QString::fromUtf8("你好 世界 明天 见"),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
     }
 }
 }  // namespace

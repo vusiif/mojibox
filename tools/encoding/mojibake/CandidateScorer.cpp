@@ -1,11 +1,51 @@
 #include "CandidateScorer.h"
 #include "EscapeRecovery.h"
+#include "text/ZhWordLm.h"
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringDecoder>
 #include <algorithm>
 namespace mojibake {
 namespace {
+struct ScorerWordLm {
+    toolbox::text::ZhWordTrie trie;
+    bool loaded = false;
+    ScorerWordLm() { loaded = toolbox::text::loadZhWordTrie(trie); }
+    bool hasBigram(const char16_t a, const char16_t b) const {
+        if (!loaded) return false;
+        quint32 node = 0;
+        for (const quint16 target : {static_cast<quint16>(a), static_cast<quint16>(b)}) {
+            const quint32 begin = trie.firstChild[node];
+            const quint32 end = begin + trie.childCount[node];
+            const auto it = std::lower_bound(trie.nodeChar.begin() + begin, trie.nodeChar.begin() + end, target);
+            if (it == trie.nodeChar.begin() + end || *it != target) return false;
+            node = static_cast<quint32>(it - trie.nodeChar.begin());
+        }
+        return trie.frequency[node] > 0;
+    }
+};
+const ScorerWordLm& scorerWordLm() {
+    static const ScorerWordLm lm;
+    return lm;
+}
+// Top ~45 high-frequency Korean grammatical particles, verb endings, and common
+// syllables. Genuine Korean prose hits this set on ~35-65% of syllables, whereas
+// Chinese/Japanese bytes misdecoded as EUC-KR/CP949 hit it near 0%.
+bool isCommonKoreanSyllable(const char32_t u) {
+    switch (u) {
+    case 0xc774: case 0xb2e4: case 0xb294: case 0xc740: case 0xc744: case 0xb97c: // 이 다 는 은 을 를
+    case 0xc5d0: case 0xc758: case 0xd558: case 0xd55c: case 0xd574: case 0xace0: // 에 의 하 한 해 고
+    case 0xc9c0: case 0xae30: case 0xc2dc: case 0xc11c: case 0xb3c4: case 0xb85c: // 지 기 시 서 도 로
+    case 0xc5b4: case 0xc544: case 0xac00: case 0xb098: case 0xc0ac: case 0xc790: // 어 아 가 나 사 자
+    case 0xc815: case 0xc778: case 0xc2a4: case 0xc694: case 0xc2b5: case 0xb2c8: // 정 인 스 요 습 니
+    case 0xd569: case 0xc785: case 0xc218: case 0xadf8: case 0xac83: case 0xc788: // 합 입 수 그 것 있
+    case 0xc5c6: case 0xc548: case 0xb155: case 0xac10: case 0xb9ac: case 0xb77c: // 없 안 녕 감 리 라
+    case 0xb9cc: case 0xb370: case 0xc6b0:                                        // 만 데 우
+        return true;
+    default:
+        return false;
+    }
+}
 // Characters that ordinary CJK text is made of, derived from the codecs' own
 // frequency-ordered first levels: GB2312 level 1 (3755 hanzi), Big5 level 1
 // (5401 common traditional hanzi), JIS X 0208 level 1 (2965 kanji) and the 2350
@@ -159,10 +199,43 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         }
         if (nonAscii >= 4 && nonAscii > asciiLetters) bad += 0.5 * (nonAscii - asciiLetters);
     }
+    // Random CJK bytes misdecoded as EUC-KR/CP949 land in arbitrary Hangul syllables
+    // with virtually zero common Korean grammatical particles/endings.
+    if (!codec || codec == Encoding::EucKr) {
+        int hangulTotal = 0, commonKo = 0;
+        for (const char32_t u : ucs) {
+            if (u >= 0xac00 && u <= 0xd7a3) {
+                ++hangulTotal;
+                if (isCommonKoreanSyllable(u)) ++commonKo;
+            }
+        }
+        if (hangulTotal >= 4 && commonKo * 8 < hangulTotal) bad += 0.5 * hangulTotal;
+    }
     // Chinese and Japanese do not separate words with spaces; Han-space-Han is
-    // typical of Korean byte runs read as a Chinese codec.
-    for (qsizetype i = 0; i + 2 < ucs.size(); ++i)
-        if (isHan(ucs[i]) && ucs[i + 1] == U' ' && isHan(ucs[i + 2])) bad += 0.5;
+    // typical of Korean byte runs read as a Chinese codec. Also detect 5+ Han runs
+    // that form zero Chinese bigrams (e.g. Korean words misdecoded as GBK).
+    int hanCount = 0, hanSpaceHan = 0;
+    bool hasZhBigram = false;
+    const auto& lm = scorerWordLm();
+    for (qsizetype i = 0; i < ucs.size(); ++i) {
+        if (isHan(ucs[i])) {
+            ++hanCount;
+            if (i + 2 < ucs.size() && ucs[i + 1] == U' ' && isHan(ucs[i + 2])) ++hanSpaceHan;
+            if (!hasZhBigram && i + 1 < ucs.size() && isHan(ucs[i + 1]) && ucs[i] <= 0xffff && ucs[i + 1] <= 0xffff &&
+                lm.hasBigram(static_cast<char16_t>(ucs[i]), static_cast<char16_t>(ucs[i + 1]))) {
+                hasZhBigram = true;
+            }
+        }
+    }
+    bad += 0.5 * hanSpaceHan;
+    if ((codec == Encoding::Gbk || codec == Encoding::Gb18030) && hanCount >= 5 && !hasZhBigram) {
+        bad += 0.5;
+    }
+    // When spaced Han runs form zero Chinese bigrams (typical of Korean read as GBK,
+    // unlike genuine spaced Chinese such as "北京 上海 广州"), strengthen the evidence.
+    if (!codec && hanSpaceHan >= 1 && hanCount >= 6 && !hasZhBigram) {
+        bad += 0.5 * hanSpaceHan + 0.5;
+    }
     return bad;
 }
 double CandidateScorer::legacyPrior(const Encoding codec) {
