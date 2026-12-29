@@ -1,6 +1,7 @@
 #include "CandidateGenerator.h"
 #include "CandidateScorer.h"
 #include "EscapeRecovery.h"
+#include "LossyGbkRecovery.h"
 #include "MojibakeAnalyzer.h"
 #include "text/ZhWordLm.h"
 #include <QSet>
@@ -114,7 +115,89 @@ struct HoleToken {
     QList<HoleCand> cands;
     bool isHole = false;
     bool isUnrecoveredHole = false;
+    bool isAmbiguousQuestion = false;
 };
+
+constexpr int SlotHole = -1;
+constexpr int SlotSjisSub = -2;
+constexpr int SlotQuestion = -3;
+constexpr int SlotSjisDot = -4;
+
+// Windows MultiByteToWideChar maps a few unassigned single bytes to deterministic
+// C1/PUA code points without losing the byte value. Qt's encoders reject several
+// of these (Shift-JIS 0x80/0xA0/0xFD-0xFF, EUC-KR 0xFF).
+int windowsSingleByte(const Encoding from, const char16_t u) {
+    switch (from) {
+    case Encoding::Gbk:
+    case Encoding::Gb18030:
+        return u == 0xf8f5 ? 0xff : -1;
+    case Encoding::Big5:
+        if (u == 0x0080) return 0x80;
+        if (u == 0xf8f8) return 0xff;
+        return -1;
+    case Encoding::EucKr:
+        if (u == 0x0080) return 0x80;
+        if (u == 0xf8f7) return 0xff;
+        return -1;
+    case Encoding::ShiftJis:
+        if (u == 0x0080) return 0x80;
+        if (u == 0xf8f0) return 0xa0;
+        if (u == 0xf8f1) return 0xfd;
+        if (u == 0xf8f2) return 0xfe;
+        if (u == 0xf8f3) return 0xff;
+        return -1;
+    default:
+        return -1;
+    }
+}
+
+QString legacyCodecName(const Encoding from) {
+    if (from == Encoding::Latin1) return QStringLiteral("ISO-8859-1");
+    if (from == Encoding::ShiftJis) return QStringLiteral("Shift_JIS");
+    return EncodingConverter::name(from);
+}
+
+// Re-encodes text into `from` bytes when Qt rejects Windows-specific single-byte
+// PUA/C1 code points (e.g. U+0080, U+F8F0..F8F3 in CP932, U+F8F7 in CP949).
+// Returns empty if no Windows special character was present or any other character fails.
+std::optional<QByteArray> encodeWithWindowsSingles(const QString& text, const Encoding from) {
+    if (from != Encoding::ShiftJis && from != Encoding::EucKr && from != Encoding::Big5 &&
+        from != Encoding::Gbk && from != Encoding::Gb18030) return {};
+    bool hasSpecial = false;
+    for (const QChar c : text) {
+        if (windowsSingleByte(from, c.unicode()) >= 0) { hasSpecial = true; break; }
+    }
+    if (!hasSpecial) return {};
+    const QString codec = legacyCodecName(from);
+    QStringEncoder encoder(codec, QStringConverter::Flag::Stateless);
+    QStringDecoder decoder(codec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
+    if (!encoder.isValid() || !decoder.isValid()) return {};
+    QByteArray out;
+    out.reserve(text.size() * 2);
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const auto len = text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate() ? 2 : 1;
+        const QStringView ch(text.constData() + i, len);
+        i += len - 1;
+        if (len == 1) {
+            if (const int sb = windowsSingleByte(from, ch[0].unicode()); sb >= 0) {
+                out.append(static_cast<char>(sb));
+                continue;
+            }
+        }
+        if (!ch.isValidUtf16()) return {};
+        const QByteArray b = encoder(ch);
+        if (encoder.hasError()) return {};
+        const QString restored = decoder(b);
+        if (decoder.hasError() || restored != ch) return {};
+        out.append(b);
+    }
+    return out;
+}
+
+int effectiveAnomalies(const Candidate& c) {
+    const bool isPartial = std::ranges::any_of(c.path, [](const Transformation& step) { return step.partial; });
+    return isPartial ? std::max(0, c.anomalies - 7 * static_cast<int>(c.text.count(QChar(0xfffd)))) : c.anomalies;
+}
 
 double candidateUnigramPrior(const QString& s, const char32_t cp, const bool hasKana, const bool hasHangul, const double physicsBonus) {
     double sc = physicsBonus;
@@ -254,22 +337,33 @@ void resolveAllHoleTokens(std::vector<HoleToken>& tokens) {
 // Windows-1252's 5 undefined bytes and surviving-byte UTF-8 hole recovery for
 // East Asian legacy codecs (GBK, GB18030, Big5, Shift-JIS, EUC-KR).
 std::optional<QString> partialUtf8(const QString& text, const Encoding from, const Cancellation& cancel = {}) {
-    const QString fromCodec = from == Encoding::Latin1 ? QStringLiteral("ISO-8859-1")
-        : from == Encoding::ShiftJis ? QStringLiteral("Shift_JIS")
-        : EncodingConverter::name(from);
+    const QString fromCodec = legacyCodecName(from);
     QStringEncoder fromEncoder(fromCodec, QStringConverter::Flag::Stateless);
     QStringDecoder fromDecoder(fromCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
     if (!fromEncoder.isValid() || !fromDecoder.isValid()) return {};
 
     const bool isCp1252 = (from == Encoding::Windows1252);
     const bool isGbkFamily = (from == Encoding::Gbk || from == Encoding::Gb18030);
+    const bool isCjkLegacy = isGbkFamily || from == Encoding::Big5 || from == Encoding::ShiftJis || from == Encoding::EucKr;
     const bool allowZhHoleFill = isGbkFamily;
+    const bool hasWinQuestionLoss = (from == Encoding::Gbk || from == Encoding::Gb18030 ||
+                                     from == Encoding::Big5 || from == Encoding::EucKr);
+    const bool hasWinSjisDotLoss = (from == Encoding::ShiftJis);
+
+    const int inputAnomalies = CandidateScorer::anomalies(text);
+    // Clean CJK text with a few stray U+FFFD marks has zero non-FFFD anomalies;
+    // re-encoding it as a CJK legacy codec would destroy readable text into random 2-byte UTF-8 debris.
+    if (isCjkLegacy) {
+        const int nonFffdAnom = inputAnomalies - 8 * static_cast<int>(text.count(QChar(0xfffd)));
+        if (nonFffdAnom <= 0) return {};
+    }
 
     std::vector<HoleToken> tokens;
     tokens.reserve(static_cast<size_t>(text.size()));
     std::vector<int> byteSlots;
     qsizetype validDecodedCount = 0, collapsedInvalid = 0, exactNonAscii = 0;
     bool hasKana = false, hasHangul = false;
+    bool sawExplicitLoss = false;
     auto pushUnrecoveredHole = [&] {
         if (!tokens.empty() && tokens.back().isUnrecoveredHole) return;
         tokens.push_back({.exact = QString(QChar(0xfffd)), .isUnrecoveredHole = true});
@@ -356,12 +450,55 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                 ++i;
             }
         } else {
+            const auto isUtf8HoleSlot = [](const int slot) {
+                return slot == SlotHole || slot == SlotQuestion;
+            };
+            const auto isUtf8Cont = [](const int slot) {
+                return slot >= 0x80 && slot <= 0xbf;
+            };
             size_t i = 0;
             while (i < n) {
                 const int s0 = byteSlots[i];
                 if (s0 >= 0 && s0 < 0x80) {
                     tokens.push_back({.exact = QString(QChar(s0))});
                     ++validDecodedCount;
+                    ++i;
+                    continue;
+                }
+                if (s0 == SlotQuestion) {
+                    // Decide whether '?' is a Windows loss marker or a literal ASCII '?' (0x3F).
+                    const bool prevBroken = !tokens.empty() && tokens.back().isUnrecoveredHole;
+                    const bool nextIsCont = (i + 1 < n) && isUtf8Cont(byteSlots[i + 1]);
+                    const bool nextIsQ = (i + 1 < n) && byteSlots[i + 1] == SlotQuestion;
+                    // Run of "??" unless emphatic punctuation at end of a word.
+                    bool qRunLoss = false;
+                    if (nextIsQ) {
+                        size_t qEnd = i;
+                        while (qEnd < n && byteSlots[qEnd] == SlotQuestion) ++qEnd;
+                        const bool afterWord = !tokens.empty() && !tokens.back().exact.isEmpty() && tokens.back().exact.back().isLetterOrNumber();
+                        const bool closes = qEnd == n || (byteSlots[qEnd] >= 0 && byteSlots[qEnd] < 0x80 && QChar(byteSlots[qEnd]).isSpace());
+                        qRunLoss = !(afterWord && closes);
+                    }
+                    // Allow GBK [-1, b1, b2] hole fill when '?' immediately precedes two UTF-8 continuation bytes.
+                    if (allowZhHoleFill && i + 2 < n && isUtf8Cont(byteSlots[i + 1]) && isUtf8Cont(byteSlots[i + 2])) {
+                        // Fall through to section 2 below where s0 is treated as a hole.
+                    } else if (prevBroken || nextIsCont || qRunLoss) {
+                        sawExplicitLoss = true;
+                        pushUnrecoveredHole();
+                        ++i;
+                        continue;
+                    } else {
+                        // Temporarily keep as literal '?' and revisit if surrounding loss evidence appears.
+                        tokens.push_back({.exact = QStringLiteral("?"), .isAmbiguousQuestion = true});
+                        ++validDecodedCount;
+                        ++i;
+                        continue;
+                    }
+                }
+                if (s0 == SlotSjisDot) {
+                    // In Shift-JIS -> UTF-8, a leading '・' (81 45) cannot start a valid UTF-8 sequence.
+                    sawExplicitLoss = true;
+                    pushUnrecoveredHole();
                     ++i;
                     continue;
                 }
@@ -381,13 +518,47 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                     }
                     char32_t cp = 0;
                     if (allBytes && isValidUtf8Seq(buf, seqLen, cp)) {
-                        tokens.push_back({.exact = QString::fromUcs4(&cp, 1)});
+                        const QString decodedChar = QString::fromUcs4(&cp, 1);
+                        tokens.push_back({.exact = decodedChar});
                         ++validDecodedCount;
-                        if (cp >= 0x80) ++exactNonAscii;
+                        // For CJK legacy codecs, normal GBK/Big5 hanzi bytes (0xC2..0xDF + 0x80..0xBF)
+                        // frequently collide with 2-byte UTF-8 Latin/Cyrillic characters by coincidence;
+                        // require 3/4-byte common characters (CJK/kana/hangul/punctuation) as real UTF-8 evidence.
+                        const bool credibleNonAscii = !isCjkLegacy || seqLen >= 3;
+                        if (cp >= 0x80 && credibleNonAscii && CandidateScorer::rareCharacters(decodedChar) == 0) ++exactNonAscii;
                         if (cp >= 0x3041 && cp <= 0x30ff) hasKana = true;
                         if (cp >= 0xac00 && cp <= 0xd7a3) hasHangul = true;
                         i += static_cast<size_t>(seqLen);
                         continue;
+                    }
+                    // 1a. Literal Shift-JIS '・' (81 45) completing the final continuation byte 0x81
+                    //     immediately before ASCII alphanumerics (e.g. "...老English").
+                    if (from == Encoding::ShiftJis && !allBytes && byteSlots[i + static_cast<size_t>(seqLen - 1)] == SlotSjisDot) {
+                        bool prefixOk = true;
+                        for (int k = 0; k < seqLen - 1; ++k) {
+                            const int sk = byteSlots[i + static_cast<size_t>(k)];
+                            if (sk < 0) { prefixOk = false; break; }
+                            buf[k] = static_cast<unsigned char>(sk);
+                        }
+                        const int afterDot = (i + static_cast<size_t>(seqLen) < n) ? byteSlots[i + static_cast<size_t>(seqLen)] : -1;
+                        const bool followedByAsciiWord = afterDot >= 0 && afterDot < 0x80 && QChar(afterDot).isLetterOrNumber();
+                        if (prefixOk && followedByAsciiWord) {
+                            buf[seqLen - 1] = 0x81;
+                            char32_t dotCp = 0;
+                            if (isValidUtf8Seq(buf, seqLen, dotCp)) {
+                                const QString s = QString::fromUcs4(&dotCp, 1);
+                                if (CandidateScorer::rareCharacters(s) == 0) {
+                                    tokens.push_back({.exact = s});
+                                    tokens.push_back({.exact = QStringLiteral("E")});
+                                    validDecodedCount += 2;
+                                    if (dotCp >= 0x80) ++exactNonAscii;
+                                    if (dotCp >= 0x3041 && dotCp <= 0x30ff) hasKana = true;
+                                    if (dotCp >= 0xac00 && dotCp <= 0xd7a3) hasHangul = true;
+                                    i += static_cast<size_t>(seqLen);
+                                    continue;
+                                }
+                            }
+                        }
                     }
                     // 1b. Shift_JIS unassigned single bytes (0x80, 0xA0) mapped by ICU to U+007F (-2).
                     if (from == Encoding::ShiftJis && !allBytes) {
@@ -396,7 +567,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                         int sjisHoles = 0;
                         for (int k = 1; k < seqLen; ++k) {
                             const int sk = byteSlots[i + static_cast<size_t>(k)];
-                            if (sk == -2) ++sjisHoles;
+                            if (sk == SlotSjisSub) ++sjisHoles;
                             else if (sk < 0x80 || sk > 0xbf) { okSjisHole = false; break; }
                         }
                         if (okSjisHole && sjisHoles > 0) {
@@ -409,7 +580,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                                     return;
                                 }
                                 const int sk = byteSlots[i + static_cast<size_t>(k)];
-                                if (sk == -2) {
+                                if (sk == SlotSjisSub) {
                                     for (const unsigned char candByte : SjisLost) {
                                         buf[k] = candByte;
                                         self(self, k + 1);
@@ -446,7 +617,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                     QList<std::tuple<QString, char32_t, double>> rawCands;
                     size_t advance = 0;
 
-                    if (s0 >= 0xe0 && s0 <= 0xef && i + 2 < n && byteSlots[i + 1] >= 0x80 && byteSlots[i + 1] <= 0xbf && byteSlots[i + 2] == -1) {
+                    if (s0 >= 0xe0 && s0 <= 0xef && i + 2 < n && isUtf8Cont(byteSlots[i + 1]) && isUtf8HoleSlot(byteSlots[i + 2])) {
                         // Pattern [b0, b1, -1]: missing b2 in 0x80..0xBF
                         const int nextSlot = (i + 3 < n) ? byteSlots[i + 3] : -1;
                         unsigned char buf[3] = {static_cast<unsigned char>(s0), static_cast<unsigned char>(byteSlots[i + 1]), 0};
@@ -456,7 +627,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                             addCandIfValid(rawCands, buf, 3, phys);
                         }
                         advance = 3;
-                    } else if (s0 >= 0xe0 && s0 <= 0xef && i + 2 < n && byteSlots[i + 1] == -1 && byteSlots[i + 2] >= 0x80 && byteSlots[i + 2] <= 0xbf) {
+                    } else if (s0 >= 0xe0 && s0 <= 0xef && i + 2 < n && isUtf8HoleSlot(byteSlots[i + 1]) && isUtf8Cont(byteSlots[i + 2])) {
                         // Pattern [b0, -1, b2]: missing b1 in 0x80..0xBF
                         unsigned char buf[3] = {static_cast<unsigned char>(s0), 0, static_cast<unsigned char>(byteSlots[i + 2])};
                         for (int b1 = 0x80; b1 <= 0xbf; ++b1) {
@@ -465,7 +636,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                             addCandIfValid(rawCands, buf, 3, phys);
                         }
                         advance = 3;
-                    } else if (s0 == -1 && i + 2 < n && byteSlots[i + 1] >= 0x80 && byteSlots[i + 1] <= 0xbf && byteSlots[i + 2] >= 0x80 && byteSlots[i + 2] <= 0xbf) {
+                    } else if (isUtf8HoleSlot(s0) && i + 2 < n && isUtf8Cont(byteSlots[i + 1]) && isUtf8Cont(byteSlots[i + 2])) {
                         // Pattern [-1, b1, b2]: missing b0 in 0xE0..0xEF
                         unsigned char buf[3] = {0, static_cast<unsigned char>(byteSlots[i + 1]), static_cast<unsigned char>(byteSlots[i + 2])};
                         for (int b0 = 0xe0; b0 <= 0xef; ++b0) {
@@ -474,7 +645,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                             addCandIfValid(rawCands, buf, 3, phys);
                         }
                         advance = 3;
-                    } else if (s0 >= 0xc2 && s0 <= 0xdf && i + 1 < n && byteSlots[i + 1] == -1) {
+                    } else if (s0 >= 0xc2 && s0 <= 0xdf && i + 1 < n && isUtf8HoleSlot(byteSlots[i + 1])) {
                         // Pattern [b0, -1]: 2-byte UTF-8 missing b1 in 0x80..0xBF
                         const int nextSlot = (i + 2 < n) ? byteSlots[i + 2] : -1;
                         unsigned char buf[2] = {static_cast<unsigned char>(s0), 0};
@@ -487,6 +658,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                     }
 
                     if (advance > 0 && !rawCands.isEmpty()) {
+                        sawExplicitLoss = true;
                         HoleToken tok;
                         tok.isHole = true;
                         for (const auto& [str, cp, phys] : rawCands) {
@@ -527,14 +699,30 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
         const QStringView character(text.constData() + i, length);
         i += length - 1;
         if (length == 1 && character[0] == QChar(0xfffd)) {
-            byteSlots.push_back(-1);
+            sawExplicitLoss = true;
+            byteSlots.push_back(SlotHole);
             continue;
         }
         if (length == 1 && character[0] == QChar(0x001a)) {
             // ICU's IBM legacy converters (ibm-943 Shift_JIS, ibm-949 EUC-KR, ibm-950 Big5)
             // emit U+001A (SUB) for unassigned single bytes; in Shift_JIS those are specifically 0x80/0xA0.
-            byteSlots.push_back(from == Encoding::ShiftJis ? -2 : -1);
+            sawExplicitLoss = true;
+            byteSlots.push_back(from == Encoding::ShiftJis ? SlotSjisSub : SlotHole);
             continue;
+        }
+        if (length == 1 && hasWinQuestionLoss && character[0] == QChar('?')) {
+            byteSlots.push_back(SlotQuestion);
+            continue;
+        }
+        if (length == 1 && hasWinSjisDotLoss && character[0] == QChar(0x30fb)) {
+            byteSlots.push_back(SlotSjisDot);
+            continue;
+        }
+        if (length == 1) {
+            if (const int sb = windowsSingleByte(from, character[0].unicode()); sb >= 0) {
+                byteSlots.push_back(sb);
+                continue;
+            }
         }
         bool encoded = false;
         if (character.isValidUtf16()) {
@@ -558,10 +746,36 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     }
     flushSlots();
 
+    // If this string clearly suffered Windows '?' loss, convert stray '?' tokens
+    // sitting directly between non-ASCII characters into honest U+FFFD holes as well.
+    if (hasWinQuestionLoss && (sawExplicitLoss || collapsedInvalid > 0)) {
+        const auto isNonAsciiTok = [](const HoleToken& tok) {
+            return !tok.exact.isEmpty() && tok.exact[0].unicode() >= 0x80 && tok.exact[0] != QChar(0xfffd);
+        };
+        for (size_t t = 0; t < tokens.size(); ++t) {
+            if (!tokens[t].isAmbiguousQuestion) continue;
+            const bool leftNonAscii = t > 0 && isNonAsciiTok(tokens[t - 1]);
+            const bool rightNonAscii = t + 1 < tokens.size() && isNonAsciiTok(tokens[t + 1]);
+            if (leftNonAscii && rightNonAscii) {
+                tokens[t].exact = QString(QChar(0xfffd));
+                tokens[t].isUnrecoveredHole = true;
+                tokens[t].isAmbiguousQuestion = false;
+                if (validDecodedCount > 0) --validDecodedCount;
+                ++collapsedInvalid;
+            }
+        }
+    }
+
     // Require genuine intact non-ASCII UTF-8 evidence before filling holes or returning a result.
+    // For CJK legacy codecs, compare holes against recovered credible non-ASCII characters directly
+    // so ASCII whitespace/newlines cannot mask massive destruction of readable text.
     const qsizetype effectiveTotal = validDecodedCount + collapsedInvalid;
     if (exactNonAscii < 2) return {};
-    if (collapsedInvalid * 2 > effectiveTotal && !(exactNonAscii >= 4 && collapsedInvalid <= exactNonAscii * 2)) return {};
+    if (isCjkLegacy) {
+        if (collapsedInvalid > exactNonAscii * 2) return {};
+    } else if (collapsedInvalid * 2 > effectiveTotal && !(exactNonAscii >= 3 && collapsedInvalid <= exactNonAscii * 2)) {
+        return {};
+    }
 
     resolveAllHoleTokens(tokens);
 
@@ -572,8 +786,11 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     // Adjacent replacement characters describe one unknown region; do not
     // imply how many original characters it contained.
     result.replace(QRegularExpression("\\x{FFFD}+"), QString(QChar(0xfffd)));
-    // Only offer a partial recovery when there is measurable evidence of repair.
-    if (result == text || CandidateScorer::anomalies(result) >= CandidateScorer::anomalies(text)) return {};
+    // Only offer a partial recovery when there is measurable evidence of repair
+    // using the same yardstick (U+FFFD counted as 1 on both sides).
+    const int inputBaseAnom = std::max(0, inputAnomalies - 7 * static_cast<int>(text.count(QChar(0xfffd))));
+    const int resultBaseAnom = std::max(0, CandidateScorer::anomalies(result) - 7 * static_cast<int>(result.count(QChar(0xfffd))));
+    if (result == text || resultBaseAnom >= inputBaseAnom) return {};
     return result;
 }
 QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel, bool& limited) {
@@ -616,10 +833,19 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                 // Likewise, re-encoding U+FFFD as UTF-8 (EF BF BD) into a legacy codec
                 // merely fabricates 锟斤拷 / ï¿½ / 占쏙옙 debris.
                 if (from == Encoding::Utf8 && (cjk > parent.text.size() / 2 || parent.text.contains(QChar(0xfffd)))) continue;
-                const auto bytes = EncodingConverter::encode(parent.text, from);
+                const bool prevWasSingleByte = !parent.path.isEmpty() &&
+                    (parent.path.last().decodeAs == Encoding::Latin1 || parent.path.last().decodeAs == Encoding::Windows1252);
+                const auto strictBytes = EncodingConverter::encode(parent.text, from);
+                const bool usedWinSingles = !strictBytes.has_value();
+                const auto bytes = strictBytes ? strictBytes : encodeWithWindowsSingles(parent.text, from);
                 for (auto to : encodings) {
                     if (cancel && cancel->load()) return all;
                     if (from == to) continue;
+                    // Re-encoding single-byte mojibake (e.g. Big5->CP1252) as UTF-8 and decoding as
+                    // a CJK legacy codec fabricates unrelated common hanzi ("氓陇漏") rather than repairing it.
+                    if (prevWasSingleByte && from == Encoding::Utf8 &&
+                        (to == Encoding::Gbk || to == Encoding::Gb18030 || to == Encoding::Big5 ||
+                         to == Encoding::ShiftJis || to == Encoding::EucKr)) continue;
                     // A single-byte rendering of CJK bytes can hide damage
                     // markers while destroying the readable text.
                     if (cjk > parent.text.size() / 2 && (to == Encoding::Latin1 || to == Encoding::Windows1252)) continue;
@@ -627,12 +853,18 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                     // digits and 0x81-0x84; reading those as a single-byte codec
                     // yields clean-looking noise ("ƒ2î8"), never a plausible history.
                     if (from == Encoding::Gb18030 && (to == Encoding::Latin1 || to == Encoding::Windows1252)) continue;
-                    auto consider = [&](const Transformation& candidateStep, const QString& candidateText) -> bool {
+                    auto consider = [&](const Transformation& candidateStep, const QString& candidateText, const bool forceIrreversible = false) -> bool {
                         if (seen.contains(candidateText)) return false;
                         Candidate candidate{.text = candidateText, .path = parent.path};
                         candidate.path.append(candidateStep);
                         candidate.anomalies = CandidateScorer::anomalies(candidate.text);
-                        if (candidate.anomalies > parent.anomalies) return false;
+                        if (candidateStep.partial) {
+                            const int candBase = std::max(0, candidate.anomalies - 7 * static_cast<int>(candidate.text.count(QChar(0xfffd))));
+                            const int parentBase = std::max(0, parent.anomalies - 7 * static_cast<int>(parent.text.count(QChar(0xfffd))));
+                            if (candBase >= parentBase) return false;
+                        } else if (candidate.anomalies > parent.anomalies) {
+                            return false;
+                        }
                         // Every whole-string step is exact. For segmented repairs,
                         // invert with a whole-string encode/decode and verify equality.
                         if (candidateStep.segmented) {
@@ -641,34 +873,50 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
                             // If not provable, retain candidate with an honest flag.
                             candidate.reversible = inverse && *inverse == parent.text;
                         }
-                        candidate.reversible = candidate.reversible && parent.reversible;
+                        candidate.reversible = candidate.reversible && parent.reversible && !forceIrreversible;
                         if (candidateStep.partial) candidate.reversible = false;
                         candidate.score = CandidateScorer::score(candidate);
                         seen.insert(candidate.text);
-                        next.append(candidate);
+                        // Partial candidates are never expanded further, so keep them out of the
+                        // frontier beam to avoid evicting multi-step exact intermediates.
+                        if (!candidateStep.partial) next.append(candidate);
                         all.append(candidate);
                         if (all.size() >= 100) { limited = true; return true; }
                         return false;
                     };
                     Transformation step{.encodeAs = from, .decodeAs = to};
                     auto transformed = bytes ? EncodingConverter::decode(*bytes, to) : std::nullopt;
-                    if (!transformed && to == Encoding::Utf8 && (from == Encoding::Latin1 || from == Encoding::Windows1252)) {
+                    // When Shift-JIS text contains Windows replacement dot '・' (U+30FB, bytes 81 45),
+                    // re-encoding it as 81 45 can accidentally complete a 3-byte UTF-8 sequence ending in
+                    // 0x81 (e.g. '。' E3 80 82 -> '、E' E3 80 81 45). Reject such spurious exact decodes
+                    // unless the trailing 'E' actually starts an ASCII alphanumeric word, and let partialUtf8 handle it.
+                    bool spuriousSjisDotExact = false;
+                    if (transformed && from == Encoding::ShiftJis && to == Encoding::Utf8 && parent.text.contains(QChar(0x30fb))) {
+                        for (qsizetype k = 0; k < parent.text.size(); ++k) {
+                            if (parent.text[k] != QChar(0x30fb)) continue;
+                            const bool nextAsciiWord = k + 1 < parent.text.size() && parent.text[k + 1].unicode() < 0x80 && parent.text[k + 1].isLetterOrNumber();
+                            if (!nextAsciiWord) { spuriousSjisDotExact = true; break; }
+                        }
+                        if (spuriousSjisDotExact) transformed.reset();
+                    }
+                    if (!transformed && !spuriousSjisDotExact && to == Encoding::Utf8 && (from == Encoding::Latin1 || from == Encoding::Windows1252)) {
                         step.segmented = true;
                         transformed = CandidateGenerator::transform(parent.text, step);
                     }
                     bool tryPartial = !transformed;
                     if (transformed) {
-                        if (consider(step, *transformed)) return all;
+                        if (consider(step, *transformed, usedWinSingles && !step.segmented)) return all;
                         // A segmented Latin-1/Windows-1252 pass can fix one clean line while
                         // leaving paragraphs split by U+FFFD (such as CP1252's 5 undefined bytes)
                         // untouched; also try partial UTF-8 recovery when anomalies remain.
                         tryPartial = step.segmented && CandidateScorer::anomalies(*transformed) > 0;
                     }
-                    if (tryPartial && to == Encoding::Utf8 &&
+                    const bool allowPartialAtDepth = parent.path.isEmpty() || parent.path.last().decodeAs == Encoding::Utf8;
+                    if (tryPartial && allowPartialAtDepth && to == Encoding::Utf8 &&
                         (from == Encoding::Gbk || from == Encoding::Gb18030 ||
                          from == Encoding::Big5 || from == Encoding::ShiftJis || from == Encoding::EucKr ||
                          from == Encoding::Windows1252 || from == Encoding::Latin1) &&
-                        CandidateScorer::anomalies(parent.text) > 0) {
+                        parent.anomalies > 0) {
                         Transformation partialStep{.encodeAs = from, .decodeAs = to, .segmented = false, .partial = true};
                         if (const auto partialText = partialUtf8(parent.text, from, cancel))
                             if (consider(partialStep, *partialText)) return all;
@@ -682,11 +930,6 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
         if (frontier.isEmpty()) break;
     }
     return all;
-}
-
-int effectiveAnomalies(const Candidate& c) {
-    const bool isPartial = std::ranges::any_of(c.path, [](const Transformation& step) { return step.partial; });
-    return isPartial ? std::max(0, c.anomalies - 7 * static_cast<int>(c.text.count(QChar(0xfffd)))) : c.anomalies;
 }
 
 std::optional<Candidate> tryMixedLineRepair(const QString& text, const int originalAnomalies, const int bestWholeEffAnomalies, const double bestWholeScore, const Cancellation& cancel) {
@@ -744,6 +987,18 @@ std::optional<Candidate> tryMixedLineRepair(const QString& text, const int origi
         }
 
         const bool lineHasLoss = line.contains(QChar(0xfffd)) || MojibakeAnalyzer::lossyQuestionMarks(line);
+        if (lineHasLoss && LossyGbkRecovery::applicable(line)) {
+            const auto rec = LossyGbkRecovery::recover(line, cancel);
+            if (rec.cancelled || (cancel && cancel->load())) return {};
+            if (rec.success && rec.exact + rec.partial > 0) {
+                combined += rec.text;
+                ++repairedLines;
+                anyPartial = true;
+                addStep(Transformation{.encodeAs = Encoding::Utf8, .decodeAs = Encoding::Gbk, .segmented = true, .partial = true, .lossy = true});
+                combined += ending;
+                continue;
+            }
+        }
         bool subLimited = false;
         auto lineCandidates = generateSingle(line, cancel, subLimited);
         if (cancel && cancel->load()) return {};

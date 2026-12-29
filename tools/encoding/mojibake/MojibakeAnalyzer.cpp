@@ -7,12 +7,21 @@ namespace mojibake {
 // Sets the verdict from the best candidate, and puts the text itself first if nothing beats it.
 static void judge(Result& result) {
     const auto& input = result.original;
+    const int inputAnomalies = CandidateScorer::anomalies(input);
     const double originalScore = CandidateScorer::score(Candidate{.text = input, .path = {}});
-    const double gain = result.candidates.first().score - originalScore;
-    const bool partial = std::ranges::any_of(result.candidates.first().path, [](const auto& step) { return step.partial || step.lossy; });
+    const auto& top = result.candidates.first();
+    const double gain = top.score - originalScore;
+    const bool partial = std::ranges::any_of(top.path, [](const auto& step) { return step.partial || step.lossy; });
+    // Compare partial candidates and input with the same yardstick (counting each U+FFFD as 1)
+    // so partial recovery cannot "win" by destroying readable text into more U+FFFD holes.
+    const auto baseAnom = [](const QString& s, const int rawAnom) {
+        return std::max(0, rawAnom - 7 * static_cast<int>(s.count(QChar(0xfffd))));
+    };
+    const bool anomaliesReduced = partial
+        ? baseAnom(top.text, top.anomalies) < baseAnom(input, inputAnomalies)
+        : top.anomalies < inputAnomalies;
     result.possibleLoss = result.possibleLoss || partial;
-    result.likelyMojibake = result.candidates.first().text != input && (gain >= 8 || partial) &&
-                          result.candidates.first().anomalies < CandidateScorer::anomalies(input);
+    result.likelyMojibake = top.text != input && (gain >= 8 || partial) && anomaliesReduced;
     if (!result.likelyMojibake) {
         if (auto it = std::ranges::find_if(result.candidates, [&](const auto& c) { return c.text == input; }); it != result.candidates.end())
             std::rotate(result.candidates.begin(), it, it + 1);

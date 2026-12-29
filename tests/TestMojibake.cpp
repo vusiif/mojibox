@@ -30,6 +30,7 @@ private slots:
     void mixedLineTextRepair();
     void htmlAndJsonEscapeRecovery();
     void escapeFalsePositiveGuards();
+    void windowsLossMarkersAndSpecialBytes();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -402,6 +403,61 @@ void TestMojibake::escapeFalsePositiveGuards() {
         const auto res = MojibakeAnalyzer::analyze(dbl);
         QVERIFY(res.likelyMojibake);
         QCOMPARE(res.candidates.first().text, QStringLiteral("&lt;script&gt;"));
+    }
+}
+void TestMojibake::windowsLossMarkersAndSpecialBytes() {
+    // 1. UTF-8 read by Windows CP932: '・' (U+30FB) loss marker + U+0080 single byte ('开' = E5 BC 80).
+    {
+        const QString garbled = QString::fromUtf8("譏主､ｩ譌ｩ荳雁・轤ｹ蠑") + QChar(0x0080)
+                              + QString::fromUtf8("莨夲ｼ瑚ｮｰ蠕怜ｸｦ荳顔鳩閼代") + QChar(0x0080)
+                              + QString::fromUtf8("・");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        QCOMPARE(res.confidence, Confidence::Unknown);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY(std::ranges::any_of(top.path, [](const Transformation& t) { return t.partial; }));
+        QVERIFY2(top.text.contains(QString::fromUtf8("明天早上")), qPrintable(top.text));
+        QVERIFY2(top.text.contains(QString::fromUtf8("开会，记得带上电脑")), qPrintable(top.text));
+        QVERIFY2(!top.text.endsWith('E'), qPrintable(top.text));
+    }
+    // 2. Same input after copy/paste strips invisible U+0080 control characters: surviving characters still recover.
+    {
+        const QString stripped = QString::fromUtf8("譏主､ｩ譌ｩ荳雁・轤ｹ蠑莨夲ｼ瑚ｮｰ蠕怜ｸｦ荳顔鳩閼代・");
+        const auto res = MojibakeAnalyzer::analyze(stripped);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("明天早上")), qPrintable(res.candidates.first().text));
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("记得带上电脑")), qPrintable(res.candidates.first().text));
+    }
+    // 3. UTF-8 read by Windows CP950 (Big5): '?' loss markers + PUA + U+0080.
+    {
+        const QString garbled = QStringLiteral("?") + QChar(0xe394) + QString::fromUtf8("予?拐??恍??")
+                              + QChar(0xf55e) + QString::fromUtf8("?嚗") + QChar(0xf5fd)
+                              + QString::fromUtf8("?敺") + QChar(0xe919) + QString::fromUtf8("葆銝")
+                              + QChar(0xf4c4) + QChar(0xeb63) + QString::fromUtf8("?艾")
+                              + QChar(0x0080) + QStringLiteral("?");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        QVERIFY(!res.candidates.first().reversible);
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("天")), qPrintable(res.candidates.first().text));
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("得帶上電")), qPrintable(res.candidates.first().text));
+    }
+    // 4. Clean text containing '?', '??', '・', halfwidth kana, Japanese, Korean, Russian must stay untouched.
+    for (const auto& clean : {
+             QString::fromUtf8("ファイル・フォルダの設定を確認しますか?"),
+             QString::fromUtf8("システム・アップデート完了"),
+             QString::fromUtf8("真的吗?? 这也太离谱了吧?"),
+             QString::fromUtf8("テスト・ページ (Test?)"),
+             QString::fromUtf8("ﾌｧｲﾙ名を確認?"),
+             QString::fromUtf8("Привет, как дела? Всё хорошо!"),
+             QString::fromUtf8("내일 회의는 몇 시에 시작하나요?"),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
     }
 }
 }  // namespace

@@ -61,10 +61,33 @@ int CandidateScorer::rareCharacters(const QString& text) {
 }
 int CandidateScorer::anomalies(const QString& text) {
     int count = 0;
+    int puaOrC1 = 0;
     for (auto c : text) {
         if (const auto u = c.unicode(); u == 0xfffd) count += 8;
-        else if (u >= 0xe000 && u <= 0xf8ff) ++count;
-        else if ((u < 32 && c != '\n' && c != '\r' && c != '\t') || (u >= 0x7f && u < 0xa0)) count += 3;
+        else if (u >= 0xe000 && u <= 0xf8ff) { ++count; ++puaOrC1; }
+        else if ((u < 32 && c != '\n' && c != '\r' && c != '\t') || (u >= 0x7f && u < 0xa0)) { count += 3; ++puaOrC1; }
+    }
+    // When encoding debris (PUA / C1 control characters) is already present, '?' marks
+    // adjacent to PUA/C1 or in non-emphatic '??' runs are Windows code-page loss markers.
+    if (puaOrC1 > 0) {
+        const auto isDebris = [](const QChar c) {
+            const auto u = c.unicode();
+            return (u >= 0xe000 && u <= 0xf8ff) || (u >= 0x7f && u < 0xa0);
+        };
+        for (qsizetype i = 0; i < text.size(); ++i) {
+            if (text[i] != '?') continue;
+            qsizetype end = i;
+            while (end < text.size() && text[end] == '?') ++end;
+            const bool touchesDebris = (i > 0 && isDebris(text[i - 1])) || (end < text.size() && isDebris(text[end]));
+            if (end - i >= 2) {
+                const bool afterWord = i > 0 && text[i - 1].isLetterOrNumber();
+                const bool closes = end == text.size() || text[end].isSpace();
+                if (!(afterWord && closes) || touchesDebris) count += 2 * static_cast<int>(end - i);
+            } else if (touchesDebris) {
+                count += 2;
+            }
+            i = end - 1;
+        }
     }
     // Multi-character evidence, not a blanket penalty for accented/CJK letters:
     // a UTF-8 lead byte followed by a continuation byte as read by Latin-1 or
@@ -86,7 +109,7 @@ double CandidateScorer::score(const Candidate& candidate, const std::optional<En
     const bool partial = std::ranges::any_of(candidate.path, [](const auto& step) { return step.partial; });
     // A marked hole in a partial repair is expected missing information, not
     // eight new encoding errors. Keep a separate penalty for incomplete repair.
-    if (partial) bad -= 7.0 * candidate.text.count(QChar(0xfffd));
+    if (partial) bad -= 7.5 * candidate.text.count(QChar(0xfffd));
     if (!candidate.path.isEmpty()) bad += scriptPenalty(candidate.text, candidate.path.last().decodeAs);
     else bad += scriptPenalty(candidate.text, plainCodec);
     // Normalize by length: repeating a paragraph must not make its quality
@@ -111,6 +134,17 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         bad += 0.5 * std::ranges::count_if(ucs, isKana);
     else if (codec == Encoding::EucKr)
         bad += 0.5 * std::ranges::count_if(ucs, isHan);
+    else if (codec == Encoding::Latin1 || codec == Encoding::Windows1252) {
+        // Real Western European text is predominantly basic ASCII letters (a-z);
+        // CJK/UTF-8 bytes read as Latin-1/Windows-1252 produce dense non-ASCII runs
+        // with more accented letters/symbols than basic ASCII letters.
+        int asciiLetters = 0, nonAscii = 0;
+        for (const char32_t u : ucs) {
+            if ((u >= U'A' && u <= U'Z') || (u >= U'a' && u <= U'z')) ++asciiLetters;
+            else if (u >= 0x80) ++nonAscii;
+        }
+        if (nonAscii >= 4 && nonAscii > asciiLetters) bad += 0.5 * (nonAscii - asciiLetters);
+    }
     // Chinese and Japanese do not separate words with spaces; Han-space-Han is
     // typical of Korean byte runs read as a Chinese codec.
     for (qsizetype i = 0; i + 2 < ucs.size(); ++i)

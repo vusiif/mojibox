@@ -471,7 +471,11 @@ FileResult ByteEncodingAnalyzer::analyze(const QByteArray& bytes, const std::opt
         const auto repaired = MojibakeAnalyzer::analyze(*decoded, cancel, progress);
         if (!repaired.likelyMojibake) continue;
         for (const auto& candidate : repaired.candidates) {
-            if (candidate.path.isEmpty() || candidate.anomalies >= anomalies) continue;
+            if (candidate.path.isEmpty()) continue;
+            const bool isPartial = std::ranges::any_of(candidate.path, [](const auto& step) { return step.partial; });
+            const int candBase = isPartial ? std::max(0, candidate.anomalies - 7 * static_cast<int>(candidate.text.count(QChar(0xfffd)))) : candidate.anomalies;
+            const int inputBase = isPartial ? std::max(0, anomalies - 7 * static_cast<int>(decoded->count(QChar(0xfffd)))) : anomalies;
+            if (candBase >= inputBase) continue;
             append({.text = candidate.text, .encoding = e, .aliases = {e}, .repairPath = candidate.path, .score = candidate.score, .reversible = candidate.reversible, .anomalies = candidate.anomalies, .evidence = candidate.evidence, .lossy = candidate.lossy});
             lossyFound = lossyFound || (!candidate.path.isEmpty() && candidate.path.last().lossy);
         }
