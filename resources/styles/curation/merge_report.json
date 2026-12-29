@@ -1,22 +1,16 @@
 {
   "style_id": "mars_classic",
-  "style_version": "3.0.0",
-  "reference_pairs": 3523,
-  "identity_reference_pairs_excluded": 0,
-  "character_rules": 3283,
+  "style_version": "4.0.0",
+  "dictionary_release": "v1.5.0",
+  "dictionary_entries": 4099,
+  "dictionary_pairs": 8696,
+  "character_rules": 4099,
   "phrase_rules": 38,
-  "rules": 3321,
-  "candidates": 3631,
-  "multi_candidate_rules": 304,
-  "max_candidates_per_rule": 4,
-  "own_entries": 0,
-  "reverse_targets": 3619,
-  "ambiguous_reverse_targets": 12,
-  "origin_counts": {
-    "marspeak": {
-      "input_pairs": 3523,
-      "identity_pairs": 0
-    }
-  },
-  "style_sha256": "740f2f0fae74d6653c2d382cc82e6db5d15ce23f62fd281532fee8b6abf951f7"
+  "rules": 4137,
+  "candidates": 8802,
+  "multi_candidate_rules": 3818,
+  "max_candidates_per_rule": 5,
+  "reverse_targets": 7914,
+  "ambiguous_reverse_targets": 800,
+  "style_sha256": "848d6f99af6ef61a38419b8e3db36bb4b2dc37963a6c5451ccda21f591167b8d"
 }

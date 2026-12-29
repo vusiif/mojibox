@@ -20,8 +20,10 @@ Fluent System Icons  MIT, selection as a font     FluentIcons-LICENSE.txt
 base64 (T. Locker)   MIT                          base64-LICENSE.txt
 Sarasa Fixed SC      OFL-1.1                      SarasaFixedSC-OFL.txt, SarasaFixedSC-FONT-NOTICE.md
 jieba word list      MIT                          jieba-LICENSE.txt, Word-Model-NOTICE.txt
-Text style data      MIT                          Text-Style-Data-LICENSE.txt,
-                                                  Text-Style-Data-NOTICES.txt, marspeak-LICENSE.txt
+Text style data      GPL-3.0-or-later, MIT        Text-Style-Data-LICENSE.txt,
+                                                  Text-Style-Data-NOTICES.txt
+zang-ai-sans         GPL-3.0-or-later, made from  zang-ai-sans-NOTICE.txt,
+                     Unicode and CHISE data       zang-ai-sans-Unicode-LICENSE.txt
 
 MuPDF and jbig2dec are linked into the program. MuPDF is built without its fonts and without the
 document types other than PDF; the build files are in cmake/vcpkg-overlays/libmupdf of the source

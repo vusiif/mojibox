@@ -27,7 +27,8 @@ OWN_FILES = [
     ("Word-Model-NOTICE.txt", "resources/charlm/NOTICE.txt"),
     ("Text-Style-Data-LICENSE.txt", "resources/styles/LICENSE.txt"),
     ("Text-Style-Data-NOTICES.txt", "resources/styles/DATA-NOTICES.txt"),
-    ("marspeak-LICENSE.txt", "resources/styles/licenses/marspeak-LICENSE.txt"),
+    ("zang-ai-sans-NOTICE.txt", "resources/styles/curation/zang-ai-sans/NOTICE.txt"),
+    ("zang-ai-sans-Unicode-LICENSE.txt", "resources/styles/curation/zang-ai-sans/unicode-license.txt"),
 ]
 VCPKG = {"libmupdf": "MuPDF", "jbig2dec": "jbig2dec", "freetype": "FreeType",
          "libjpeg-turbo": "libjpeg-turbo", "openjpeg": "OpenJPEG", "zlib": "zlib"}

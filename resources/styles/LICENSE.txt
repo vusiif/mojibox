@@ -2,10 +2,10 @@ MIT License
 
 Copyright (c) 2026 Mojibox contributors
 
-This license applies to the project's own mapping data in resources/styles/curation
-(mars_classic_base.json and own_dictionary.tsv). The compiled pack also contains
-marspeak, which keeps its own MIT license and copyright notice; see
-DATA-NOTICES.txt and licenses/marspeak-LICENSE.txt.
+This license applies only to the project's own mapping data in
+resources/styles/curation/mars_classic_base.json. The compiled pack
+mars_classic.json also contains zang-ai-sans and is distributed under
+GPL-3.0-or-later; see DATA-NOTICES.txt.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -6,6 +6,12 @@
 #include <cstdint>
 #include <vector>
 namespace textstyle {
+namespace {
+bool hasHan(const QStringView text) { return std::ranges::any_of(text.toUcs4(), [](const char32_t c) { return QChar::script(c) == QChar::Script_Han; }); }
+bool isKana(const char32_t c) { return (c >= 0x3041 && c <= 0x30ff) || (c >= 0x31f0 && c <= 0x31ff) || (c >= 0xff66 && c <= 0xff9f); }
+// Arrows, full-width digits, Greek letters, kana and the like also have an ordinary meaning.
+bool isEveryday(const QStringView text) { return !hasHan(text) && std::ranges::any_of(text, [](const QChar c) { return c.unicode() > 0x7f; }); }
+}
 Restoration Restore::run(const QString& input, std::shared_ptr<const Definition> style, bool removeWrappers, const Control& control) {
     try {
         QElapsedTimer timer; timer.start();
@@ -58,21 +64,36 @@ Restoration Restore::run(const QString& input, std::shared_ptr<const Definition>
             }
             for (int slot=0;slot<4;++slot) append(slot,QStringView(line).left(boundaries[first]));
             int token = first; while (boundaries[token] < bodyStart) ++token;
-            while (boundaries[token] < bodyEnd) {
-                check(); const auto pos = boundaries[token]; const auto scalar = QChar::isHighSurrogate(line[pos].unicode()) ? QChar::surrogateToUcs4(line[pos],line[pos+1]) : static_cast<char32_t>(line[pos].unicode());
+            // Read the whole line first: everyday characters are only restored between Martian ones.
+            std::vector<const Mapping*> matches(static_cast<size_t>(boundaries.size()), nullptr);
+            int han = 0, martian = 0;
+            for (int at = token; boundaries[at] < bodyEnd;) {
+                check(); const auto pos = boundaries[at]; const auto scalar = QChar::isHighSurrogate(line[pos].unicode()) ? QChar::surrogateToUcs4(line[pos],line[pos+1]) : static_cast<char32_t>(line[pos].unicode());
                 const Mapping* match = nullptr;
                 if (const auto found = index.constFind(scalar); found != index.cend()) for (const auto& row : *found) {
                     check(); if (pos+row.text.size()<=bodyEnd && isEnd[static_cast<size_t>(pos+row.text.size())] && QStringView(line).mid(pos,row.text.size())==row.text) { match=&row; break; }
                 }
+                matches[static_cast<size_t>(at)] = match;
+                const auto from = at; const auto stop = match ? pos + match->text.size() : boundaries[at+1];
+                while (boundaries[at] < stop) ++at;
+                if (hasHan(QStringView(line).mid(pos, stop - pos))) { han += at - from; if (match) martian += at - from; }
+            }
+            const bool martianLine = martian > 0 && martian * 2 >= han;
+            auto kanaAt = [&](const int at) { return at >= 0 && at + 1 < boundaries.size() && isKana(line[boundaries[at]].unicode()); };
+            while (boundaries[token] < bodyEnd) {
+                check(); const auto pos = boundaries[token]; const Mapping* match = matches[static_cast<size_t>(token)];
                 if (!match) { for (int slot=0;slot<4;++slot) append(slot,QStringView(line).mid(pos,boundaries[token+1]-pos)); ++token; continue; }
-                ++result.matched; const bool ambiguous = match->sources.size()>1;
+                ++result.matched;
+                auto next = token; while (boundaries[next] < pos + match->text.size()) ++next;
+                const bool everyday = isEveryday(match->text) && (!martianLine || (kanaAt(token) && (kanaAt(token-1) || kanaAt(next))));
+                const bool ambiguous = everyday || match->sources.size()>1;
                 if (ambiguous) {
                     ++result.ambiguous;
                     if (result.ambiguities.size()<32) { QJsonArray choices; for (const auto& source : match->sources) choices.append(source); result.ambiguities.append(QJsonObject{{"offset_utf16",start+pos},{"text",match->text},{"sources",choices}}); }
                 }
                 append(0,ambiguous ? match->text : match->sources.first());
                 for (int slot=1;slot<4;++slot) append(slot,match->sources[qMin(slot-1,static_cast<int>(match->sources.size()-1))]);
-                const auto stop = pos+match->text.size(); while (boundaries[token] < stop) ++token;
+                token = next;
             }
             for (int slot=0;slot<4;++slot) { append(slot,QStringView(line).mid(boundaries[last])); if(newline>=0) append(slot,QStringView(u"\n")); }
             start=end+1;

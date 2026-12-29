@@ -1,7 +1,6 @@
-"""Deterministically compile attributed reference pairs into the Mojibox rule pack.
+"""Deterministically compile the curated base and the zang-ai-sans dictionary into the Mojibox rule pack.
 
-No network, JavaScript execution or upstream code is used at build time.
-Source mappings retain their recorded license status; this is not relicensing.
+The dictionary files are unchanged copies of a pinned upstream release. No network is used at build time.
 """
 import argparse
 import copy
@@ -12,74 +11,67 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "resources/styles"
-VERSION = "3.0.0"
+VERSION = "4.0.0"
+# To update: copy the files from a new release, then change this block.
+DICTIONARY = {
+    "url": "https://github.com/vusiif/zang-ai-sans",
+    "release": "v1.5.0",
+    "revision": "93f8b624f32464a0e3c53cb4cbe0eeb53f6acc01",
+    "license": "GPL-3.0-or-later",
+    "files": {
+        "own_dictionary.tsv": "adfd491a2ff5cc62de75356b5dbdd12f168352324159ca67daefc1fc902c93d3",
+        "own_dictionary_ext.tsv": "a54eaf07cd8dab37cb309ed0fce7558690f7763778073b90060738ce61929527",
+    },
+}
+WEIGHTS = (80, 40, 20)  # upstream lists the writings of a character from best to worst
 
 
 def encode(value):
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def read_own(path):
-    """The project's own dictionary: source<Tab>targets separated by spaces."""
+def read_dictionary(folder):
+    """Lines of source<Tab>writings separated by spaces; a source may appear only once."""
     entries = {}
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        source, tab, targets = line.partition("\t")
-        source, targets = source.strip(), targets.split()
-        if not tab or not source or not targets or source in targets or source in entries:
-            raise ValueError(f"{path.name}, line {number}: expected a new source, a tab and different targets")
-        entries[source] = list(dict.fromkeys(targets))
+    for name, expected in DICTIONARY["files"].items():
+        raw = (folder / name).read_bytes()
+        if (actual := hashlib.sha256(raw).hexdigest()) != expected:
+            raise ValueError(f"{name} is not the pinned {DICTIONARY['release']} file (SHA-256 {actual})")
+        for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            source, tab, writings = line.partition("\t")
+            writings = writings.split()
+            if (not tab or len(source) != 1 or not 0 < len(writings) <= len(WEIGHTS) or source in writings
+                    or len(set(writings)) != len(writings) or source in entries):
+                raise ValueError(f"{name}, line {number}: expected a new character, a tab and 1-{len(WEIGHTS)} writings")
+            entries[source] = writings
     return entries
 
 
-def compile_pack(base, references, own):
+def compile_pack(base, dictionary):
     pack = copy.deepcopy(base)
-    if unlicensed := [source["id"] for source in references["sources"] if source["license"] == "NOASSERTION"]:
-        raise ValueError(f"Sources without a license must not be distributed: {', '.join(unlicensed)}")
     pack["metadata"]["version"] = VERSION
-    pack["metadata"]["license"] = "MIT"
+    pack["metadata"]["license"] = DICTIONARY["license"]
     pack["metadata"]["sources"] = [
         {"label": "Mojibox original curated character/phrase mappings", "url": "", "license": "MIT",
-         "notes": "Original 1.0.0 curation is retained; external additions are not relicensed."},
-        *[{"label": source["id"], "url": source["url"], "license": source["license"],
-           "notes": f"Pinned revision {source['revision']}; {source['file']}; SHA-256 {source['sha256']}. "
-                    "Preserve the upstream notice."}
-          for source in references["sources"]],
+         "notes": "Original 1.0.0 curation is retained."},
+        {"label": "zang-ai-sans", "url": DICTIONARY["url"], "license": DICTIONARY["license"],
+         "notes": f"Release {DICTIONARY['release']}, revision {DICTIONARY['revision']}; "
+                  + "; ".join(f"{name} SHA-256 {digest}" for name, digest in DICTIONARY["files"].items())
+                  + ". Preserve the upstream notice."},
     ]
-    pairs = defaultdict(lambda: defaultdict(set))
-    identities = 0
-    for row in references["pairs"]:
-        source, target = row["source"], row["target"]
-        if len(source) != 1 or len(target) != 1:
-            raise ValueError("Reference mappings must contain one Unicode scalar on each side")
-        if source == target:
-            identities += 1
-            continue
-        pairs[source][target].update(row["origins"])
     existing = {rule["source"]: rule for rule in pack["rules"]}
-    for source, targets in own.items():
-        rule = existing.get(source)
-        if rule is None:
-            rule = {"id": "own_" + "_".join(f"{ord(c):04x}" for c in source),
-                    "kind": "character" if len(source) == 1 else "phrase", "group": "dictionary",
-                    "source": source, "candidates": []}
-            pack["rules"].append(rule)
-            existing[source] = rule
-        known = {choice["text"] for choice in rule["candidates"]}
-        rule["candidates"] += [{"text": target, "weight": 80} for target in targets if target not in known]
-    for source in sorted(pairs):
+    for source in sorted(dictionary):
         rule = existing.get(source)
         if rule is None:
             rule = {"id": f"dictionary_u{ord(source):04x}", "kind": "character", "group": "dictionary",
                     "source": source, "candidates": []}
             pack["rules"].append(rule)
+        # The order and weights of the curated writings remain.
         known = {choice["text"] for choice in rule["candidates"]}
-        # Existing order/weights remain; shared references never amplify a vote.
-        for target in sorted(pairs[source], key=lambda t: ("marspeak" not in pairs[source][t], ord(t))):
-            if target not in known:
-                rule["candidates"].append({"text": target, "weight": 40 if "marspeak" in pairs[source][target] else 20})
-                known.add(target)
+        rule["candidates"] += [{"text": writing, "weight": weight}
+                               for writing, weight in zip(dictionary[source], WEIGHTS) if writing not in known]
         if len(rule["candidates"]) > 16:
             raise ValueError(f"Too many candidates for {source!r}; refusing to silently truncate")
     pack["rule_groups"].append("dictionary")
@@ -93,31 +85,29 @@ def compile_pack(base, references, own):
                     "note": "Candidate index only; no unique or lossless reverse conversion is promised.",
                     "candidates": [{"text": text, "sources": sorted(sources)} for text, sources in sorted(reverse.items())]}
     report = {"style_id": "mars_classic", "style_version": VERSION,
-              "reference_pairs": len(references["pairs"]), "identity_reference_pairs_excluded": identities,
+              "dictionary_release": DICTIONARY["release"], "dictionary_entries": len(dictionary),
+              "dictionary_pairs": sum(map(len, dictionary.values())),
               "character_rules": sum(rule["kind"] == "character" for rule in pack["rules"]),
               "phrase_rules": sum(rule["kind"] == "phrase" for rule in pack["rules"]),
               "rules": len(pack["rules"]), "candidates": sum(len(rule["candidates"]) for rule in pack["rules"]),
               "multi_candidate_rules": sum(len(rule["candidates"]) > 1 for rule in pack["rules"]),
               "max_candidates_per_rule": max(len(rule["candidates"]) for rule in pack["rules"]),
-              "own_entries": len(own),
-              "reverse_targets": len(reverse), "ambiguous_reverse_targets": sum(len(v) > 1 for v in reverse.values()),
-              "origin_counts": references["origin_counts"]}
+              "reverse_targets": len(reverse), "ambiguous_reverse_targets": sum(len(v) > 1 for v in reverse.values())}
     report["style_sha256"] = hashlib.sha256(encode(pack)).hexdigest()
     return pack, reverse_data, report
 
 
-def validate(base, references, own, pack, reverse, report):
+def validate(base, dictionary, pack, reverse, report):
     rules = {row["source"]: row for row in pack["rules"]}
     assert len(rules) == len(pack["rules"])
     assert len({row["id"] for row in pack["rules"]}) == len(pack["rules"])
-    for row in references["pairs"]:
-        if row["source"] != row["target"]:
-            assert row["target"] in {choice["text"] for choice in rules[row["source"]]["candidates"]}
+    for source, writings in dictionary.items():
+        assert set(writings) <= {choice["text"] for choice in rules[source]["candidates"]}
     for rule in base["rules"]:
         merged = rules[rule["source"]]
         assert merged["id"] == rule["id"] and merged["group"] == rule["group"]
         assert merged["candidates"][:len(rule["candidates"])] == rule["candidates"]
-        if rule["kind"] == "phrase" and rule["source"] not in own:
+        if rule["kind"] == "phrase":
             assert merged == rule
     for row in pack["rules"]:
         choices = row["candidates"]
@@ -125,11 +115,7 @@ def validate(base, references, own, pack, reverse, report):
         assert len({choice["text"] for choice in choices}) == len(choices)
     assert report["ambiguous_reverse_targets"] > 0
     assert any(len(row["sources"]) > 1 for row in reverse["candidates"])
-    reordered = copy.deepcopy(references)
-    reordered["pairs"].reverse()
-    for row in reordered["pairs"]:
-        row["origins"].reverse()
-    assert compile_pack(base, reordered, own) == (pack, reverse, report)
+    assert compile_pack(base, dict(reversed(dictionary.items()))) == (pack, reverse, report)
 
 
 def main():
@@ -138,10 +124,9 @@ def main():
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     base = json.loads((DATA / "curation/mars_classic_base.json").read_text(encoding="utf-8"))
-    references = json.loads((DATA / "curation/dictionary_references.json").read_text(encoding="utf-8"))
-    own = read_own(DATA / "curation/own_dictionary.tsv")
-    pack, reverse, report = compile_pack(base, references, own)
-    validate(base, references, own, pack, reverse, report)
+    dictionary = read_dictionary(DATA / "curation/zang-ai-sans")
+    pack, reverse, report = compile_pack(base, dictionary)
+    validate(base, dictionary, pack, reverse, report)
     artifacts = {DATA / "mars_classic.json": pack, DATA / "curation/reverse_candidates.json": reverse,
                  DATA / "curation/merge_report.json": report}
     for path, value in artifacts.items():
