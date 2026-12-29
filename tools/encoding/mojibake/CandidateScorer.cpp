@@ -132,8 +132,22 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
     // hanja from EUC-KR. Each such character is weak evidence of a wrong reading.
     if (codec == Encoding::Gbk || codec == Encoding::Gb18030 || codec == Encoding::Big5)
         bad += 0.5 * std::ranges::count_if(ucs, isKana);
-    else if (codec == Encoding::EucKr)
+    else if (codec == Encoding::EucKr) {
         bad += 0.5 * std::ranges::count_if(ucs, isHan);
+        // Korean uses ASCII punctuation and spaces between words; Chinese fullwidth
+        // punctuation (，。、；：“”《》) or long unspaced Hangul runs are strong signs
+        // of Chinese/Japanese bytes misdecoded as EUC-KR.
+        int hangulRun = 0;
+        for (const char32_t u : ucs) {
+            if (u >= 0xac00 && u <= 0xd7a3) {
+                ++hangulRun;
+                if (hangulRun > 7 && (hangulRun - 7) % 3 == 1) bad += 0.5;
+            } else {
+                hangulRun = 0;
+                if (u == 0x3001 || u == 0x3002 || u == 0xff0c || u == 0xff1b || u == 0x300a || u == 0x300b) bad += 0.5;
+            }
+        }
+    }
     else if (codec == Encoding::Latin1 || codec == Encoding::Windows1252) {
         // Real Western European text is predominantly basic ASCII letters (a-z);
         // CJK/UTF-8 bytes read as Latin-1/Windows-1252 produce dense non-ASCII runs

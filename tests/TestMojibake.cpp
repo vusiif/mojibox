@@ -31,6 +31,7 @@ private slots:
     void htmlAndJsonEscapeRecovery();
     void escapeFalsePositiveGuards();
     void windowsLossMarkersAndSpecialBytes();
+    void partialLegacyDoubleByteRecovery();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -458,6 +459,48 @@ void TestMojibake::windowsLossMarkersAndSpecialBytes() {
         const auto res = MojibakeAnalyzer::analyze(clean);
         QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
         QCOMPARE(res.candidates.first().text, clean);
+    }
+}
+void TestMojibake::partialLegacyDoubleByteRecovery() {
+    // 1. GBK read by Windows CP932 with '・' loss marker (misaligned double-byte stream).
+    {
+        const QString garbled = QString::fromUtf8("ﾃ") + QChar(0xe5af)
+                              + QString::fromUtf8("・酲ﾏｰﾋｵ譱ｪｻ皀ｬｼﾇｵﾃｴ") + QChar(0xe668)
+                              + QString::fromUtf8("ﾏｵ酘ﾔ｡｣");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY(std::ranges::any_of(top.path, [](const Transformation& t) { return t.partial && t.decodeAs == Encoding::Gbk; }));
+        QVERIFY2(top.text.contains(QString::fromUtf8("上八点开会，记得带上电脑。")), qPrintable(top.text));
+        QVERIFY2(!top.text.contains(QChar('E')), qPrintable(top.text));
+    }
+    // 2. Shift-JIS read by browser Big5 decoder with U+FFFD loss marker.
+    {
+        const QString garbled = QString() + QChar(0xe855) + QChar(0xe6ba) + QChar(0xefbf) + QChar(0xf42d)
+                              + QChar(0xf4fd) + QChar(0xefc0) + QChar(0xf5f4) + QChar(0xe4f7) + QChar(0xe3ca)
+                              + QChar(0xfffd) + QChar(0xef9c) + QChar(0xefda) + QChar(0xe33f) + QChar(0xefcf)
+                              + QChar(0xefdb) + QChar(0xefcf) + QChar(0xefaa) + QChar(0xeeba);
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY(std::ranges::any_of(top.path, [](const Transformation& t) { return t.partial && t.decodeAs == Encoding::ShiftJis; }));
+        QVERIFY2(top.text.contains(QString::fromUtf8("明日の会議は午前十")), qPrintable(top.text));
+        QVERIFY2(top.text.contains(QString::fromUtf8("から始まります。")), qPrintable(top.text));
+    }
+    // 3. Big5 read by Shift-JIS with '・' loss marker.
+    {
+        const QString garbled = QString::fromUtf8("･ｿｦbｸ・J｡Aｽﾐｵyｭﾔ｡K｡K");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY2(top.text.contains(QString::fromUtf8("正在")), qPrintable(top.text));
+        QVERIFY2(top.text.contains(QString::fromUtf8("，請稍候……")), qPrintable(top.text));
     }
 }
 }  // namespace
