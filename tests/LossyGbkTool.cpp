@@ -60,7 +60,7 @@ void writeText(const QString& path, const QString& text) {
 struct Local { QString damaged; LossyRecovery r; QList<RepairUnit> units; };
 Local load(const QString& path, const int span = UnitCharacters) {
     Local l{.damaged = readText(path)};
-    l.r = LossyGbkRecovery::recover(l.damaged);
+    l.r = LossyGbkRecovery::recover(l.damaged, {}, {}, false);  // no command shows doubtful letters
     if (!l.r.success) { out << "local recovery failed" << Qt::endl; std::exit(2); }
     l.units = LossyGbkRecovery::repairUnits(l.r, 0, l.r.text.size(), span > 0 ? span : std::numeric_limits<int>::max());
     return l;

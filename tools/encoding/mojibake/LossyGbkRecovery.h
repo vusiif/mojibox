@@ -62,8 +62,10 @@ public:
     static bool applicable(const QString& damaged);
     static bool modelAvailable();
     // progress receives the processed fraction (0..1) from worker threads.
+    // findDoubts: also fill in doubtful, which only shownEvidence() reads. It changes nothing
+    // else and takes up to 40% of the time.
     static LossyRecovery recover(const QString& damaged, const Cancellation& cancel = {},
-                                 const std::function<void(double)>& progress = {});
+                                 const std::function<void(double)>& progress = {}, bool findDoubts = true);
     // recovery.evidence for display: DoubtMark instead of Exact where the two bytes of a
     // character survived but may belong to two different ones (see LossyRecovery::doubtful).
     static constexpr char DoubtMark = 'Q';

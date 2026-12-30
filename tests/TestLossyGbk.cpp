@@ -757,6 +757,10 @@ void TestLossyGbk::marksDoubtfulLetters() {
         QVERIFY(LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte)).doubtful.isEmpty());
         const auto r = LossyGbkRecovery::recover(damage(truth));
         QVERIFY(r.success); QVERIFY(std::ranges::is_sorted(r.doubtful));
+        // Without the doubts everything else is the same.
+        const auto plain = LossyGbkRecovery::recover(damage(truth), {}, {}, false);
+        QVERIFY(!r.doubtful.isEmpty() && plain.doubtful.isEmpty());
+        QCOMPARE(plain.text, r.text); QCOMPARE(plain.evidence, r.evidence); QCOMPARE(plain.bytes, r.bytes);
         const auto shown = LossyGbkRecovery::shownEvidence(r);
         QCOMPARE(shown.size(), r.evidence.size());
         QCOMPARE(shown.count(LossyGbkRecovery::DoubtMark), r.doubtful.size());

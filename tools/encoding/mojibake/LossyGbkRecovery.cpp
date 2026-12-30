@@ -675,7 +675,7 @@ bool LossyGbkRecovery::applicable(const QString& damaged) {
     return true;
 }
 namespace { QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel); }
-LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellation& cancel, const std::function<void(double)>& progress) {
+LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellation& cancel, const std::function<void(double)>& progress, const bool findDoubts) {
     std::vector<Token> tokens; std::vector<qsizetype> offsets;
     if (!tokenize(damaged, tokens, offsets)) return {};
     const auto& t = tables();
@@ -796,7 +796,7 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
     r.replacement = usePerByte ? Utf8Replacement::PerByte : Utf8Replacement::MaximalSubpart;
     if (!r.success) return r;
     r.source = damaged;
-    r.doubtful = findDoubtful(r, cancel);
+    if (findDoubts) r.doubtful = findDoubtful(r, cancel);
     if (cancel && cancel->load()) { LossyRecovery stopped; stopped.cancelled = true; return stopped; }
     return r;
 }
