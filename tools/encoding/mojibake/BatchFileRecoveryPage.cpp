@@ -42,9 +42,13 @@ BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent),
     // The one choice that nearly every conversion is about stays in view.
     m_outputLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, m_view.list.widget);
     m_outputLabel->setWordWrap(false);
+    const auto populateEncodings = [](QComboBox* target) {
+        const auto all = EncodingConverter::supported();
+        for (const auto e : all) if (!EncodingConverter::isExtended(e)) target->addItem(EncodingConverter::name(e), static_cast<int>(e));
+        for (const auto e : all) if (EncodingConverter::isExtended(e)) target->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    };
     m_output = combo(m_view.list.widget, "batchOutputEncoding");
-    for (auto e : EncodingConverter::supported())
-        if (!EncodingConverter::isExtended(e)) m_output->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    populateEncodings(m_output);
     m_output->setCurrentIndex(std::max(0, m_output->findData(static_cast<int>(Encoding::Utf8))));
     m_view.listFooter->addWidget(m_outputLabel); m_view.listFooter->addWidget(m_output);
 
@@ -62,8 +66,7 @@ BatchFileRecoveryPage::BatchFileRecoveryPage(QWidget* parent) : QWidget(parent),
     m_sourceLabel = caption();
     m_source = combo(box, "batchSourceEncoding");
     m_source->addItem({}, -1);
-    for (auto e : EncodingConverter::supported())
-        if (!EncodingConverter::isExtended(e)) m_source->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    populateEncodings(m_source);
     m_filterLabel = caption();
     m_filter = new ElaLineEdit(box);
     m_filter->setObjectName("batchExtensionFilter");

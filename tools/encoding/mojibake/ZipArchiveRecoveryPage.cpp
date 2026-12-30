@@ -77,9 +77,10 @@ ZipArchiveRecoveryPage::ZipArchiveRecoveryPage(QWidget* parent) : QWidget(parent
     m_folderEncLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, box);
     m_folderEncoding = new ElaComboBox(box);
     m_folderEncoding->setObjectName("zipFolderEncoding");
-    const std::array<Encoding, 7> encChoices{
+    const std::array<Encoding, 12> encChoices{
         Encoding::Utf8, Encoding::Gbk, Encoding::ShiftJis, Encoding::Big5,
-        Encoding::EucKr, Encoding::Windows1252, Encoding::Latin1
+        Encoding::EucKr, Encoding::Windows1252, Encoding::Latin1,
+        Encoding::EucJp, Encoding::Windows1251, Encoding::Koi8R, Encoding::Cp866, Encoding::Cp437
     };
     const auto supported = EncodingConverter::supported(false);
     for (const Encoding e : encChoices) {

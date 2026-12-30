@@ -1576,6 +1576,13 @@ void TestUi::fileRecoveryWorkflow()
     auto* pasted = page.findChild<ElaPlainTextEdit*>("mojibakeInput"); pasted->setPlainText("preserve pasted input");
     page.findChild<QPushButton*>("mojibakeFileMode")->click();
     auto* filePage = page.findChild<TextFileRecoveryPage*>(); QVERIFY(filePage);
+    for (const char* comboName : {"fileRecoverySource", "fileRecoveryOutputEncoding"}) {
+        auto* combo = page.findChild<QComboBox*>(comboName); QVERIFY(combo);
+        const QStringList tail{"EUC-JP", "Windows-1251", "KOI8-R", "CP866", "CP437"};
+        QVERIFY(combo->count() >= tail.size());
+        for (int i = 0; i < tail.size(); ++i)
+            QCOMPARE(combo->itemText(combo->count() - tail.size() + i), tail[i]);
+    }
     auto* analyze = page.findChild<QPushButton*>("fileRecoveryAnalyze");
     auto* save = page.findChild<QPushButton*>("fileRecoverySave");
     auto* preview = page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview");
@@ -1613,6 +1620,12 @@ void TestUi::filenameRecoveryWorkflow()
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
     auto* mode = page.findChild<QPushButton*>("mojibakeNameMode"); QCOMPARE(mode->text(), QString("文件名")); QCOMPARE(mode->toolTip(), QString("文件与文件夹名")); mode->click();
     auto* names = page.findChild<FilenameRecoveryPage*>(); QVERIFY(names);
+    if (auto* combo = page.findChild<QComboBox*>("filenameFolderEncoding")) {
+        const QStringList tail{"EUC-JP", "Windows-1251", "KOI8-R", "CP866", "CP437"};
+        QVERIFY(combo->count() >= tail.size());
+        for (int i = 0; i < tail.size(); ++i)
+            QCOMPARE(combo->itemText(combo->count() - tail.size() + i), tail[i]);
+    } else { QFAIL("filenameFolderEncoding missing"); }
     auto* rescan = page.findChild<QPushButton*>("filenameRescan");
     auto* exportButton = page.findChild<QPushButton*>("filenameExport");
     auto* tree = page.findChild<QTreeView*>("filenameTree");
@@ -1761,6 +1774,13 @@ void TestUi::batchFileRecoveryWorkflow()
     mode->click();
     auto* batch = page.findChild<BatchFileRecoveryPage*>();
     QVERIFY(batch);
+    for (const char* comboName : {"batchSourceEncoding", "batchOutputEncoding"}) {
+        auto* combo = batch->findChild<QComboBox*>(comboName); QVERIFY(combo);
+        const QStringList tail{"EUC-JP", "Windows-1251", "KOI8-R", "CP866", "CP437"};
+        QVERIFY(combo->count() >= tail.size());
+        for (int i = 0; i < tail.size(); ++i)
+            QCOMPARE(combo->itemText(combo->count() - tail.size() + i), tail[i]);
+    }
     batch->scanDirectory(root);
     auto* exportBtn = batch->findChild<QPushButton*>("batchExport");
     QTRY_VERIFY_WITH_TIMEOUT(exportBtn->isEnabled(), 8000);
@@ -1833,6 +1853,12 @@ void TestUi::zipArchiveRecoveryWorkflow()
     mode->click();
     auto* zipPage = page.findChild<ZipArchiveRecoveryPage*>();
     QVERIFY(zipPage);
+    if (auto* combo = zipPage->findChild<QComboBox*>("zipFolderEncoding")) {
+        const QStringList tail{"EUC-JP", "Windows-1251", "KOI8-R", "CP866", "CP437"};
+        QVERIFY(combo->count() >= tail.size());
+        for (int i = 0; i < tail.size(); ++i)
+            QCOMPARE(combo->itemText(combo->count() - tail.size() + i), tail[i]);
+    } else { QFAIL("zipFolderEncoding missing"); }
     zipPage->openArchive(zipPath);
     auto* exportBtn = zipPage->findChild<QPushButton*>("zipExport");
     QTRY_VERIFY_WITH_TIMEOUT(exportBtn->isEnabled(), 8000);
