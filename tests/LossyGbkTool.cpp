@@ -18,6 +18,8 @@
 //   LossyGbkTool candidates <damaged> [limit] [beam] [span]  likeliest fitting fills of every span (JSON lines)
 //   LossyGbkTool partials <damaged> [limit]         every partial character's options, local choice first (JSON lines)
 //
+// --threads N, anywhere: at most N threads (default 4). Use 1 when several of these run at once.
+//
 // Unit ids are stable for a given damaged file: recover() is deterministic.
 // span caps the characters of one span (default 8, as draft/options/apply);
 // 0 means whole runs, which check and candidates read with exact neighbours.
@@ -29,6 +31,7 @@
 #include <QRegularExpression>
 #include <QStringEncoder>
 #include <QTextStream>
+#include <QThreadPool>
 #include <cmath>
 #include <limits>
 #ifdef Q_OS_WIN
@@ -79,7 +82,14 @@ int main(int argc, char* argv[]) {
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     out.setEncoding(QStringConverter::Utf8);
-    const auto a = app.arguments();
+    auto a = app.arguments();
+    int threads = 4;
+    if (const auto at = a.indexOf("--threads"); at >= 0) {
+        threads = a.value(at + 1).toInt();
+        if (threads < 1) { out << "--threads needs a number from 1" << Qt::endl; return 2; }
+        a.remove(at, 2);
+    }
+    QThreadPool::globalInstance()->setMaxThreadCount(threads);
     const QString command = a.value(1);
     if (command == "damage" && a.size() == 4) {
         QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);

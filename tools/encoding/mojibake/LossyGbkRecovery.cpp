@@ -12,6 +12,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <numeric>
 #include <ranges>
 namespace mojibake {
@@ -240,20 +242,84 @@ struct Hyp {
     Choice step; bool matched = false;
 };
 struct Node { int parent; Choice step; bool matched; };
+// A reading on its way to a level. Hundreds arrive at each and few stay, so this holds only what
+// Hyp cannot be made from again: the key and the level give the rest.
+struct Arrival {
+    double score; quint64 key; int parent, guide;
+    std::array<quint8, 2> bytes; char16_t ch; quint8 length; bool wild, matched;
+    // pending: 24 bits, model state: 20 bits (loadModel), guide position: 20 bits
+    static quint64 keyOf(const Pending& pending, const quint32 lm, const int guide) {
+        return static_cast<quint64>(pending.key()) | static_cast<quint64>(lm) << 24 | static_cast<quint64>(static_cast<quint32>(guide) & 0xfffff) << 44;
+    }
+    [[nodiscard]] Hyp at(const int level, const int begin) const {
+        Hyp h{.score = score, .key = key, .parent = parent, .cursor = {}, .guide = guide, .lm = static_cast<quint32>(key >> 24 & 0xfffff),
+              .step = {.bytes = bytes, .length = length, .ch = ch, .wild = wild}, .matched = matched};
+        // Pending bytes are never zero.
+        auto& p = h.cursor.pending;
+        for (auto rest = static_cast<quint32>(key & 0xffffff); rest; rest >>= 8) p.bytes[p.length++] = static_cast<quint8>(rest);
+        h.cursor.token = begin + (level - p.length) / 4;
+        return h;
+    }
+};
 Choice single(const quint8 b) { Choice c; c.bytes[0] = b; c.length = 1; c.ch = b; return c; }
 struct SpanResult {
     QString text; QByteArray evidence, bytes; int guideRejected = 0; bool success = false; double score = -1e300;
     std::vector<std::pair<int, qsizetype>> pieces;  // (end token, end of text) of each independent span
 };
-class Search {
+// The memory a search works in, for the next search to use again: a text is thousands of short ones.
+struct Workspace {
+    static constexpr int Ring = 32;
+    std::array<std::vector<Arrival>, Ring> buckets;
+    std::vector<Hyp> kept;
+    std::vector<Node> nodes;
+    // A character that fits the damaged text at some position, where it leads, and the part
+    // of its word model score that does not depend on the word before it.
+    struct Option {
+        Choice step; Cursor to;
+        enum : quint8 { AfterEnd, Flat, Word, Placeholder } kind = AfterEnd;
+        quint32 start = 0;  // the word that begins with it
+        double score = 0;
+    };
+    // The readings kept at one level often continue at the same position, and most characters do
+    // not fit there: look for those that do only once. The order is that of the search.
+    struct OptionSet { quint32 key = 0; std::vector<Option> before, after; };
+    std::vector<OptionSet> options;
+};
+// As many as the processor has, or fewer if the program limits its global thread pool.
+int workerThreads() { return std::clamp(QThreadPool::globalInstance()->maxThreadCount(), 1, std::max(1, QThread::idealThreadCount())); }
+// Lends each thread of one call a workspace of its own.
+class Workspaces {
 public:
-    Search(const Tables& t, const std::vector<Token>& tokens, const int begin, const int end, const bool atTextEnd, const QString& guide, const bool perByte)
-        : t(t), tokens(tokens.data()), begin(begin), end(end), atTextEnd(atTextEnd), perByte(perByte), guide(guide) {}
+    class Loan {
+    public:
+        explicit Loan(Workspaces& from) : from(from) {
+            const std::lock_guard lock(from.mutex);
+            if (from.idle.empty()) own = std::make_unique<Workspace>();
+            else { own = std::move(from.idle.back()); from.idle.pop_back(); }
+        }
+        ~Loan() { const std::lock_guard lock(from.mutex); from.idle.push_back(std::move(own)); }
+        Q_DISABLE_COPY_MOVE(Loan)
+        operator Workspace&() const { return *own; }
+    private:
+        Workspaces& from;
+        std::unique_ptr<Workspace> own;
+    };
+private:
+    std::mutex mutex;
+    std::vector<std::unique_ptr<Workspace>> idle;
+};
+class Search {
+    using Option = Workspace::Option;
+    using OptionSet = Workspace::OptionSet;
+public:
+    Search(Workspace& memory, const Tables& t, const std::vector<Token>& tokens, const int begin, const int end, const bool atTextEnd, const QString& guide, const bool perByte)
+        : kept(memory.kept), nodes(memory.nodes), options(memory.options), buckets(memory.buckets), t(t), tokens(tokens.data()), begin(begin), end(end), atTextEnd(atTextEnd), perByte(perByte), guide(guide) {}
     // What a search went through at each level: its beam, the best score, and the state on
     // the path it chose in the end, if that has one there.
     struct Trace {
         struct State { double score = -1e300; quint64 key = 0; int level = -1; };
-        std::vector<std::vector<Hyp>> kept;
+        std::vector<Hyp> kept;       // of all levels in order
+        std::vector<size_t> starts;  // where each level begins, and the end
         std::vector<double> best;
         std::vector<State> chosen;
         double score = -1e300;
@@ -267,43 +333,48 @@ public:
         splitToken = token; splitByte = byte; resumed = &from; behind = margin;
     }
     SpanResult run(const Cancellation& cancel) {
-        constexpr int Ring = 32;
-        std::array<std::vector<Hyp>, Ring> buckets;
+        constexpr int Ring = Workspace::Ring;
+        for (auto& b : buckets) b.clear();
+        nodes.clear();
         std::array<double, Ring> best{}; best.fill(-1e300);
         const auto progress = [this](const Cursor& c) { return 4 * (c.token - begin) + c.pending.length; };
         const int last = 4 * (end - begin) + 3;
         double finalScore = -1e300; int finalNode = -1;
-        std::vector<Hyp> kept;
         // A character reaches at most two tokens and three pending bytes further.
         constexpr int Reach = 12;
         constexpr int Back = 2;  // states in a row; other readings may not have one at the first level
         const int resumeAt = resumed ? std::max(0, 4 * (splitToken - begin) - Reach) : 0;
         const int startLevel = std::max(0, resumeAt - Reach);
         if (startLevel == 0) {
-            buckets[0].push_back({.score = 0.0, .key = 0, .parent = -1, .cursor = {.token = begin, .pending = {}}, .guide = 0, .lm = Root, .step = {}, .matched = false});
+            buckets[0].push_back({.score = 0.0, .key = 0, .parent = -1, .guide = 0, .bytes = {}, .ch = 0, .length = 0, .wild = false, .matched = false});
             best[0] = 0;
         }
-        if (recording) { recording->kept.assign(static_cast<size_t>(last) + 1, {}); recording->best.assign(static_cast<size_t>(last) + 1, -1e300); recording->chosen.assign(static_cast<size_t>(last) + 1, {}); }
+        if (recording) { recording->kept.clear(); recording->starts.assign(static_cast<size_t>(last) + 2, 0); recording->best.assign(static_cast<size_t>(last) + 1, -1e300); recording->chosen.assign(static_cast<size_t>(last) + 1, {}); }
         std::vector<Trace::State> states;  // of each node, when recording
         int back = 0;
         for (int level = startLevel; level <= last; ++level) {
             if ((level & 255) == 0 && cancel && cancel->load()) return {};
             auto& bucket = buckets[level % Ring];
+            if (recording) recording->starts[level + 1] = recording->starts[level];
+            kept.clear();
             if (resumed && level < resumeAt) {
-                bucket = resumed->kept[level];
-                for (auto& h : bucket) h.parent = -1;  // the nodes of the traced search are not here
+                kept.assign(resumed->kept.begin() + static_cast<ptrdiff_t>(resumed->starts[level]), resumed->kept.begin() + static_cast<ptrdiff_t>(resumed->starts[level + 1]));
+                for (auto& h : kept) h.parent = -1;  // the nodes of the traced search are not here
+            } else {
+                if (resumed) std::erase_if(bucket, [floor = resumed->best[level] - behind](const Arrival& h) { return h.score < floor; });
+                prune(bucket);
+                for (const auto& h : bucket) kept.push_back(h.at(level, begin));
             }
-            else if (resumed) std::erase_if(bucket, [floor = resumed->best[level] - behind](const Hyp& h) { return h.score < floor; });
-            if (bucket.empty()) { best[level % Ring] = -1e300; continue; }
-            if (!resumed || level >= resumeAt) prune(bucket);
-            if (recording) { recording->kept[level] = bucket; recording->best[level] = std::ranges::max(bucket, {}, &Hyp::score).score; }
+            bucket.clear(); best[level % Ring] = -1e300;
+            if (kept.empty()) continue;
+            if (recording) { recording->kept.insert(recording->kept.end(), kept.begin(), kept.end()); recording->starts[level + 1] = recording->kept.size(); recording->best[level] = std::ranges::max(kept, {}, &Hyp::score).score; }
             if (resumed && resumed->chosen[level].level >= 0 && level >= 4 * (splitToken + 1 - begin)) {
                 // From the same state on, the difference stays what it is now.
-                const auto& mine = std::ranges::max(bucket, {}, &Hyp::score); const auto& traced = resumed->chosen[level];
+                const auto& mine = std::ranges::max(kept, {}, &Hyp::score); const auto& traced = resumed->chosen[level];
                 back = mine.key == traced.key ? back + 1 : 0;
                 if (back == Back) { SpanResult r; r.success = true; r.score = resumed->score - (traced.score - mine.score); return r; }
             }
-            kept.swap(bucket); bucket.clear(); best[level % Ring] = -1e300;
+            optionSets = 0;
             for (const auto& h : kept) {
                 const int node = static_cast<int>(nodes.size());
                 nodes.push_back({.parent = h.parent, .step = h.step, .matched = h.matched});
@@ -321,17 +392,15 @@ public:
                     for (int k = token; flushed && k < end; ++k) flushed = tokens[k].length == 0;
                     if (flushed && complete > finalScore) { finalScore = complete; finalNode = node; }
                 }
-                expand(h, node, [&](Hyp&& next) {
-                    const int to = progress(next.cursor);
+                expand(h, node, [&](const Cursor& cursor, const double score, const auto& make) {
+                    const int to = progress(cursor);
                     if (to <= level || to > last) return;
-                    auto& target = buckets[to % Ring];
                     auto& top = best[to % Ring];
-                    if (next.score < top - PruneMargin) return;
-                    top = std::max(top, next.score);
-                    target.push_back(next);
+                    if (score < top - PruneMargin) return;
+                    top = std::max(top, score);
+                    buckets[to % Ring].push_back(make());
                 });
             }
-            kept.clear();
         }
         if (recording) {
             recording->score = finalScore;
@@ -343,6 +412,10 @@ public:
         return result;
     }
 private:
+    std::vector<Hyp>& kept;
+    std::vector<Node>& nodes;
+    std::vector<OptionSet>& options;  // the first optionSets belong to the current level
+    std::array<std::vector<Arrival>, Workspace::Ring>& buckets;
     const Tables& t;
     const Token* tokens;
     int begin, end, splitToken = -1, splitByte = 0;
@@ -351,39 +424,59 @@ private:
     double behind = 0;
     bool atTextEnd, perByte;
     const QString& guide;
-    std::vector<Node> nodes;
-    static void prune(std::vector<Hyp>& bucket) {
+    size_t optionSets = 0;
+    // Which characters may go on with the word being read: one bit for all that share their
+    // low 12 bits. Few characters do, so this saves most look-ups in the word tree.
+    std::array<quint64, 64> followers{};
+    [[nodiscard]] bool follows(const char16_t ch) const { return followers[ch >> 6 & 63] >> (ch & 63) & 1; }
+    static void prune(std::vector<Arrival>& bucket) {
         if (bucket.size() <= 1) return;
         // Cheap passes first: drop hopeless entries, then keep a few beams' worth before deduplication.
         double top = -1e300;
         for (const auto& h : bucket) top = std::max(top, h.score);
-        std::erase_if(bucket, [top](const Hyp& h) { return h.score < top - PruneMargin; });
-        constexpr auto better = [](const Hyp& a, const Hyp& b) { return a.score > b.score; };
+        std::erase_if(bucket, [top](const Arrival& h) { return h.score < top - PruneMargin; });
+        constexpr auto better = [](const Arrival& a, const Arrival& b) { return a.score > b.score; };
         if (constexpr size_t Wide = 4 * static_cast<size_t>(Beam); bucket.size() > Wide) {
             std::ranges::nth_element(bucket, bucket.begin() + Wide, better);
             bucket.resize(Wide);
         }
-        std::ranges::sort(bucket, [](const Hyp& a, const Hyp& b) { return a.key != b.key ? a.key < b.key : a.score > b.score; });
-        bucket.erase(std::ranges::unique(bucket, [](const Hyp& a, const Hyp& b) { return a.key == b.key; }).begin(), bucket.end());
+        std::ranges::sort(bucket, [](const Arrival& a, const Arrival& b) { return a.key != b.key ? a.key < b.key : a.score > b.score; });
+        bucket.erase(std::ranges::unique(bucket, [](const Arrival& a, const Arrival& b) { return a.key == b.key; }).begin(), bucket.end());
         if (bucket.size() > static_cast<size_t>(Beam)) {
             std::ranges::nth_element(bucket, bucket.begin() + Beam, better);
             bucket.resize(Beam);
         }
     }
-    template <typename Sink> void tryCandidate(const Hyp& h, const int node, const Choice& c, Sink& sink) {
-        Cursor cursor = h.cursor;
-        bool starts = false;
-        for (int k = 0; k < c.length; ++k) {
-            if (!feed(cursor, c.bytes[k], tokens, end, perByte)) return;
-            if (k == 0) starts = cursor.token == splitToken && cursor.pending.length == splitByte + 1;
+    // Whether c fits at this position, and what comes of it.
+    bool fit(const Cursor& from, const Choice& c, Option& o) const {
+        Cursor cursor = from;
+        return feed(cursor, c.bytes[0], tokens, end, perByte) && fitRest(cursor, c, o);
+    }
+    // The same after its first byte.
+    bool fitRest(Cursor cursor, const Choice& c, Option& o) const {
+        const bool starts = cursor.token == splitToken && cursor.pending.length == splitByte + 1;
+        if (c.length > 1 && !feed(cursor, c.bytes[1], tokens, end, perByte)) return false;
+        if (starts && ((cursor.token == splitToken && cursor.pending.length == splitByte + 2) || (cursor.token == splitToken + 1 && !cursor.pending.length))) return false;
+        if (!viable(cursor, tokens, end, perByte)) return false;
+        o.step = c; o.to = cursor; o.start = 0;
+        static const double Rare = std::log(2e-5), Foreign = std::log(1e-7), Unmodelled = std::log(1e-4);
+        if (c.wild) { o.kind = Option::Placeholder; o.score = Rare; }
+        else if (const double p = punctuation(c.ch); p > 0) { o.kind = Option::AfterEnd; o.score = std::log(p); }
+        else if (!isHan(c.ch)) { o.kind = Option::AfterEnd; o.score = Foreign; }
+        else if (!t.model) { o.kind = Option::Flat; o.score = Unmodelled; }
+        else {
+            o.kind = Option::Word; o.start = t.rootChild[c.ch];
+            o.score = o.start ? static_cast<double>(t.logMass[o.start]) : t.oovStart;
         }
-        if (starts && ((cursor.token == splitToken && cursor.pending.length == splitByte + 2) || (cursor.token == splitToken + 1 && !cursor.pending.length))) return;
-        if (!viable(cursor, tokens, end, perByte)) return;
+        return true;
+    }
+    template <typename Sink> void take(const Hyp& h, const int node, const Option& o, Sink& sink) {
+        const auto& c = o.step;
         const auto withGuide = [&](const double score, const quint32 lm) {
             const auto push = [&](const double s, const int g, const bool matched) {
-                // pending: 24 bits, model state: 20 bits (loadModel), guide position: 20 bits
-                const quint64 key = static_cast<quint64>(cursor.pending.key()) | static_cast<quint64>(lm) << 24 | static_cast<quint64>(static_cast<quint32>(g) & 0xfffff) << 44;
-                sink(Hyp{.score = s, .key = key, .parent = node, .cursor = cursor, .guide = g, .lm = lm, .step = c, .matched = matched});
+                sink(o.to, s, [&] {
+                    return Arrival{.score = s, .key = Arrival::keyOf(o.to.pending, lm, g), .parent = node, .guide = g, .bytes = c.bytes, .ch = c.ch, .length = c.length, .wild = c.wild, .matched = matched};
+                });
             };
             if (guide.isEmpty()) { push(score, 0, false); return; }
             const int g = h.guide, size = static_cast<int>(guide.size());
@@ -393,40 +486,76 @@ private:
             push(score, std::min(g + 1, size), false);       // substitution
             push(score - GuideInsert, g, false);              // insertion
         };
+        const double ended = endWord(t, h.lm);
+        // The cases of transitions().
+        switch (o.kind) {
         // A placeholder stands for some rare character: it ends the current word and is a word of its own.
-        if (c.wild) withGuide(h.score + endWord(t, h.lm) + std::log(2e-5), Root);
-        else transitions(t, h.lm, c.ch, [&](const double lp, const quint32 next) { withGuide(h.score + lp, next); });
+        case Option::Placeholder: withGuide(h.score + ended + o.score, Root); break;
+        case Option::AfterEnd: withGuide(h.score + (ended + o.score), Root); break;
+        case Option::Flat: withGuide(h.score + o.score, Root); break;
+        case Option::Word:
+            if (follows(c.ch))
+                if (const auto m = t.child(h.lm, c.ch)) withGuide(h.score + (static_cast<double>(t.logMass[m]) - t.logMass[h.lm]), m);
+            if (o.start) withGuide(h.score + (ended + o.score - t.logMass[Root]), o.start);
+            else withGuide(h.score + (ended + o.score), Root);
+            break;
+        }
     }
-    template <typename Sink> void expand(const Hyp& h, int node, Sink&& sink) {
-        const auto& [at, pending] = h.cursor;
-        if (at >= end) return;
+    const OptionSet& optionsAt(const Cursor& from) {
+        // At one level the pending bytes decide the token as well.
+        const auto key = from.pending.key();
+        for (size_t k = 0; k < optionSets; ++k) if (options[k].key == key) return options[k];
+        if (optionSets == options.size()) options.emplace_back();
+        auto& set = options[optionSets++];
+        set.key = key; set.before.clear(); set.after.clear();
+        // Many characters share a first byte, and most of those bytes do not fit.
+        enum : quint8 { Untried, Fails, Fits };
+        std::array<quint8, 256> tried{};
+        std::array<Cursor, 256> first;
+        Option o;
+        const auto add = [&](std::vector<Option>& to, const Choice& c) {
+            const auto b = c.bytes[0];
+            if (tried[b] == Untried) { first[b] = from; tried[b] = feed(first[b], b, tokens, end, perByte) ? Fits : Fails; }
+            if (tried[b] == Fits && fitRest(first[b], c, o)) to.push_back(o);
+        };
+        const auto& [at, pending] = from;
         if (const auto& token = tokens[at]; token.length) {
-            if (const quint8 f = token.bytes[pending.length]; f < 0x80) tryCandidate(h, node, single(f), sink);
-            else for (const auto& candidate : t.byLead[f]) tryCandidate(h, node, candidate, sink);
-            return;
+            if (const quint8 f = token.bytes[pending.length]; f < 0x80) add(set.before, single(f));
+            else for (const auto& candidate : t.byLead[f]) add(set.before, candidate);
+            return set;
         }
-        if (pending.length && at + 1 < end && tokens[at + 1].length == 1) {
-            const quint8 b = tokens[at + 1].bytes[0];
-            tryCandidate(h, node, single(b), sink);
+        if (pending.length && at + 1 < end && tokens[at + 1].length == 1) add(set.before, single(tokens[at + 1].bytes[0]));
+        for (const auto& candidate : t.unknownContext) add(set.before, candidate);
+        if (at + 1 < end && tokens[at + 1].length) {
+            const quint8 f = tokens[at + 1].bytes[0];
+            for (const auto& candidate : t.byTrail[f]) add(set.after, candidate);
+            for (const auto& candidate : t.byLead[f]) add(set.after, candidate);
         }
-        for (const auto& candidate : t.unknownContext) tryCandidate(h, node, candidate, sink);
+        if (at + 2 < end && tokens[at + 2].length)
+            for (const auto& candidate : t.byTrail[tokens[at + 2].bytes[0]]) add(set.after, candidate);
+        return set;
+    }
+    template <typename Sink> void expand(const Hyp& h, const int node, Sink&& sink) {
+        const int at = h.cursor.token;
+        if (at >= end) return;
+        const auto& set = optionsAt(h.cursor);
+        followers.fill(0);
+        if (h.lm != Root)
+            for (auto k = t.firstChild[h.lm], stop = k + t.childCount[h.lm]; k < stop; ++k) followers[t.nodeChar[k] >> 6 & 63] |= quint64{1} << (t.nodeChar[k] & 63);
+        for (const auto& o : set.before) take(h, node, o, sink);
+        if (tokens[at].length) return;
+        Option own;
         if (h.lm != Root) {
             const auto first = t.byMass.begin() + t.firstChild[h.lm];
             for (auto it = first, last = first + std::min<int>(Continuations, t.childCount[h.lm]); it != last; ++it) {
                 const char16_t ch = t.nodeChar[*it];
-                if (const auto bytes = t.bytesOf[ch]) tryCandidate(h, node, pair(bytes, ch), sink);
+                if (const auto bytes = t.bytesOf[ch]; bytes && fit(h.cursor, pair(bytes, ch), own)) take(h, node, own, sink);
             }
         }
-        if (at + 1 < end && tokens[at + 1].length) {
-            const quint8 f = tokens[at + 1].bytes[0];
-            for (const auto& candidate : t.byTrail[f]) tryCandidate(h, node, candidate, sink);
-            for (const auto& candidate : t.byLead[f]) tryCandidate(h, node, candidate, sink);
-        }
-        if (at + 2 < end && tokens[at + 2].length)
-            for (const auto& candidate : t.byTrail[tokens[at + 2].bytes[0]]) tryCandidate(h, node, candidate, sink);
+        for (const auto& o : set.after) take(h, node, o, sink);
         for (int k = 0; k < 3 && h.guide + k < guide.size(); ++k) {
             const char16_t ch = guide[h.guide + k].unicode();
-            if (const auto bytes = t.bytesOf[ch]) tryCandidate(h, node, pair(bytes, ch), sink);
+            if (const auto bytes = t.bytesOf[ch]; bytes && fit(h.cursor, pair(bytes, ch), own)) take(h, node, own, sink);
         }
     }
     [[nodiscard]] SpanResult assemble(const int node) const {
@@ -558,13 +687,15 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
         if (const int size = jobs.empty() ? 512 : 2048; (boundary(tokens[i]) && i + 1 - start >= size) || i == n - 1) { jobs.push_back({.begin = start, .end = i + 1, .atTextEnd = i == n - 1}); start = i + 1; }
     }
     std::atomic<qint64> done{0};
+    Workspaces workspaces;
     const auto solve = [&](const Job& job, const bool perByte) {
         // Solve each boundary-delimited span separately; the model context restarts there anyway.
         SpanResult combined; combined.success = true; combined.score = 0;
+        const Workspaces::Loan memory(workspaces);
         for (int s = job.begin, i = job.begin; i < job.end; ++i) {
             if (!boundary(tokens[i]) && i != job.end - 1) continue;
             const QString none;
-            Search search(t, tokens, s, i + 1, job.atTextEnd && i == job.end - 1, none, perByte);
+            Search search(memory, t, tokens, s, i + 1, job.atTextEnd && i == job.end - 1, none, perByte);
             const auto r = search.run(cancel);
             if (!r.success) { combined.success = false; return combined; }
             combined.text += r.text; combined.evidence += r.evidence; combined.bytes += r.bytes; combined.score += r.score;
@@ -599,7 +730,7 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
         checkSpan();
     }
     QThreadPool pool;
-    pool.setMaxThreadCount(std::max(1, QThread::idealThreadCount()));
+    pool.setMaxThreadCount(workerThreads());
     const auto runAll = [&](const bool perByte, const bool reportProgress) {
         done.store(0);
         return QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, jobs.begin(), jobs.end(), [&](const Job& job) {
@@ -740,20 +871,22 @@ QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel
         while (!starts(z)) ++z;
         windows.push_back({.begin = a, .end = z, .asked = {i}});
     }
+    Workspaces workspaces;
     QThreadPool pool;
-    pool.setMaxThreadCount(std::max(1, QThread::idealThreadCount()));
+    pool.setMaxThreadCount(workerThreads());
     const auto found = QtConcurrent::blockingMapped<QList<QList<qsizetype>>>(&pool, windows.begin(), windows.end(), [&](const Window& w) {
         const QString none;
         const int from = l.token[l.byteOf[w.begin]], to = w.end == n ? static_cast<int>(l.tokens.size()) : l.token[l.byteOf[w.end]];
+        const Workspaces::Loan memory(workspaces);
         Search::Trace trace;
-        Search first(tables(), l.tokens, from, to, w.end == n, none, false);
+        Search first(memory, tables(), l.tokens, from, to, w.end == n, none, false);
         first.record(trace);
         const auto chosen = first.run(cancel);
         QList<qsizetype> out;
         if (!chosen.success) return out;
         for (const auto i : w.asked) {
             const auto at = static_cast<size_t>(l.byteOf[i]);
-            Search search(tables(), l.tokens, from, to, w.end == n, none, false);
+            Search search(memory, tables(), l.tokens, from, to, w.end == n, none, false);
             search.split(l.token[at], l.within[at], trace, GiveUp);
             if (const auto other = search.run(cancel); other.success && chosen.score - other.score < DoubtMargin) out.append(l.offsets[l.token[at]]);
         }
@@ -820,11 +953,13 @@ LossyRecovery LossyGbkRecovery::guided(const QString& damaged, const QString& gu
             jobs.push_back(job);
             gjobs.push_back({.job = job, .segGuide = flatGuide.mid(gBeg, gEnd - gBeg)});
         }
+        Workspaces workspaces;
         QThreadPool pool;
-        pool.setMaxThreadCount(std::max(1, QThread::idealThreadCount()));
+        pool.setMaxThreadCount(workerThreads());
         const bool perByte = replacement == Utf8Replacement::PerByte;
         auto results = QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, gjobs.begin(), gjobs.end(), [&](const GuidedJob& gj) {
-            Search search(tables(), tokens, gj.job.begin, gj.job.end, gj.job.atTextEnd, gj.segGuide, perByte);
+            const Workspaces::Loan memory(workspaces);
+            Search search(memory, tables(), tokens, gj.job.begin, gj.job.end, gj.job.atTextEnd, gj.segGuide, perByte);
             auto r = search.run(cancel);
             if (r.success) r.pieces.emplace_back(gj.job.end, r.text.size());
             return r;
@@ -836,7 +971,8 @@ LossyRecovery LossyGbkRecovery::guided(const QString& damaged, const QString& gu
         return result;
     }
 
-    Search search(tables(), tokens, 0, static_cast<int>(tokens.size()), true, flatGuide, replacement == Utf8Replacement::PerByte);
+    Workspace memory;
+    Search search(memory, tables(), tokens, 0, static_cast<int>(tokens.size()), true, flatGuide, replacement == Utf8Replacement::PerByte);
     auto r = search.run(cancel);
     if (cancel && cancel->load()) { LossyRecovery result; result.cancelled = true; return result; }
     r.pieces.emplace_back(static_cast<int>(tokens.size()), r.text.size());
