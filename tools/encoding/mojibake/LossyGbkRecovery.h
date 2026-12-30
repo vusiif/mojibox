@@ -35,6 +35,9 @@ struct LossyRecovery {
     // reading, with a different number of lost bytes before them, is nearly as likely.
     // Set by recover(); it holds for every reconstruction of the same source.
     QList<qsizetype> doubtful;
+    // Set by guided(): per QChar of text, 1 for a Partial character that the guide did not
+    // supply, or only wrongly, so that it is the word model's guess. Empty if not known.
+    QByteArray guessed;
     bool success = false, cancelled = false;
     Utf8Replacement replacement = Utf8Replacement::MaximalSubpart;  // the convention that explains the damage
     void count();

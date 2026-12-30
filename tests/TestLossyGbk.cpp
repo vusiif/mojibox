@@ -53,6 +53,7 @@ private slots:
     void repairSessionChecksEdits();
     void repairSessionSearchFits();
     void combinesAttemptsByVote();
+    void votesIgnoreLocalGuesses();
     void votesAcrossLengths();
     void detectsReplacementConvention();
     void analyzerOffersCandidate();
@@ -483,6 +484,35 @@ void TestLossyGbk::combinesAttemptsByVote() {
         const auto contradicting = combineAttempts({voted, odd, odd});
         QCOMPARE(LossyGbkRecovery::lossyUtf8(contradicting.bytes, convention), damaged);
     }
+}
+void TestLossyGbk::votesIgnoreLocalGuesses() {
+    const QString truth = readFixture("lossy_gbk_prose.txt").left(600);
+    const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+    const auto local = LossyGbkRecovery::recover(damaged);
+    QCOMPARE(local.text.size(), truth.size());
+    QVERIFY(local.guessed.isEmpty());
+    QString nothing = truth;
+    for (qsizetype i = 0; i < nothing.size(); ++i) if (static_cast<CharEvidence>(local.evidence[i]) != CharEvidence::Exact) nothing[i] = QChar(LossyGbkRecovery::UnknownMark);
+    const auto right = LossyGbkRecovery::guided(damaged, truth, local.replacement), silent = LossyGbkRecovery::guided(damaged, nothing, local.replacement);
+    QCOMPARE(right.guessed.size(), truth.size()); QCOMPARE(right.guessed.count(1), 0);
+    QCOMPARE(silent.guessed.size(), truth.size()); QCOMPARE(silent.guessed.count(1), silent.partial);
+    // One reply that knows the characters beside a surviving byte beats three that do not.
+    const auto wrong = [&](const LossyRecovery& r) {
+        int n = 0;
+        for (qsizetype i = 0; i < truth.size(); ++i) n += static_cast<CharEvidence>(local.evidence[i]) == CharEvidence::Partial && r.text[i] != truth[i];
+        return n;
+    };
+    QCOMPARE(wrong(right), 0); QVERIFY(wrong(silent) > 0);
+    for (const auto& all : {std::vector{right, silent, silent, silent}, std::vector{silent, silent, right, silent}}) {
+        const auto voted = combineAttempts(all);
+        QCOMPARE(wrong(voted), 0); QVERIFY(voted.guessed.isEmpty());
+        QCOMPARE(LossyGbkRecovery::lossyUtf8(voted.bytes, local.replacement), damaged);
+    }
+    // Where no reply knows better, the guess stays.
+    QCOMPARE(combineAttempts({silent, silent}).text, silent.text);
+    // Replies kept by an older version do not tell: they vote as before.
+    auto old = silent; old.guessed.clear();
+    QCOMPARE(wrong(combineAttempts({right, old, old, old})), wrong(silent));
 }
 void TestLossyGbk::votesAcrossLengths() {
     // One U+FFFD can hide one to three bytes, so replays of different replies differ in length.

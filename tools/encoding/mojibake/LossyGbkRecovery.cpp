@@ -263,7 +263,7 @@ struct Arrival {
 };
 Choice single(const quint8 b) { Choice c; c.bytes[0] = b; c.length = 1; c.ch = b; return c; }
 struct SpanResult {
-    QString text; QByteArray evidence, bytes; int guideRejected = 0; bool success = false; double score = -1e300;
+    QString text; QByteArray evidence, guessed, bytes; int guideRejected = 0; bool success = false; double score = -1e300;
     std::vector<std::pair<int, qsizetype>> pieces;  // (end token, end of text) of each independent span
 };
 // The memory a search works in, for the next search to use again: a text is thousands of short ones.
@@ -594,6 +594,7 @@ private:
             }
             if (e == CharEvidence::Unknown) ch = LossyGbkRecovery::UnknownMark;
             r.text += QChar(ch); r.evidence += static_cast<char>(e);
+            r.guessed += static_cast<char>(e == CharEvidence::Partial && !n->matched);
         }
         if (!guide.isEmpty()) {
             int matched = 0;
@@ -619,7 +620,7 @@ LossyRecovery combine(const std::vector<qsizetype>& offsets, const std::vector<J
             r.spans.append({.damagedBegin = offsets[tokenBegin], .damagedEnd = offsets[tokenEnd], .textBegin = r.text.size() + textBegin, .textEnd = r.text.size() + textEnd});
             tokenBegin = tokenEnd; textBegin = textEnd;
         }
-        r.text += s.text; r.evidence += s.evidence; r.bytes += s.bytes; r.guideRejected += s.guideRejected;
+        r.text += s.text; r.evidence += s.evidence; r.guessed += s.guessed; r.bytes += s.bytes; r.guideRejected += s.guideRejected;
     }
     r.count();
     return r;
@@ -796,6 +797,7 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
     r.replacement = usePerByte ? Utf8Replacement::PerByte : Utf8Replacement::MaximalSubpart;
     if (!r.success) return r;
     r.source = damaged;
+    r.guessed.clear();  // there was no guide
     if (findDoubts) r.doubtful = findDoubtful(r, cancel);
     if (cancel && cancel->load()) { LossyRecovery stopped; stopped.cancelled = true; return stopped; }
     return r;

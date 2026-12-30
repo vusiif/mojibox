@@ -328,6 +328,7 @@ bool LossyGbkRecovery::replaceSpan(LossyRecovery& r, const qsizetype textBegin, 
     r.bytes.replace(w.at, byteOffset(r.text.mid(textBegin, textEnd - textBegin), textEnd - textBegin), bytes);
     r.text.replace(textBegin, textEnd - textBegin, fill);
     r.evidence.replace(textBegin, textEnd - textBegin, QByteArray(fill.size(), evidence));
+    r.guessed.clear();
     const auto grown = fill.size() - (textEnd - textBegin);
     for (auto& span : r.spans) {
         if (span.textBegin >= textEnd) span.textBegin += grown;

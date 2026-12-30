@@ -19,9 +19,11 @@ QCborMap pack(const LossyRecovery& r) {
     QCborArray spans, doubtful;
     for (const auto& s : r.spans) for (const auto at : {s.damagedBegin, s.damagedEnd, s.textBegin, s.textEnd}) spans.append(qint64(at));
     for (const auto at : r.doubtful) doubtful.append(qint64(at));
-    return {{QStringLiteral("source"), raw(r.source)}, {QStringLiteral("text"), raw(r.text)}, {QStringLiteral("evidence"), r.evidence},
+    QCborMap map{{QStringLiteral("source"), raw(r.source)}, {QStringLiteral("text"), raw(r.text)}, {QStringLiteral("evidence"), r.evidence},
             {QStringLiteral("bytes"), r.bytes}, {QStringLiteral("spans"), spans}, {QStringLiteral("doubtful"), doubtful},
             {QStringLiteral("rejected"), r.guideRejected}, {QStringLiteral("perByte"), r.replacement == Utf8Replacement::PerByte}};
+    if (!r.guessed.isEmpty()) map.insert(QStringLiteral("guessed"), r.guessed);
+    return map;
 }
 // Null unless the text still reproduces the damaged text it belongs to.
 std::shared_ptr<LossyRecovery> unpack(const QCborValue& value) {
@@ -30,6 +32,8 @@ std::shared_ptr<LossyRecovery> unpack(const QCborValue& value) {
     r->source = unraw(map[QStringLiteral("source")]); r->text = unraw(map[QStringLiteral("text")]);
     r->evidence = map[QStringLiteral("evidence")].toByteArray(); r->bytes = map[QStringLiteral("bytes")].toByteArray();
     r->guideRejected = number(map, "rejected");
+    // Repairs kept by version 0.5.0 and earlier do not have it.
+    if (auto guessed = map[QStringLiteral("guessed")].toByteArray(); guessed.size() == r->text.size()) r->guessed = std::move(guessed);
     r->replacement = map[QStringLiteral("perByte")].toBool() ? Utf8Replacement::PerByte : Utf8Replacement::MaximalSubpart;
     const auto spans = map[QStringLiteral("spans")].toArray();
     if (r->text.isEmpty() || r->evidence.size() != r->text.size() || spans.size() % 4) return nullptr;

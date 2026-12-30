@@ -11,6 +11,7 @@ constexpr char16_t Pinned = 0xffff;  // in a fill: keep the current bytes
 QString quoted(const QString& s) { return u'"' + s + u'"'; }
 }
 LossyRepairSession::LossyRepairSession(LossyRecovery local) : m_recovery(std::move(local)), m_fills(m_recovery.text.size(), QChar(0)) {
+    m_recovery.guessed.clear();  // edits change the text
     const auto& r = m_recovery;
     if (r.text.isEmpty() || r.evidence.size() != r.text.size() || r.bytes.isEmpty() || !consistent()) return;
     // A line break ends every pending UTF-8 sequence, so paragraphs are independent.
@@ -277,14 +278,21 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
     }
     const auto& first = voters.empty() ? attempts.front() : *voters.front();
     if (attempts.size() < 2) return first;
+    const QChar mark(LossyGbkRecovery::UnknownMark);
+    // What the replies say, and the guesses that stand where one says nothing that fits.
+    const auto said = [mark](const LossyRecovery& r) {
+        QString s = r.text;
+        if (r.guessed.size() == s.size())
+            for (qsizetype i = 0; i < s.size(); ++i) if (r.guessed[i]) s[i] = mark;
+        return s;
+    };
     QStringList texts;
-    for (const auto* v : voters) texts << v->text;
+    for (const auto* v : voters) texts << said(*v);
     for (const auto& r : attempts) {
         if (std::ranges::find(voters, &r) != voters.end() || r.source != first.source) continue;
-        if (auto text = LossyGbkRecovery::alignGuide(first, 0, first.text.size(), r.text); text.size() == first.text.size()) texts << std::move(text);
+        if (auto text = LossyGbkRecovery::alignGuide(first, 0, first.text.size(), said(r)); text.size() == first.text.size()) texts << std::move(text);
     }
     if (texts.size() < 2) return first;
-    const QChar mark(LossyGbkRecovery::UnknownMark);
     // Start without the first voter's own fills: they count as one vote like any other.
     LossyRecovery base = first;
     for (qsizetype i = 0; i < base.text.size(); ++i)
@@ -300,14 +308,16 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
         if (exact(base, i)) continue;
         // A surviving byte supports a character; without one only another reply can.
         const qsizetype needed = static_cast<CharEvidence>(base.evidence.at(i)) == CharEvidence::Partial ? 1 : votesForLost(texts.size());
-        qsizetype best = 0;
+        qsizetype best = 0, bestGuesses = 0;
         QChar chosen = mark;
-        for (const auto& text : texts) {
-            const QChar c = text[i];
-            if (c == mark || c == QChar(LossyGbkRecovery::GuideGap) || c.unicode() < 0x80) continue;
+        const auto consider = [&](const QChar c, const qsizetype least) {
+            if (c == mark || c == QChar(LossyGbkRecovery::GuideGap) || c.unicode() < 0x80) return;
             const auto votes = std::ranges::count_if(texts, [&](const QString& other) { return other[i] == c; });
-            if (votes >= needed && votes > best) { best = votes; chosen = c; }
-        }
+            const auto guesses = std::ranges::count_if(voters, [&](const LossyRecovery* v) { return v->text[i] == c; });
+            if (votes >= least && (votes > best || (votes == best && guesses > bestGuesses))) { best = votes; bestGuesses = guesses; chosen = c; }
+        };
+        for (const auto& text : texts) consider(text[i], needed);
+        if (chosen == mark) for (const auto* v : voters) consider(v->text[i], needed == 1 ? 0 : needed);
         voted[i] = chosen;
         support[i] = best;
     }

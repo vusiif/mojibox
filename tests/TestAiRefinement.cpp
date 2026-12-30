@@ -1375,7 +1375,13 @@ void TestAiRefinement::voteSurvivesFailuresAndResumes() {
         auto chunk = chunks[0].toMap();
         auto replies = chunk[QStringLiteral("replies")].toArray();
         QCOMPARE(replies.size(), 2);
-        replies.append(QCborValue(replies[0]));
+        // Which characters are only guesses is kept too; version 0.5.0 did not write it.
+        auto old = replies[0].toMap();
+        QCOMPARE(old[QStringLiteral("guessed")].toByteArray().size() * 2, old[QStringLiteral("text")].toByteArray().size());
+        MojibakeAi same(&settings);
+        QVERIFY(same.restoreState(state)); QCOMPARE(same.saveState(), state);
+        old.remove(QStringLiteral("guessed"));
+        replies.append(old);
         chunk[QStringLiteral("replies")] = replies; chunks[0] = chunk; state[QStringLiteral("chunks")] = chunks;
         MojibakeAi later(&settings);
         QVERIFY(later.restoreState(state));

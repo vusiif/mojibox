@@ -61,7 +61,10 @@ private:
 };
 // One recovery from several independent ones of the same damaged text: each
 // character that lacks a byte is the one most of them chose, the earlier on a
-// tie. Where no byte survived, votesForLost() of them must agree, else it is □:
+// tie. A character that is only the word model's guess (LossyRecovery::guessed)
+// is no vote and just breaks ties: about half of the characters with a surviving
+// byte are such guesses, and as votes they often beat what the model had right
+// (0.9 to 1.8 points of all characters, none of 108 votes got worse). Where no byte survived, votesForLost() of them must agree, else it is □:
 // a lone guess was right for only 4 to 12% of such characters. The choice is
 // checked against the damage; a contradicting one is dropped. Recoveries of
 // another length are aligned first. attempts must not be empty; one alone is
