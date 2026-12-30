@@ -72,25 +72,14 @@ double MojibakeAnalyzer::lossyScore(const QString& text, const int partial, cons
 }
 static bool plausibleGbkRecovery(const LossyRecovery& r) {
     if (!r.success || r.exact + r.partial <= 0) return false;
-    qsizetype recoveredNonAscii = 0;
-    qsizetype spacedCjk = 0;
-    const auto isCjkOrUnknown = [](const QChar c) {
-        const auto u = c.unicode();
-        return u == LossyGbkRecovery::UnknownMark || (u >= 0x3400 && u <= 0x9fff);
-    };
-    const qsizetype n = r.text.size();
-    for (qsizetype i = 0; i < n; ++i) {
-        const auto u = r.text[i].unicode();
-        if (u >= 0x80 && u != LossyGbkRecovery::UnknownMark) ++recoveredNonAscii;
-        if (u == ' ' && i > 0 && i + 1 < n && isCjkOrUnknown(r.text[i - 1]) && isCjkOrUnknown(r.text[i + 1]))
-            ++spacedCjk;
-    }
+    const auto recoveredNonAscii = std::ranges::count_if(r.text, [](const QChar c) {
+        return c.unicode() >= 0x80 && c.unicode() != LossyGbkRecovery::UnknownMark;
+    });
     if (recoveredNonAscii == 0) return false;
+    // A reconstruction that mostly invents rare GBK extension characters is typical of Big5 or
+    // Shift-JIS bytes. Korean is told apart by its bytes in LossyGbkRecovery::applicable().
     const int rare = CandidateScorer::rareCharacters(r.text);
-    // Reject bogus reconstructions that mostly fabricate rare GBK extension hanzi
-    // (typical of Big5/Shift-JIS) or word-spaced pseudo-Chinese (typical of Korean EUC-KR).
     if (rare >= 2 && rare * 3 > recoveredNonAscii) return false;
-    if (spacedCjk >= 2 && spacedCjk * 10 >= recoveredNonAscii) return false;
     return true;
 }
 Result MojibakeAnalyzer::analyze(const QString& input, const Cancellation& cancel, const std::function<void(double)>& progress) {

@@ -40,6 +40,7 @@ private slots:
     void decoderFollowsMaximalSubparts();
     void modelLoads();
     void detectsPattern();
+    void spacedAndLetteredChineseIsRebuilt();
     void recoversProse();
     void recoversEssay();
     void guideIsVerified();
@@ -80,6 +81,23 @@ void TestLossyGbk::decoderFollowsMaximalSubparts() {
     QVERIFY(LossyGbkRecovery::lossyUtf8(bytes) != QString(utf8(bytes)));
 }
 void TestLossyGbk::modelLoads() { QVERIFY(LossyGbkRecovery::modelAvailable()); }
+void TestLossyGbk::spacedAndLetteredChineseIsRebuilt() {
+    // Spaces and single letters between damaged runs also occur in Chinese, not only in Korean and Big5.
+    for (const char* text : {"张三 李四 王五 赵六 钱七 孙八", "雨停了 街灯亮了 你还没回来", "姓名 性别 年龄 电话 住址",
+                             "日期 项目 金额 备注\n周一 午饭 二十 现金\n周二 打车 三十 微信", "红豆 绿豆 黄豆 黑豆 各半斤",
+                             "买了A股和B股，又卖掉了C轮的份额。", "第一题选A，第二题选B，第三题选D。", "从A点走到B点，再从B点走到C点。",
+                             "他穿着T恤去K歌，唱了一首P过的歌。"}) {
+        const auto truth = QString::fromUtf8(text);
+        for (const auto mode : {Utf8Replacement::MaximalSubpart, Utf8Replacement::PerByte}) {
+            const auto damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), mode);
+            QVERIFY2(LossyGbkRecovery::applicable(damaged), text);
+            const auto result = MojibakeAnalyzer::analyze(damaged);
+            QVERIFY2(result.likelyMojibake && result.possibleLoss, text);
+            // AI refinement starts from this reconstruction.
+            QVERIFY2(result.candidates.first().lossy != nullptr, text);
+        }
+    }
+}
 void TestLossyGbk::detectsPattern() {
     QVERIFY(LossyGbkRecovery::applicable(damage(readFixture("lossy_gbk_prose.txt"))));
     QVERIFY(!LossyGbkRecovery::applicable("正常的中文文本。"));
