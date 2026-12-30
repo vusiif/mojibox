@@ -323,6 +323,18 @@ void TestAi::streaming() {
     QCOMPARE(kimiEffort(AiService::withReasoningOption(kimi, "medium")), QString("medium"));
     QCOMPARE(kimiEffort(AiService::withReasoningOption(kimi, "off")), QString("low"));
     QVERIFY(AiService::reasoningEfforts({.baseUrl = "https://api.moonshot.cn/v1", .model = "kimi-other"}).isEmpty());
+    // Qwen Flash reasons unless told not to, and does better without: always off, no choice offered.
+    for (const auto* url : {"https://dashscope.aliyuncs.com/compatible-mode/v1", "https://ws-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"}) {
+        const Configuration qwen{.baseUrl = url, .model = "qwen3.8-flash", .thinking = true};
+        const auto body = QJsonDocument::fromJson(AiService::requestBody(qwen, messages)).object();
+        QVERIFY(body.contains("enable_thinking") && !body.value("enable_thinking").toBool(true));
+        QCOMPARE(body.value("response_format").toObject().value("type").toString(), QString("json_object"));
+        QVERIFY(AiService::reasoningEfforts(qwen).isEmpty());
+        QCOMPARE(AiService::effectiveReasoningOption(qwen), QString("off"));
+    }
+    for (const auto& other : {Configuration{.baseUrl = "https://example.com/v1", .model = "qwen3.8-flash"}, Configuration{.baseUrl = "https://aliyuncs.com.example.com/v1", .model = "qwen3.8-flash"},
+                              Configuration{.baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1", .model = "qwen-other"}})
+        QVERIFY(!QJsonDocument::fromJson(AiService::requestBody(other, messages)).object().contains("enable_thinking"));
     QVERIFY(AiService::reasoningEfforts({.baseUrl = "https://example.com/v1", .model = "model"}).isEmpty());
     const auto content = QJsonDocument::fromJson(TestHttpServer::success(QString::fromUtf8("你好 😀"))).object().value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
     auto event = [](const QJsonObject& delta, const QJsonValue& finish = QJsonValue(QJsonValue::Null)) {

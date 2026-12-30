@@ -14,7 +14,7 @@ class QNetworkReply;
 namespace ai {
 // thinking: allow extended reasoning. Requests marked boundedThinking use a capped
 // attempt on MiMo endpoints. Otherwise MiMo and DeepSeek disable thinking, while
-// GLM Flash and Kimi Flash use the selected effort (always enabled).
+// GLM Flash and Kimi Flash use the selected effort (always enabled) and Qwen Flash never thinks.
 // Not stored; only the measurement tools set it.
 struct Configuration { QString baseUrl; QString model; QString apiKey; bool thinking = false; QString reasoningEffort = "low"; };
 struct Request {

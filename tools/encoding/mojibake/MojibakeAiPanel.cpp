@@ -173,7 +173,7 @@ void MojibakeAiPanel::showModelAdvice(QWidget* parent) {
     };
     for (const auto& line : {
              tr("Stronger models usually restore more. Models of the ChatGPT, Claude or Gemini class usually do better than the ones below, at a higher price."),
-             tr("Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more."),
+             tr("Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more. Qwen flash did better without reasoning, so the app turns it off there."),
              tr("Some lightweight models think without ever answering. Turn reasoning down or off then, or use another model."),
              tr("A character that lost all its bytes is a guess with any model. Check those yourself; how confident the model says it is does not tell you much.")})
         add(QStringLiteral("•  ") + line, ui::kBodySize, ui::Tone::Primary)->setTextFormat(Qt::PlainText);
@@ -182,6 +182,7 @@ void MojibakeAiPanel::showModelAdvice(QWidget* parent) {
         {tr("Model"), tr("Correct"), tr("Lost, now correct"), tr("Time"), tr("Cost"), tr("Verdict")},
         {QStringLiteral("kimi-k3.2-flash"), "58%", "23%", tr("%1 s").arg(19), "¥0.02", tr("First choice")},
         {QStringLiteral("deepseek-flash"), "57%", "22%", tr("%1 min").arg(3), "¥0.15", tr("As good, but slower")},
+        {QStringLiteral("qwen3.8-flash"), "56%", "19%", tr("%1 s").arg(32), "¥0.01", tr("Good, and cheap")},
         {QStringLiteral("mimo-v2.6-flash"), "48%", "9%", tr("%1 s").arg(86), "¥0.01", tr("Not recommended")},
         {tr("Without AI"), "43%", "0%", "–", "–", {}}};
     QString html = QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"5\">");
@@ -193,7 +194,7 @@ void MojibakeAiPanel::showModelAdvice(QWidget* parent) {
     auto* table = add(html + QStringLiteral("</table>"), ui::kBodySize, ui::Tone::Primary);
     table->setObjectName("aiModelAdviceTable");
     table->setTextFormat(Qt::RichText);
-    add(tr("Averages per article: six Chinese articles of about %1 characters, three runs each, December 2026. Kimi and DeepSeek with low reasoning, MiMo with reasoning off. Requests one after another; the app sends three at a time. DeepSeek costs twice as much at peak hours. Your text may turn out differently.").arg(3800),
+    add(tr("Averages per article: six Chinese articles of about %1 characters, three runs each, December 2026. Kimi and DeepSeek with low reasoning, Qwen and MiMo with reasoning off. Requests one after another; the app sends three at a time. DeepSeek costs twice as much at peak hours. Your text may turn out differently.").arg(3800),
         ui::kNoteSize, ui::Tone::Secondary)->setTextFormat(Qt::PlainText);
     layout->addLayout(dialogButtons(&dialog, nullptr, MojibakePage::tr("Close")));
     dialog.resize(640, layout->totalHeightForWidth(640));  // wrapped lines: the size hint is for another width

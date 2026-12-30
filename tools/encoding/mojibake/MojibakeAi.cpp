@@ -601,6 +601,11 @@ QString MojibakeAi::modelExpectation(const ai::Configuration& config, const Refi
         if (reasoning == QLatin1String("max")) return tr("Expected result: this model has not been measured with maximum reasoning.");
         return tr("Expected result: in our December 2026 tests this model restored about 9–58% of fully lost characters, depending on the text: most on technical writing, least on fiction.");
     }
+    if (model == QLatin1String("qwen3.8-flash") && !reasoning.isEmpty()) {
+        if (mode != RefinementMode::WholeSection)
+            return tr("Expected result: the current version of this model has only been measured with whole-section alignment.");
+        return tr("Expected result: in our December 2026 tests this model restored about 9–42% of fully lost characters, depending on the text: most on technical writing, least on fiction. Kimi flash restored a little more.");
+    }
     if (model == QLatin1String("mimo-v2.6-flash"))
         return tr("Expected result: in our December 2026 tests with reasoning off, this model restored about 1–32% of fully lost characters, depending on the text, clearly less than deepseek-flash and Kimi flash. A stronger reasoning model is a better choice here.");
     if (model == QLatin1String("mimo-v2.6-pro"))

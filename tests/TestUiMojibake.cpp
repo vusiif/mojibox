@@ -1067,6 +1067,7 @@ void TestUi::lossyRecoveryWorkflow()
         QVERIFY(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-flash", true, Mode::WholeSection).contains(QString::fromUtf8("1–32%")));
         QVERIFY(expect("https://api.moonshot.cn/v1", "kimi-k3.2-flash", false, Mode::WholeSection).contains(QString::fromUtf8("9–58%")));
         QVERIFY(expect("https://api.moonshot.cn/v1", "kimi-k3.2-flash", false, Mode::WholeSection, "max").contains(QString::fromUtf8("尚未")));
+        QVERIFY(expect("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", false, Mode::WholeSection).contains(QString::fromUtf8("9–42%")));
         QVERIFY(expect("https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", false, Mode::WholeSection).contains(QString::fromUtf8("输出上限")));
         const auto unmeasured = expect("https://example.com/v1", "unknown", false, Mode::WholeSection);
         QVERIFY(unmeasured.contains(QString::fromUtf8("尚未实测")));
@@ -1091,7 +1092,7 @@ void TestUi::lossyRecoveryWorkflow()
             if (!dialog) dialog = page.findChild<QDialog*>("aiModelAdvice");
             if (!dialog) return;
             const auto* table = dialog->findChild<QLabel*>("aiModelAdviceTable");
-            seen = table && table->text().contains("kimi-k3.2-flash") && table->text().contains(QString::fromUtf8("首选"));
+            seen = table && table->text().contains("kimi-k3.2-flash") && table->text().contains("qwen3.8-flash") && table->text().contains(QString::fromUtf8("首选"));
             for (const auto* l : dialog->findChildren<QLabel*>()) seen = seen && l->height() >= l->heightForWidth(l->width());  // not cut off
             testui::saveUiShot(dialog, "ai-model-advice.png");
             dialog->reject();

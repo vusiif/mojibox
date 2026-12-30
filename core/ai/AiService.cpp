@@ -125,6 +125,12 @@ bool kimiFlash(const Configuration& c) {
     const auto host = QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().toLower();
     return (host == "api.moonshot.cn" || host == "api.moonshot.ai") && c.model.trimmed().compare("kimi-k3.2-flash", Qt::CaseInsensitive) == 0;
 }
+// Reasons unless told otherwise. In our tests that took minutes, often ended without an answer and
+// restored less, so it is always switched off and no choice is offered.
+bool qwenFlash(const Configuration& c) {
+    return QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().endsWith(".aliyuncs.com", Qt::CaseInsensitive) &&
+           c.model.trimmed().compare("qwen3.8-flash", Qt::CaseInsensitive) == 0;
+}
 std::optional<Reply> parseReplyObject(const QJsonObject& outer, const bool allowOutputLimited) {
     if (outer.contains("error")) return {};
     const auto choices = outer.value("choices").toArray();
@@ -346,6 +352,7 @@ QString AiService::effectiveReasoningOption(const Configuration& c) {
         return QStringList{"low", "high", "max"}.contains(c.reasoningEffort) ? c.reasoningEffort : QStringLiteral("high");
     }
     if (mimo(c)) return c.thinking ? QStringLiteral("on") : QStringLiteral("off");
+    if (qwenFlash(c)) return QStringLiteral("off");
     return {};
 }
 Configuration AiService::withReasoningOption(Configuration c, const QString& option) {
@@ -390,6 +397,10 @@ QByteArray AiService::requestBody(const Configuration& c, const QJsonArray& mess
         }
     }
     if (kimiFlash(c)) body.insert("reasoning_effort", effectiveReasoningOption(c));
+    if (qwenFlash(c)) {
+        body.insert("enable_thinking", false);
+        body.insert("response_format", QJsonObject{{"type", "json_object"}});
+    }
     // Only a verified endpoint/model gets provider-specific controls. GLM 5.3
     // Flash cannot disable thinking; use its documented low effort for the
     // normal path instead of silently inheriting the max default.

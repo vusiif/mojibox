@@ -1645,6 +1645,10 @@
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>Expected result: in our December 2026 tests this model restored about 9–42% of fully lost characters, depending on the text: most on technical writing, least on fiction. Kimi flash restored a little more.</source>
+            <translation>效果預期：2026 年 12 月實測中，該模型補對約 9–42% 的全遺失字，視文字而定：技術類最高，小說最低。kimi-k3.2-flash 補對得稍多一些。</translation>
+        </message>
+        <message>
             <source>Expected result: this model has not been measured with maximum reasoning.</source>
             <translation>效果預期：該模型尚未用「最高」思考強度實測過。</translation>
         </message>
@@ -4191,8 +4195,8 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <translation>模型越強，通常修得越好。ChatGPT、Claude、Gemini 這一檔的模型一般比下表幾款更好，但也更貴。</translation>
         </message>
         <message>
-            <source>Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more.</source>
-            <translation>思考強度先選「低」。在 deepseek-flash 上，開「低」比不思考修得好；在 Kimi 上，更高的強度並沒有修得更多，反而更慢、更貴。</translation>
+            <source>Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more. Qwen flash did better without reasoning, so the app turns it off there.</source>
+            <translation>思考強度先選「低」。在 deepseek-flash 上，開「低」比不思考修得好；在 Kimi 上，更高的強度並沒有修得更多，反而更慢、更貴。千問 flash 反而是不思考修得更好，所以軟體會自動替它關掉思考。</translation>
         </message>
         <message>
             <source>Some lightweight models think without ever answering. Turn reasoning down or off then, or use another model.</source>
@@ -4243,6 +4247,10 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <translation>首選</translation>
         </message>
         <message>
+            <source>Good, and cheap</source>
+            <translation>不錯，而且便宜</translation>
+        </message>
+        <message>
             <source>As good, but slower</source>
             <translation>效果相當，但更慢</translation>
         </message>
@@ -4255,8 +4263,8 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <translation>不用 AI</translation>
         </message>
         <message>
-            <source>Averages per article: six Chinese articles of about %1 characters, three runs each, December 2026. Kimi and DeepSeek with low reasoning, MiMo with reasoning off. Requests one after another; the app sends three at a time. DeepSeek costs twice as much at peak hours. Your text may turn out differently.</source>
-            <translation>數字是每篇的平均值：2026 年 12 月用 6 篇中文文章測試，每篇約 %1 字，各跑 3 次。Kimi 和 DeepSeek 用「低」思考強度，MiMo 關閉思考。用時按逐個請求累計，軟體會同時發 3 個，實際更快。DeepSeek 尖峰時段價格加倍。換一篇文字，結果可能不同。</translation>
+            <source>Averages per article: six Chinese articles of about %1 characters, three runs each, December 2026. Kimi and DeepSeek with low reasoning, Qwen and MiMo with reasoning off. Requests one after another; the app sends three at a time. DeepSeek costs twice as much at peak hours. Your text may turn out differently.</source>
+            <translation>數字是每篇的平均值：2026 年 12 月用 6 篇中文文章測試，每篇約 %1 字，各跑 3 次。Kimi 和 DeepSeek 用「低」思考強度，千問和 MiMo 關閉思考。用時按逐個請求累計，軟體會同時發 3 個，實際更快。DeepSeek 尖峰時段價格加倍。換一篇文字，結果可能不同。</translation>
         </message>
         <message>
             <source>Reasoning: %1 (recommended)</source>
