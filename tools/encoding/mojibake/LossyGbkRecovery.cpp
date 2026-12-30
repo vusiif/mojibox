@@ -505,13 +505,45 @@ void LossyRecovery::count() {
 bool LossyGbkRecovery::modelAvailable() { return tables().model; }
 bool LossyGbkRecovery::applicable(const QString& damaged) {
     qsizetype replacement = 0, debris = 0, cjk = 0;
-    for (auto c : damaged) {
-        if (const auto u = c.unicode(); u == 0xfffd) ++replacement;
-        else if (u >= 0x80 && u < 0x800) ++debris;
-        else if (u >= 0x3000 && u <= 0x9fff) ++cjk;
+    // Bytes of the current run of non-ASCII text; every replacement mark stands for at least one.
+    qsizetype runBytes = 0;
+    qsizetype strayTrails = 0, plainLetters = 0;
+    qsizetype wordSpaces = 0, survivors = 0, chineseLeads = 0, asciiStops = 0;
+    const qsizetype n = damaged.size();
+    const auto nonAsciiAt = [&](const qsizetype i) { return i >= 0 && i < n && damaged[i].unicode() >= 0x80; };
+    for (qsizetype i = 0; i < n; ++i) {
+        const auto u = damaged[i].unicode();
+        if (u >= 0x80) {
+            if (u == 0xfffd) ++replacement;
+            else if (u < 0x800) {
+                ++debris;
+                ++survivors;
+                // Two bytes that survived as one character. Hangul uses lead bytes B0..C8 only, so
+                // C9..DF at the start of a run, or before a byte that cannot be a lead, is not Korean.
+                const int first = 0xc0 | (u >> 6), second = 0x80 | (u & 0x3f);
+                if (first >= 0xc9 && (runBytes == 0 || second <= 0xaf)) ++chineseLeads;
+            } else if (u >= 0x3000 && u <= 0x9fff) ++cjk;
+            runBytes += u == 0xfffd ? 1 : u < 0x800 ? 2 : damaged[i].isSurrogate() ? 2 : 3;
+            continue;
+        }
+        const bool left = nonAsciiAt(i - 1), right = nonAsciiAt(i + 1);
+        const bool lineEnd = i + 1 == n || damaged[i + 1] == '\n' || damaged[i + 1] == '\r';
+        if (u >= 0x40 && u <= 0x7e && left && (right || lineEnd)) {
+            // Common GBK characters are two high bytes, so a letter in Chinese text follows an even
+            // number of them. After an odd number it is the second byte of a Big5 or Shift-JIS character.
+            ++(runBytes % 2 ? strayTrails : plainLetters);
+        } else if (u == ' ' && left && right) ++wordSpaces;
+        else if ((u == '.' || u == ',' || u == '!' || u == '?') && left) ++asciiStops;
+        runBytes = 0;
     }
     // A stray replacement character inside ordinary Chinese text is a hole, not this pattern.
-    return replacement >= 4 && replacement * 8 >= damaged.size() && debris > cjk;
+    if (!(replacement >= 4 && replacement * 8 >= n && debris > cjk)) return false;
+    const qsizetype tokens = replacement + debris;
+    if (strayTrails >= 2 && strayTrails > plainLetters && strayTrails * 16 >= tokens) return false;
+    // Spaces alone do not mean Korean: poems, name lists and tables have them too. Short texts
+    // without evidence either way stay possible.
+    if (wordSpaces >= 2 && wordSpaces * 16 >= tokens && chineseLeads == 0 && (asciiStops > 0 || survivors >= 12)) return false;
+    return true;
 }
 namespace { QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel); }
 LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellation& cancel, const std::function<void(double)>& progress) {

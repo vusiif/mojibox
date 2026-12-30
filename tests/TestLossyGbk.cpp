@@ -40,6 +40,7 @@ private slots:
     void decoderFollowsMaximalSubparts();
     void modelLoads();
     void detectsPattern();
+    void spacedAndLetteredChineseIsRebuilt();
     void recoversProse();
     void recoversEssay();
     void guideIsVerified();
@@ -80,11 +81,47 @@ void TestLossyGbk::decoderFollowsMaximalSubparts() {
     QVERIFY(LossyGbkRecovery::lossyUtf8(bytes) != QString(utf8(bytes)));
 }
 void TestLossyGbk::modelLoads() { QVERIFY(LossyGbkRecovery::modelAvailable()); }
+void TestLossyGbk::spacedAndLetteredChineseIsRebuilt() {
+    // Spaces and single letters between damaged runs also occur in Chinese, not only in Korean and Big5.
+    for (const char* text : {"张三 李四 王五 赵六 钱七 孙八", "雨停了 街灯亮了 你还没回来", "姓名 性别 年龄 电话 住址",
+                             "日期 项目 金额 备注\n周一 午饭 二十 现金\n周二 打车 三十 微信", "红豆 绿豆 黄豆 黑豆 各半斤",
+                             "买了A股和B股，又卖掉了C轮的份额。", "第一题选A，第二题选B，第三题选D。", "从A点走到B点，再从B点走到C点。",
+                             "他穿着T恤去K歌，唱了一首P过的歌。"}) {
+        const auto truth = QString::fromUtf8(text);
+        for (const auto mode : {Utf8Replacement::MaximalSubpart, Utf8Replacement::PerByte}) {
+            const auto damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), mode);
+            QVERIFY2(LossyGbkRecovery::applicable(damaged), text);
+            const auto result = MojibakeAnalyzer::analyze(damaged);
+            QVERIFY2(result.likelyMojibake && result.possibleLoss, text);
+            // AI refinement starts from this reconstruction.
+            QVERIFY2(result.candidates.first().lossy != nullptr, text);
+        }
+    }
+}
 void TestLossyGbk::detectsPattern() {
     QVERIFY(LossyGbkRecovery::applicable(damage(readFixture("lossy_gbk_prose.txt"))));
     QVERIFY(!LossyGbkRecovery::applicable("正常的中文文本。"));
     QVERIFY(!LossyGbkRecovery::applicable("请小组负责人在群内汇报，方便指导�师掌握情况�祝顺利"));
     QVERIFY(!LossyGbkRecovery::applicable("café naïve Straße"));
+    QVERIFY(LossyGbkRecovery::applicable(damage(readFixture("lossy_gbk_essay.txt"))));
+    // Big5, Shift-JIS, and EUC-KR read as UTF-8 must not be misclassified as GBK.
+    auto encodeAs = [](const QString& text, const char* codec) -> QByteArray {
+        QStringEncoder enc(codec, QStringConverter::Flag::Stateless);
+        return enc(text);
+    };
+    const QString big5Damaged = LossyGbkRecovery::lossyUtf8(encodeAs(
+        QString::fromUtf8("明天早上八點開會，記得帶上電腦。這份報告需要在週五之前提交給經理審核。"), "Big5"));
+    const QString sjisDamaged = LossyGbkRecovery::lossyUtf8(encodeAs(
+        QString::fromUtf8("明日の会議は午前十時から始まります。しばらくしてからもう一度お試しください。"), "Shift_JIS"));
+    const QString euckrDamaged = LossyGbkRecovery::lossyUtf8(encodeAs(
+        QString::fromUtf8("잠시 후에 다시 시도해 주세요. 내일 회의는 오전 열 시에 시작합니다."), "windows-949"));
+    for (const QString& nonGbk : {big5Damaged, sjisDamaged, euckrDamaged}) {
+        QVERIFY(!LossyGbkRecovery::applicable(nonGbk));
+        const auto res = MojibakeAnalyzer::analyze(nonGbk);
+        QVERIFY(res.possibleLoss);
+        QVERIFY(!res.likelyMojibake);
+        QVERIFY(!res.candidates.first().lossy);
+    }
 }
 void TestLossyGbk::recoversProse() {
     const auto truth = readFixture("lossy_gbk_prose.txt");

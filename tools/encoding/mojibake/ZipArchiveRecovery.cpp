@@ -136,13 +136,13 @@ double scoreSegmentCandidate(const QString& decoded, const bool directory, const
             ++cjkTotal;
             if ((enc == Encoding::Gbk || enc == Encoding::Gb18030) && !sets.gb2312.contains(u)) bad += 1.5;
             else if (enc == Encoding::Big5 && !sets.big5.contains(u)) bad += 1.5;
-            else if (enc == Encoding::ShiftJis && !sets.jis.contains(u)) bad += 1.5;
+            else if ((enc == Encoding::ShiftJis || enc == Encoding::EucJp) && !sets.jis.contains(u)) bad += 1.5;
             else if (enc == Encoding::EucKr) bad += 1.0;
         }
     }
 
     double bonus = 0.0;
-    if (enc == Encoding::ShiftJis) {
+    if (enc == Encoding::ShiftJis || enc == Encoding::EucJp) {
         bonus += 4.0 * std::min(kanaCount, 6);
         bonus += 1.0 * std::min(jpPunctCount, 3);
     } else if (enc == Encoding::EucKr) {
@@ -152,6 +152,11 @@ double scoreSegmentCandidate(const QString& decoded, const bool directory, const
     } else if (enc == Encoding::Windows1252 || enc == Encoding::Latin1) {
         bad += 2.0 * westernDebris;
         if (nonAsciiCount >= 2 && nonAsciiCount * 2 >= stem.size()) bad += 1.5;
+    } else if (enc == Encoding::Windows1251 || enc == Encoding::Koi8R || enc == Encoding::Cp866) {
+        int ruCyr = 0;
+        for (const char32_t u : ucs)
+            if ((u >= 0x0410 && u <= 0x044f) || u == 0x0401 || u == 0x0451) ++ruCyr;
+        if (ruCyr >= 3 && bad <= 0.5) bonus += 3.0;
     } else if (enc == Encoding::Utf8 && bad == 0.0 && (cjkTotal > 0 || kanaCount > 0 || hangulCount > 0 || nonAsciiCount >= 2)) {
         bonus += 4.0;
     }
@@ -160,7 +165,8 @@ double scoreSegmentCandidate(const QString& decoded, const bool directory, const
     double value = 100.0 / (1.0 + 3.5 * bad / len);
     if (enc == Encoding::Utf8) {
         // Prefer strict non-ASCII UTF-8 over coincidental legacy matches.
-    } else if (enc == Encoding::Windows1252 || enc == Encoding::Latin1) {
+    } else if (enc == Encoding::Windows1252 || enc == Encoding::Latin1 ||
+               enc == Encoding::Windows1251 || enc == Encoding::Koi8R || enc == Encoding::Cp866) {
         value -= (enc == Encoding::Windows1252 ? 10.0 : 12.0);
     } else {
         value -= 6.0 + CandidateScorer::legacyPrior(enc);
@@ -172,9 +178,11 @@ double scoreSegmentCandidate(const QString& decoded, const bool directory, const
 QList<ZipNameCandidate> detectSegmentCandidates(const QByteArray& rawSegment, const bool directory) {
     QList<ZipNameCandidate> list;
     const QList<Encoding> supported = EncodingConverter::supported(false);
-    const std::array<Encoding, 8> order{
+    const std::array<Encoding, 12> order{
         Encoding::Utf8, Encoding::Gbk, Encoding::ShiftJis, Encoding::Big5,
-        Encoding::EucKr, Encoding::Gb18030, Encoding::Windows1252, Encoding::Latin1
+        Encoding::EucKr, Encoding::EucJp, Encoding::Gb18030,
+        Encoding::Windows1252, Encoding::Latin1,
+        Encoding::Windows1251, Encoding::Koi8R, Encoding::Cp866
     };
     bool gbkSucceeded = false;
     bool cp1252Succeeded = false;
@@ -184,6 +192,17 @@ QList<ZipNameCandidate> detectSegmentCandidates(const QByteArray& rawSegment, co
         if (enc == Encoding::Gb18030 && gbkSucceeded) continue;
         const auto decoded = EncodingConverter::decode(rawSegment, enc);
         if (!decoded) continue;
+        if (enc == Encoding::EucJp && std::ranges::none_of(decoded->toUcs4(), isKana)) continue;
+        if (enc == Encoding::Windows1251 || enc == Encoding::Koi8R || enc == Encoding::Cp866) {
+            int ruLo = 0, ruUp = 0, badSym = 0;
+            for (const QChar c : *decoded) {
+                const auto u = c.unicode();
+                if ((u >= 0x0430 && u <= 0x044f) || u == 0x0451) ++ruLo;
+                else if ((u >= 0x0410 && u <= 0x042f) || u == 0x0401) ++ruUp;
+                else if ((u >= 0x2500 && u <= 0x259f) || (u >= 0x00a1 && u <= 0x00bf) || u == 0x00ad) ++badSym;
+            }
+            if (ruLo + ruUp < 3 || badSym > 0 || (ruLo > 0 && ruUp > ruLo)) continue;
+        }
         if (enc == Encoding::Gbk) gbkSucceeded = true;
         if (enc == Encoding::Windows1252) {
             cp1252Succeeded = true;

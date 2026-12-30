@@ -75,12 +75,17 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
 
     m_options = new ui::MoreOptions(content);
     auto* box = m_options->box();
+    const auto populateEncodings = [](QComboBox* combo) {
+        const auto all = EncodingConverter::supported();
+        for (const auto e : all) if (!EncodingConverter::isExtended(e)) combo->addItem(EncodingConverter::name(e), static_cast<int>(e));
+        for (const auto e : all) if (EncodingConverter::isExtended(e)) combo->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    };
     m_sourceLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, box);
     m_source = new ElaComboBox(box); m_source->setObjectName("fileRecoverySource"); m_source->addItem({}, -1);
-    for (auto e : EncodingConverter::supported()) m_source->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    populateEncodings(m_source);
     m_outputLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, box);
     m_output = new ElaComboBox(box); m_output->setObjectName("fileRecoveryOutputEncoding");
-    for (auto e : EncodingConverter::supported()) m_output->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    populateEncodings(m_output);
     m_newlineLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, box);
     m_newlines = new ElaComboBox(box); m_newlines->setObjectName("fileRecoveryNewlines");
     for (int i = 0; i < 3; ++i) m_newlines->addItem({}, i);

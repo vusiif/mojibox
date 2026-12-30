@@ -5,6 +5,12 @@
 #include <QJsonObject>
 #include <QElapsedTimer>
 #include <QStringConverter>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include "MojibakeAnalyzer.h"
 #include "CandidateGenerator.h"
 #include "CandidateScorer.h"
@@ -30,6 +36,15 @@ private slots:
     void mixedLineTextRepair();
     void htmlAndJsonEscapeRecovery();
     void escapeFalsePositiveGuards();
+    void windowsLossMarkersAndSpecialBytes();
+    void partialLegacyDoubleByteRecovery();
+    void duplicateCodesAndCp949();
+    void koreanRankingAndSpacedChineseGuard();
+    void extendedCodecsRecovery();
+    void koi8rDetectionAndCyrillicGuards();
+    void russianUtf8AsEastAsianCodecs();
+    void big5AsEucKrBeatsLatin1Salad();
+    void acronymsAndUnitsStayUnchanged();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -260,7 +275,7 @@ void TestMojibake::damagedUtf8AsEastAsianLegacy() {
     const QList<Case> cases{
         {"Big5", QString::fromUtf8("繁體中文編碼測試段落，驗證局部恢復與殘存位元組回補。"), QString::fromUtf8("編碼測試"), 45},
         {"Shift_JIS", QString::fromUtf8("日本語の文字化け修復テスト文章です。失われたバイトも復元します。"), QString::fromUtf8("文章です。"), 70},
-        {"EUC-KR", QString::fromUtf8("한국어 인코딩 복구 테스트 문장입니다. 손상된 부분을 확인합니다."), QString::fromUtf8("복구"), 30},
+        {"windows-949", QString::fromUtf8("한국어 인코딩 복구 테스트 문장입니다. 손상된 부분을 확인합니다."), QString::fromUtf8("복구"), 30},
     };
     for (const auto& c : cases) {
         QStringDecoder dec(c.codec, QStringConverter::Flag::Stateless);
@@ -403,6 +418,354 @@ void TestMojibake::escapeFalsePositiveGuards() {
         QVERIFY(res.likelyMojibake);
         QCOMPARE(res.candidates.first().text, QStringLiteral("&lt;script&gt;"));
     }
+}
+void TestMojibake::windowsLossMarkersAndSpecialBytes() {
+    // 1. UTF-8 read by Windows CP932: '・' (U+30FB) loss marker + U+0080 single byte ('开' = E5 BC 80).
+    {
+        const QString garbled = QString::fromUtf8("譏主､ｩ譌ｩ荳雁・轤ｹ蠑") + QChar(0x0080)
+                              + QString::fromUtf8("莨夲ｼ瑚ｮｰ蠕怜ｸｦ荳顔鳩閼代") + QChar(0x0080)
+                              + QString::fromUtf8("・");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        QCOMPARE(res.confidence, Confidence::Unknown);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY(std::ranges::any_of(top.path, [](const Transformation& t) { return t.partial; }));
+        QVERIFY2(top.text.contains(QString::fromUtf8("明天早上")), qPrintable(top.text));
+        QVERIFY2(top.text.contains(QString::fromUtf8("开会，记得带上电脑")), qPrintable(top.text));
+        QVERIFY2(!top.text.endsWith('E'), qPrintable(top.text));
+    }
+    // 2. Same input after copy/paste strips invisible U+0080 control characters: surviving characters still recover.
+    {
+        const QString stripped = QString::fromUtf8("譏主､ｩ譌ｩ荳雁・轤ｹ蠑莨夲ｼ瑚ｮｰ蠕怜ｸｦ荳顔鳩閼代・");
+        const auto res = MojibakeAnalyzer::analyze(stripped);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("明天早上")), qPrintable(res.candidates.first().text));
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("记得带上电脑")), qPrintable(res.candidates.first().text));
+    }
+    // 3. UTF-8 read by Windows CP950 (Big5): '?' loss markers + PUA + U+0080.
+    {
+        const QString garbled = QStringLiteral("?") + QChar(0xe394) + QString::fromUtf8("予?拐??恍??")
+                              + QChar(0xf55e) + QString::fromUtf8("?嚗") + QChar(0xf5fd)
+                              + QString::fromUtf8("?敺") + QChar(0xe919) + QString::fromUtf8("葆銝")
+                              + QChar(0xf4c4) + QChar(0xeb63) + QString::fromUtf8("?艾")
+                              + QChar(0x0080) + QStringLiteral("?");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        QVERIFY(!res.candidates.first().reversible);
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("天")), qPrintable(res.candidates.first().text));
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("得帶上電")), qPrintable(res.candidates.first().text));
+    }
+    // 4. Clean text containing '?', '??', '・', halfwidth kana, Japanese, Korean, Russian must stay untouched.
+    for (const auto& clean : {
+             QString::fromUtf8("ファイル・フォルダの設定を確認しますか?"),
+             QString::fromUtf8("システム・アップデート完了"),
+             QString::fromUtf8("真的吗?? 这也太离谱了吧?"),
+             QString::fromUtf8("テスト・ページ (Test?)"),
+             QString::fromUtf8("ﾌｧｲﾙ名を確認?"),
+             QString::fromUtf8("Привет, как дела? Всё хорошо!"),
+             QString::fromUtf8("내일 회의는 몇 시에 시작하나요?"),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
+    }
+}
+void TestMojibake::partialLegacyDoubleByteRecovery() {
+    // 1. GBK read by Windows CP932 with '・' loss marker (misaligned double-byte stream).
+    {
+        const QString garbled = QString::fromUtf8("ﾃ") + QChar(0xe5af)
+                              + QString::fromUtf8("・酲ﾏｰﾋｵ譱ｪｻ皀ｬｼﾇｵﾃｴ") + QChar(0xe668)
+                              + QString::fromUtf8("ﾏｵ酘ﾔ｡｣");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY(std::ranges::any_of(top.path, [](const Transformation& t) { return t.partial && t.decodeAs == Encoding::Gbk; }));
+        QVERIFY2(top.text.contains(QString::fromUtf8("上八点开会，记得带上电脑。")), qPrintable(top.text));
+        QVERIFY2(!top.text.contains(QChar('E')), qPrintable(top.text));
+    }
+    // 2. Shift-JIS read by browser Big5 decoder with U+FFFD loss marker.
+    {
+        const QString garbled = QString() + QChar(0xe855) + QChar(0xe6ba) + QChar(0xefbf) + QChar(0xf42d)
+                              + QChar(0xf4fd) + QChar(0xefc0) + QChar(0xf5f4) + QChar(0xe4f7) + QChar(0xe3ca)
+                              + QChar(0xfffd) + QChar(0xef9c) + QChar(0xefda) + QChar(0xe33f) + QChar(0xefcf)
+                              + QChar(0xefdb) + QChar(0xefcf) + QChar(0xefaa) + QChar(0xeeba);
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY(std::ranges::any_of(top.path, [](const Transformation& t) { return t.partial && t.decodeAs == Encoding::ShiftJis; }));
+        QVERIFY2(top.text.contains(QString::fromUtf8("明日の会議は午前十")), qPrintable(top.text));
+        QVERIFY2(top.text.contains(QString::fromUtf8("から始まります。")), qPrintable(top.text));
+    }
+    // 3. Big5 read by Shift-JIS with '・' loss marker.
+    {
+        const QString garbled = QString::fromUtf8("･ｿｦbｸ・J｡Aｽﾐｵyｭﾔ｡K｡K");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY(res.possibleLoss);
+        const auto& top = res.candidates.first();
+        QVERIFY(!top.reversible);
+        QVERIFY2(top.text.contains(QString::fromUtf8("正在")), qPrintable(top.text));
+        QVERIFY2(top.text.contains(QString::fromUtf8("，請稍候……")), qPrintable(top.text));
+    }
+}
+void TestMojibake::duplicateCodesAndCp949() {
+    // 1. EUC-KR uses CP949 (windows-949): extended Hangul 0x81 0x41 -> U+AC02 ('갂') round-trips cleanly.
+    {
+        const QByteArray cp949Bytes = QByteArray::fromHex("8141");
+        const auto decoded = EncodingConverter::decode(cp949Bytes, Encoding::EucKr);
+        QVERIFY(decoded.has_value());
+        QCOMPARE(*decoded, QString(QChar(0xac02)));
+        const auto encoded = EncodingConverter::encode(*decoded, Encoding::EucKr);
+        QVERIFY(encoded.has_value());
+        QCOMPARE(*encoded, cp949Bytes);
+    }
+    // 2. Shift-JIS (CP932) duplicate codes (EDxx / EExx / FAxx / 87xx) must not silently corrupt text.
+    //    Build garbled text by decoding original bytes with Shift_JIS (preserving EDxx -> duplicate char).
+    auto decodeRaw = [](const QByteArray& bytes, const char* codec) {
+        QStringDecoder dec(codec, QStringConverter::Flag::Stateless);
+        return dec(bytes);
+    };
+    const QList<std::pair<QString, Encoding>> dupCases{
+        {QString::fromUtf8("这份报告需要在周五之前提交给经理审核。"), Encoding::Gbk},
+        {QString::fromUtf8("春节期间高铁票非常紧张，最好提前一个月预订。"), Encoding::Gbk},
+        {QString::fromUtf8("印表機沒紙了，麻煩幫忙加一下。"), Encoding::Big5},
+    };
+    for (const auto& [truth, srcEnc] : dupCases) {
+        const auto raw = EncodingConverter::encode(truth, srcEnc);
+        QVERIFY2(raw.has_value(), qPrintable(truth));
+        const QString garbled = decodeRaw(*raw, "Shift_JIS");
+        QVERIFY2(!garbled.contains(QChar(0xfffd)), qPrintable(truth));
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth));
+        QCOMPARE(res.candidates.first().text, truth);
+        // Non-canonical duplicate byte resolution must not claim strict reversibility.
+        QVERIFY2(!res.candidates.first().reversible, qPrintable(truth));
+    }
+    // 2b. Combined loss (U+001A) + CP932 duplicate code ('项目' vs '消嗫') in partialLegacy.
+    {
+        const QString truth = QString::fromUtf8("项目进度比预期慢了一周，需要调整计划。");
+        const auto raw = EncodingConverter::encode(truth, Encoding::Gbk);
+        QVERIFY(raw.has_value());
+        const QString garbled = decodeRaw(*raw, "Shift_JIS");
+        const auto res = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY(res.likelyMojibake);
+        QVERIFY2(res.candidates.first().text.contains(QString::fromUtf8("项目进度比预期")), qPrintable(res.candidates.first().text));
+        QVERIFY2(!res.candidates.first().text.contains(QString::fromUtf8("消嗫")), qPrintable(res.candidates.first().text));
+        QVERIFY(!res.candidates.first().reversible);
+    }
+    // 3. Normal EncodingConverter::encode output for standard file saving remains canonical.
+    {
+        const auto sjisApprox = EncodingConverter::encode(QString(QChar(0x2252)), Encoding::ShiftJis); // ≒
+        QVERIFY(sjisApprox.has_value());
+        QCOMPARE(*sjisApprox, QByteArray::fromHex("81e0"));
+    }
+}
+void TestMojibake::koreanRankingAndSpacedChineseGuard() {
+    // 1. Spaced Korean read as GBK must rank the original Korean first.
+    for (const auto& truth : {
+             QString::fromUtf8("잠시 후에 다시 시도해 주세요."),
+             QString::fromUtf8("내일 회의는 오전 열 시에 시작합니다."),
+             QString::fromUtf8("인쇄가 완료되었습니다."),
+             QString::fromUtf8("파일을 저장했습니다."),
+         }) {
+        const auto raw = EncodingConverter::encode(truth, Encoding::EucKr);
+        QVERIFY(raw.has_value());
+        const auto garbled = EncodingConverter::decode(*raw, Encoding::Gbk);
+        QVERIFY(garbled.has_value());
+        const auto res = MojibakeAnalyzer::analyze(*garbled);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth));
+        QCOMPARE(res.candidates.first().text, truth);
+    }
+    // 2. Korean read as Big5 (including single-word greetings) must rank Korean over pseudo-GBK hanzi.
+    for (const auto& truth : {QString::fromUtf8("안녕하세요"), QString::fromUtf8("감사합니다")}) {
+        const auto raw = EncodingConverter::encode(truth, Encoding::EucKr);
+        QVERIFY(raw.has_value());
+        const auto garbled = EncodingConverter::decode(*raw, Encoding::Big5);
+        QVERIFY(garbled.has_value());
+        const auto res = MojibakeAnalyzer::analyze(*garbled);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth));
+        QCOMPARE(res.candidates.first().text, truth);
+    }
+    // 3. Genuine spaced Chinese must never be misrepaired into random Hangul.
+    for (const auto& clean : {
+             QString::fromUtf8("北京 上海 广州 深圳"),
+             QString::fromUtf8("第一章 引言 第二章 概述"),
+             QString::fromUtf8("你好 世界 明天 见"),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
+    }
+}
+void TestMojibake::extendedCodecsRecovery() {
+    auto garble = [](const QString& truth, const Encoding src, const Encoding wrong) -> QString {
+        const auto bytes = EncodingConverter::encode(truth, src);
+        if (!bytes) return {};
+        QStringDecoder dec(wrong == Encoding::Latin1 ? "ISO-8859-1"
+            : wrong == Encoding::ShiftJis ? "Shift_JIS"
+            : wrong == Encoding::EucKr ? "windows-949"
+            : wrong == Encoding::EucJp ? "EUC-JP"
+            : wrong == Encoding::Windows1251 ? "windows-1251"
+            : wrong == Encoding::Koi8R ? "KOI8-R"
+            : wrong == Encoding::Cp866 ? "IBM866"
+            : wrong == Encoding::Cp437 ? "IBM437"
+            : EncodingConverter::name(wrong).toUtf8().constData(),
+            QStringConverter::Flag::Stateless);
+        return dec(*bytes);
+    };
+    struct Case { QString truth; Encoding src, wrong; };
+    const QList<Case> exactCases{
+        {QString::fromUtf8("明日の会議は午前十時から始まります。"), Encoding::EucJp, Encoding::Windows1252},
+        {QString::fromUtf8("Привет, как дела?"), Encoding::Windows1251, Encoding::Windows1252},
+        {QString::fromUtf8("Неверное имя пользователя или пароль."), Encoding::Koi8R, Encoding::Windows1251},
+        {QString::fromUtf8("Завтра в девять утра состоится совещание."), Encoding::Cp866, Encoding::Windows1251},
+        {QString::fromUtf8("Неверное имя пользователя или пароль."), Encoding::Utf8, Encoding::Windows1251},
+        {QString::fromUtf8("文件已保存到桌面"), Encoding::Gbk, Encoding::Cp437},
+        {QString::fromUtf8("明日の会議は午前十時から始まります。"), Encoding::ShiftJis, Encoding::Cp437},
+    };
+    for (const auto& c : exactCases) {
+        const QString bad = garble(c.truth, c.src, c.wrong);
+        QVERIFY2(!bad.isEmpty() && bad != c.truth, qPrintable(c.truth));
+        const auto res = MojibakeAnalyzer::analyze(bad);
+        QVERIFY2(res.likelyMojibake, qPrintable(c.truth + " | bad=" + bad));
+        QCOMPARE(res.candidates.first().text, c.truth);
+    }
+    // Clean ASCII file tree with box-drawing characters and clean Russian/Ukrainian must stay untouched.
+    for (const auto& clean : {
+             QString::fromUtf8("project/\n├── src/\n│   └── main.cpp\n└── README.md"),
+             QString::fromUtf8("Файл успешно сохранён на рабочем столе."),
+             QString::fromUtf8("Привіт, як справи? Український текст."),
+             QString::fromUtf8("10 µm ± 0.5 π ≈ 3.14"),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
+    }
+}
+void TestMojibake::koi8rDetectionAndCyrillicGuards() {
+    auto garbleKoi8rAsCp1251 = [](const QString& truth) -> QString {
+        const auto bytes = EncodingConverter::encode(truth, Encoding::Koi8R);
+        if (!bytes) return {};
+        QStringDecoder dec("windows-1251", QStringConverter::Flag::Stateless);
+        return dec(*bytes);
+    };
+    for (const auto& truth : {
+             QString::fromUtf8("В выходные мы планируем прогуляться по парку и сфотографировать закат."),
+             QString::fromUtf8("Перестроение индекса базы данных займет примерно двадцать минут."),
+             QString::fromUtf8("Соберите чеки и авансовый отчет и передайте их в бухгалтерию."),
+             QString::fromUtf8("Поезд задерживается из-за сбоя сигнализации, выходите заранее."),
+         }) {
+        const QString bad = garbleKoi8rAsCp1251(truth);
+        QVERIFY2(!bad.isEmpty() && bad != truth, qPrintable(truth));
+        const auto res = MojibakeAnalyzer::analyze(bad);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth + " | bad=" + bad));
+        QCOMPARE(res.candidates.first().text, truth);
+    }
+    // Normal Russian ALL-CAPS titles, acronyms, abbreviations, short words, and Ukrainian must stay untouched.
+    for (const auto& clean : {
+             QString::fromUtf8("ВНИМАНИЕ! ВХОД ВОСПРЕЩЁН"),
+             QString::fromUtf8("МГУ, СССР, ГОСТ 12345-78"),
+             QString::fromUtf8("т.е. и т.д."),
+             QString::fromUtf8("Да."),
+             QString::fromUtf8("Нет"),
+             QString::fromUtf8("Привіт, як справи? Їжак їсть яблуко."),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
+    }
+}
+void TestMojibake::russianUtf8AsEastAsianCodecs() {
+#ifdef Q_OS_WIN
+    auto winDecode = [](const QByteArray& raw, const unsigned int cp) -> QString {
+        if (raw.isEmpty()) return {};
+        const int n = MultiByteToWideChar(cp, 0, raw.constData(), static_cast<int>(raw.size()), nullptr, 0);
+        QString out(n, Qt::Uninitialized);
+        MultiByteToWideChar(cp, 0, raw.constData(), static_cast<int>(raw.size()), reinterpret_cast<wchar_t*>(out.data()), n);
+        return out;
+    };
+    const QStringList sentences{
+        QString::fromUtf8("Вчера вечером я потерял зонт в метро."),
+        QString::fromUtf8("Библиотека закрывается в восемь часов."),
+    };
+    struct Target { unsigned int cp; const char* codec; double minRatio; };
+    const QList<Target> targets{
+        {932u, "Shift_JIS", 0.70},
+        {950u, "Big5", 0.60},
+        {949u, "windows-949", 0.60},
+        {936u, "GBK", 0.99},
+    };
+    auto charMatchRatio = [](const QString& a, const QString& b) {
+        const int n = a.size(), m = b.size();
+        QVector<int> prev(m + 1, 0), cur(m + 1, 0);
+        for (int i = 1; i <= n; ++i) {
+            for (int j = 1; j <= m; ++j)
+                cur[j] = (a[i - 1] == b[j - 1]) ? prev[j - 1] + 1 : std::max(prev[j], cur[j - 1]);
+            prev.swap(cur);
+        }
+        return n > 0 ? static_cast<double>(prev[m]) / n : 1.0;
+    };
+    for (const auto& t : targets) {
+        for (const QString& truth : sentences) {
+            const QByteArray raw = truth.toUtf8();
+            const QString winBad = winDecode(raw, t.cp);
+            const auto winRes = MojibakeAnalyzer::analyze(winBad);
+            QVERIFY2(winRes.likelyMojibake, qPrintable(QString("win %1: %2").arg(t.codec, truth)));
+            const double winRatio = charMatchRatio(truth, winRes.candidates.first().text);
+            QVERIFY2(winRatio >= t.minRatio,
+                qPrintable(QString("win %1 ratio %2 < %3 | got: %4").arg(t.codec).arg(winRatio).arg(t.minRatio).arg(winRes.candidates.first().text)));
+            QStringDecoder dec(t.codec, QStringConverter::Flag::Stateless);
+            QVERIFY(dec.isValid());
+            const QString fffdBad = dec(raw);
+            const auto fffdRes = MojibakeAnalyzer::analyze(fffdBad);
+            QVERIFY2(fffdRes.likelyMojibake, qPrintable(QString("fffd %1: %2").arg(t.codec, truth)));
+            const double fffdRatio = charMatchRatio(truth, fffdRes.candidates.first().text);
+            QVERIFY2(fffdRatio >= t.minRatio,
+                qPrintable(QString("fffd %1 ratio %2 < %3 | got: %4").arg(t.codec).arg(fffdRatio).arg(t.minRatio).arg(fffdRes.candidates.first().text)));
+        }
+    }
+#endif
+}
+void TestMojibake::acronymsAndUnitsStayUnchanged() {
+    for (const char* text : {"ФСБ, МВД, ВДНХ, ЦСКА", "СМС от ВТБ", "ГИБДД, МЧС, ФНС, ФСИН", "ЖКХ: ТСЖ и УК", "ГОСТ, ТУ, СНиП",
+                             "СНиП и СанПиН", "ФСБ: ВСТРЕЧА ВЫСШИХ ЧИНОВ", "НАПРЯЖЕНИЕ 110 кВ", "Мощность 5 кВт, 10 кВт и 20 кВт",
+                             "Расход 5 кВт·ч/м²", "При 20°С", "㎡ ㎏ ℃", "房间面积120㎡，层高3m", "体重65㎏", "每㎡售价三万元"}) {
+        const auto clean = QString::fromUtf8(text);
+        const auto result = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!result.likelyMojibake, qPrintable(clean + " -> " + result.candidates.first().text));
+        QCOMPARE(result.candidates.first().text, clean);
+    }
+    // The same rules must still see KOI8-R read as Windows-1251.
+    QStringDecoder decoder("windows-1251", QStringConverter::Flag::Stateless);
+    for (const char* text : {"Он купил молоко и хлеб.", "Поезд опоздал на два часа.", "В саду цветут яблони и груши."}) {
+        const auto truth = QString::fromUtf8(text);
+        const QString damaged = decoder(*EncodingConverter::encode(truth, Encoding::Koi8R));
+        QCOMPARE(MojibakeAnalyzer::analyze(damaged).candidates.first().text, truth);
+    }
+}
+void TestMojibake::big5AsEucKrBeatsLatin1Salad() {
+#ifdef Q_OS_WIN
+    const QString truth = QString::fromUtf8("颳風下雨的時候，貓總躲在書架後面。");
+    const auto raw = EncodingConverter::encode(truth, Encoding::Big5);
+    QVERIFY(raw.has_value());
+    const int n = MultiByteToWideChar(949u, 0, raw->constData(), static_cast<int>(raw->size()), nullptr, 0);
+    QString bad(n, Qt::Uninitialized);
+    MultiByteToWideChar(949u, 0, raw->constData(), static_cast<int>(raw->size()), reinterpret_cast<wchar_t*>(bad.data()), n);
+    const auto res = MojibakeAnalyzer::analyze(bad);
+    QVERIFY(res.likelyMojibake);
+    QVERIFY2(!res.candidates.first().path.isEmpty() && res.candidates.first().path.last().decodeAs == Encoding::Big5,
+        qPrintable("got: " + res.candidates.first().text));
+    QVERIFY(res.candidates.first().text.contains(QString::fromUtf8("下雨的")));
+    QVERIFY(res.candidates.first().text.contains(QString::fromUtf8("躲在")));
+#endif
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestMojibake)

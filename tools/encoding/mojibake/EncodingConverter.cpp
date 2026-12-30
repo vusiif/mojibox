@@ -6,6 +6,12 @@ QString codecName(const Encoding e) {
     switch(e) {
     case Encoding::Latin1: return "ISO-8859-1";
     case Encoding::ShiftJis: return "Shift_JIS";
+    case Encoding::EucKr: return "windows-949";
+    case Encoding::EucJp: return "EUC-JP";
+    case Encoding::Windows1251: return "windows-1251";
+    case Encoding::Koi8R: return "KOI8-R";
+    case Encoding::Cp866: return "IBM866";
+    case Encoding::Cp437: return "IBM437";
     default: return EncodingConverter::name(e);
     }
 }
@@ -40,8 +46,17 @@ QString EncodingConverter::name(const Encoding e) {
     case Encoding::Utf16BE: return "UTF-16BE";
     case Encoding::Utf32LE: return "UTF-32LE";
     case Encoding::Utf32BE: return "UTF-32BE";
+    case Encoding::EucJp: return "EUC-JP";
+    case Encoding::Windows1251: return "Windows-1251";
+    case Encoding::Koi8R: return "KOI8-R";
+    case Encoding::Cp866: return "CP866";
+    case Encoding::Cp437: return "CP437";
     }
     return {};
+}
+bool EncodingConverter::isExtended(const Encoding e) {
+    return e == Encoding::EucJp || e == Encoding::Windows1251 || e == Encoding::Koi8R
+        || e == Encoding::Cp866 || e == Encoding::Cp437;
 }
 std::optional<QByteArray> EncodingConverter::encode(const QString& text, const Encoding e) {
     auto bytes = rawEncode(text, e);
@@ -58,7 +73,8 @@ std::optional<QString> EncodingConverter::decode(const QByteArray& bytes, const 
 QList<Encoding> EncodingConverter::supported(const bool includeWideUnicode) {
     QList<Encoding> result;
     for (const auto e : {Encoding::Utf8, Encoding::Latin1, Encoding::Windows1252, Encoding::Gbk,
-                   Encoding::Gb18030, Encoding::Big5, Encoding::ShiftJis, Encoding::EucKr})
+                   Encoding::Gb18030, Encoding::Big5, Encoding::ShiftJis, Encoding::EucKr,
+                   Encoding::EucJp, Encoding::Windows1251, Encoding::Koi8R, Encoding::Cp866, Encoding::Cp437})
         if (encode("ASCII", e)) result.append(e);
     if (includeWideUnicode)
         for (const auto e : {Encoding::Utf16LE, Encoding::Utf16BE, Encoding::Utf32LE, Encoding::Utf32BE})

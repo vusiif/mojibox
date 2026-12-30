@@ -88,9 +88,55 @@ bool isPureAscii(const QByteArrayView bytes) {
     for (const char c : bytes) if (static_cast<unsigned char>(c) >= 0x80) return false;
     return true;
 }
+bool isCyrillicEncoding(const Encoding e) {
+    return e == Encoding::Windows1251 || e == Encoding::Koi8R || e == Encoding::Cp866;
+}
+bool plausibleCyrillic(const QString& text) {
+    const qsizetype limit = std::min<qsizetype>(text.size(), 512);
+    int ruUp = 0, ruLo = 0, ruVowel = 0, nonRu = 0, badSym = 0, weirdCase = 0, spaces = 0;
+    auto isUp = [](const char16_t u) { return (u >= 0x0410 && u <= 0x042f) || u == 0x0401; };
+    auto isLo = [](const char16_t u) { return (u >= 0x0430 && u <= 0x044f) || u == 0x0451; };
+    auto isVowel = [](const char16_t u) {
+        switch (u) {
+        case 0x0410: case 0x0415: case 0x0401: case 0x0418: case 0x041e:
+        case 0x0423: case 0x042b: case 0x042d: case 0x042e: case 0x042f:
+        case 0x0430: case 0x0435: case 0x0451: case 0x0438: case 0x043e:
+        case 0x0443: case 0x044b: case 0x044d: case 0x044e: case 0x044f:
+            return true;
+        default: return false;
+        }
+    };
+    for (qsizetype i = 0; i < limit; ++i) {
+        const char16_t u = text[i].unicode();
+        if (isUp(u)) { ++ruUp; if (isVowel(u)) ++ruVowel; }
+        else if (isLo(u)) { ++ruLo; if (isVowel(u)) ++ruVowel; }
+        else if (u >= 0x0400 && u <= 0x04ff) ++nonRu;
+        else if ((u >= 0x2500 && u <= 0x259f) || u == 0x25a0 || (u >= 0x00a1 && u <= 0x00bf && u != 0x00ab && u != 0x00bb) || u == 0x00ad) ++badSym;
+        else if (u == ' ') ++spaces;
+        if (i + 1 < limit && isLo(u) && isUp(text[i + 1].unicode())) ++weirdCase;
+    }
+    const int ruTotal = ruUp + ruLo;
+    if (ruTotal < 4 || weirdCase > 0 || badSym > 0 || nonRu * 4 > ruTotal) return false;
+    if (ruLo > 0 && ruUp > ruLo) return false;
+    if (ruVowel * 100 < ruTotal * 20 || ruVowel * 100 > ruTotal * 70) return false;
+    if (ruTotal >= 14 && spaces == 0) return false;
+    return true;
+}
+bool hasKana(const QString& text) {
+    const qsizetype limit = std::min<qsizetype>(text.size(), 1024);
+    for (qsizetype i = 0; i < limit; ++i)
+        if (text[i].unicode() >= 0x3041 && text[i].unicode() <= 0x30fa) return true;
+    return false;
+}
 QString codecNameForDecoder(const Encoding e) {
     if (e == Encoding::ShiftJis) return QStringLiteral("Shift_JIS");
     if (e == Encoding::Gbk) return QStringLiteral("GB18030");
+    if (e == Encoding::EucKr) return QStringLiteral("windows-949");
+    if (e == Encoding::EucJp) return QStringLiteral("EUC-JP");
+    if (e == Encoding::Windows1251) return QStringLiteral("windows-1251");
+    if (e == Encoding::Koi8R) return QStringLiteral("KOI8-R");
+    if (e == Encoding::Cp866) return QStringLiteral("IBM866");
+    if (e == Encoding::Cp437) return QStringLiteral("IBM437");
     return EncodingConverter::name(e);
 }
 bool decodeUtf8At(const unsigned char* raw, const qsizetype n, const qsizetype i, int& len, char32_t& cp) {
@@ -220,9 +266,11 @@ std::optional<MixedLineDp> decodeMixedUtf8LegacyLine(const QByteArray& lineBytes
 std::optional<FileCandidate> tryMixedLineDecode(const QByteArray& payload, const int bestSingleAnomalies, const bool hadSingleCandidate, const Cancellation& cancel) {
     if (payload.isEmpty() || payload.contains('\0') || !payload.contains('\n')) return {};
     const QList<Encoding> supported = EncodingConverter::supported(false);
-    const std::array<Encoding, 8> order{
+    const std::array<Encoding, 12> order{
         Encoding::Utf8, Encoding::Gbk, Encoding::ShiftJis, Encoding::Big5,
-        Encoding::EucKr, Encoding::Gb18030, Encoding::Windows1252, Encoding::Latin1
+        Encoding::EucKr, Encoding::EucJp, Encoding::Gb18030,
+        Encoding::Windows1252, Encoding::Latin1,
+        Encoding::Windows1251, Encoding::Koi8R, Encoding::Cp866
     };
 
     struct LineResult {
@@ -263,6 +311,8 @@ std::optional<FileCandidate> tryMixedLineDecode(const QByteArray& payload, const
             if (enc == Encoding::Gb18030 && gbkOk) continue;
             const auto decoded = EncodingConverter::decode(lr.raw, enc);
             if (!decoded || !textLike(*decoded, enc)) continue;
+            if (isCyrillicEncoding(enc) && !plausibleCyrillic(*decoded)) continue;
+            if (enc == Encoding::EucJp && !hasKana(*decoded)) continue;
             if (enc == Encoding::Gbk) gbkOk = true;
             if (enc == Encoding::Windows1252) { cp1252Ok = true; cp1252Text = *decoded; }
             if (enc == Encoding::Latin1 && cp1252Ok && *decoded == cp1252Text) continue;
@@ -270,11 +320,12 @@ std::optional<FileCandidate> tryMixedLineDecode(const QByteArray& payload, const
             double score = CandidateScorer::score(Candidate{.text = *decoded, .path = {}}, enc);
             if (enc == Encoding::Utf8) {
                 // Keep full UTF-8 preference on strict non-ASCII UTF-8 lines.
-            } else if (enc == Encoding::Windows1252 || enc == Encoding::Latin1) {
+            } else if (enc == Encoding::Windows1252 || enc == Encoding::Latin1 ||
+                       enc == Encoding::Windows1251 || enc == Encoding::Koi8R || enc == Encoding::Cp866) {
                 score -= (enc == Encoding::Windows1252 ? 10.0 : 12.0);
             } else {
                 score -= 6.0 + CandidateScorer::legacyPrior(enc);
-                if (enc == Encoding::ShiftJis) {
+                if (enc == Encoding::ShiftJis || enc == Encoding::EucJp) {
                     int kana = 0;
                     for (const QChar ch : *decoded) if (ch.unicode() >= 0x3041 && ch.unicode() <= 0x30ff) ++kana;
                     score += 2.5 * std::min(kana, 4);
@@ -443,9 +494,13 @@ FileResult ByteEncodingAnalyzer::analyze(const QByteArray& bytes, const std::opt
     QSet<QString> searchedTexts;
     for (auto e : encodings) {
         if (cancelled(cancel)) { result.cancelled = true; result.candidates.clear(); return result; }
+        // Do not auto-detect CP437 for plain files unless explicitly forced by the user.
+        if (!forced && e == Encoding::Cp437) continue;
         const auto decoded = EncodingConverter::decode(payload, e);
         if (!decoded) continue;
         if (!textLike(*decoded, e)) { nonTextDecode = true; continue; }
+        if (!forced && isCyrillicEncoding(e) && !plausibleCyrillic(*decoded)) continue;
+        if (!forced && e == Encoding::EucJp && !hasKana(*decoded)) continue;
         if (e == Encoding::Utf8 || (!result.preferredEncoding && wideEvidence(payload, e))) result.preferredEncoding = e;
         // The plain decode has no path, so pass the codec for the script check.
         double score = CandidateScorer::score(Candidate{.text = *decoded, .path = {}}, e);
@@ -471,7 +526,11 @@ FileResult ByteEncodingAnalyzer::analyze(const QByteArray& bytes, const std::opt
         const auto repaired = MojibakeAnalyzer::analyze(*decoded, cancel, progress);
         if (!repaired.likelyMojibake) continue;
         for (const auto& candidate : repaired.candidates) {
-            if (candidate.path.isEmpty() || candidate.anomalies >= anomalies) continue;
+            if (candidate.path.isEmpty()) continue;
+            const bool isPartial = std::ranges::any_of(candidate.path, [](const auto& step) { return step.partial; });
+            const int candBase = isPartial ? std::max(0, candidate.anomalies - 7 * static_cast<int>(candidate.text.count(QChar(0xfffd)))) : candidate.anomalies;
+            const int inputBase = isPartial ? std::max(0, anomalies - 7 * static_cast<int>(decoded->count(QChar(0xfffd)))) : anomalies;
+            if (candBase >= inputBase) continue;
             append({.text = candidate.text, .encoding = e, .aliases = {e}, .repairPath = candidate.path, .score = candidate.score, .reversible = candidate.reversible, .anomalies = candidate.anomalies, .evidence = candidate.evidence, .lossy = candidate.lossy});
             lossyFound = lossyFound || (!candidate.path.isEmpty() && candidate.path.last().lossy);
         }
