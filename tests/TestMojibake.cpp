@@ -44,6 +44,7 @@ private slots:
     void koi8rDetectionAndCyrillicGuards();
     void russianUtf8AsEastAsianCodecs();
     void big5AsEucKrBeatsLatin1Salad();
+    void acronymsAndUnitsStayUnchanged();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -732,6 +733,23 @@ void TestMojibake::russianUtf8AsEastAsianCodecs() {
         }
     }
 #endif
+}
+void TestMojibake::acronymsAndUnitsStayUnchanged() {
+    for (const char* text : {"ФСБ, МВД, ВДНХ, ЦСКА", "СМС от ВТБ", "ГИБДД, МЧС, ФНС, ФСИН", "ЖКХ: ТСЖ и УК", "ГОСТ, ТУ, СНиП",
+                             "СНиП и СанПиН", "ФСБ: ВСТРЕЧА ВЫСШИХ ЧИНОВ", "НАПРЯЖЕНИЕ 110 кВ", "Мощность 5 кВт, 10 кВт и 20 кВт",
+                             "Расход 5 кВт·ч/м²", "При 20°С", "㎡ ㎏ ℃", "房间面积120㎡，层高3m", "体重65㎏", "每㎡售价三万元"}) {
+        const auto clean = QString::fromUtf8(text);
+        const auto result = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!result.likelyMojibake, qPrintable(clean + " -> " + result.candidates.first().text));
+        QCOMPARE(result.candidates.first().text, clean);
+    }
+    // The same rules must still see KOI8-R read as Windows-1251.
+    QStringDecoder decoder("windows-1251", QStringConverter::Flag::Stateless);
+    for (const char* text : {"Он купил молоко и хлеб.", "Поезд опоздал на два часа.", "В саду цветут яблони и груши."}) {
+        const auto truth = QString::fromUtf8(text);
+        const QString damaged = decoder(*EncodingConverter::encode(truth, Encoding::Koi8R));
+        QCOMPARE(MojibakeAnalyzer::analyze(damaged).candidates.first().text, truth);
+    }
 }
 void TestMojibake::big5AsEucKrBeatsLatin1Salad() {
 #ifdef Q_OS_WIN

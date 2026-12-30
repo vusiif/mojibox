@@ -110,16 +110,21 @@ int CandidateScorer::rareCharacters(const QString& text) {
         if (u < 0x3000) continue;
         if (QChar::isHighSurrogate(u) && i + 1 < text.size() && text[i + 1].isLowSurrogate())
             u = QChar::surrogateToUcs4(static_cast<char16_t>(u), text[++i].unicode());
-        // Halfwidth katakana, compatibility jamo, and CJK squared unit symbols (㎮㎟㎏㎖)
-        // are almost always codec debris in modern prose.
-        if ((u >= 0xff61 && u <= 0xff9f) || (u >= 0x3131 && u <= 0x318e) || (u >= 0x3300 && u <= 0x33ff)) ++count;
-        else if ((isHan(u) || (u >= 0xac00 && u <= 0xd7a3)) && !common.contains(u)) ++count;
+        // Halfwidth katakana and compatibility jamo are almost always codec debris in modern prose.
+        if ((u >= 0xff61 && u <= 0xff9f) || (u >= 0x3131 && u <= 0x318e)) ++count;
+        else if (u >= 0x3300 && u <= 0x33ff) {
+            // One unit symbol (㎡ ㎏) after a number or on its own is normal; inside a word or next
+            // to another one it is debris.
+            const auto isUnit = [&](const qsizetype k) { return k >= 0 && k < text.size() && text[k].unicode() >= 0x3300 && text[k].unicode() <= 0x33ff; };
+            if (isUnit(i - 1) || isUnit(i + 1) || (i > 0 && text[i - 1].unicode() >= 0x80 && text[i - 1].isLetter())) ++count;
+        } else if ((isHan(u) || (u >= 0xac00 && u <= 0xd7a3)) && !common.contains(u)) ++count;
     }
     return count;
 }
 int CandidateScorer::anomalies(const QString& text) {
     int count = 0;
-    int puaOrC1 = 0;
+    int puaOrC1 = 0, swappedPairs = 0, strayMarks = 0, unitMarks = 0;
+    bool swappedWord = false;
     const qsizetype n = text.size();
     for (qsizetype i = 0; i < n; ++i) {
         const auto c = text[i];
@@ -131,12 +136,23 @@ int CandidateScorer::anomalies(const QString& text) {
         if (u >= 0x80 && i + 1 < n) {
             const auto v = text[i + 1].unicode();
             if (v >= 0x80) {
-                // Lowercase Cyrillic immediately followed by uppercase Cyrillic never occurs in real text
-                // (typical of UTF-8 or KOI8-R misdecoded as Windows-1251).
-                if (isRuLower(u) && isRuUpper(v)) count += 2;
-                // Cyrillic directly touching Latin-1 symbols or soft-hyphen (CP866/UTF-8 read as CP1251).
-                if ((isCyrillic(u) && (isLatin1Symbol(v) || v == 0x00ad)) ||
-                    ((isLatin1Symbol(u) || u == 0x00ad) && isCyrillic(v))) count += 2;
+                // Lowercase Cyrillic before uppercase, and Cyrillic touching Latin-1 symbols, are typical of
+                // UTF-8, KOI8-R or CP866 read as Windows-1251. A few also occur in real units and
+                // acronyms (кВт·ч, м², СанПиН), so those are only counted below when there are more.
+                if (isRuLower(u) && isRuUpper(v)) {
+                    const bool start = i == 0 || !isCyrillic(text[i - 1].unicode());
+                    const bool upperFollows = i + 2 < n && isRuUpper(text[i + 2].unicode());
+                    const bool unitPrefix = start && !upperFollows && (u == 0x043a || u == 0x043c || u == 0x0433);  // к м г
+                    if (!unitPrefix) ++swappedPairs;
+                    swappedWord = swappedWord || (start && upperFollows);
+                }
+                const auto unitMark = [](const char16_t m) { return m == 0x00b0 || m == 0x00b2 || m == 0x00b3 || m == 0x00b7; };
+                // Also the marks that Windows-1251 has at 0x80..0x9F and that never touch a letter: ‚ † ‡ € ‰ ‹ ›
+                const auto mark = [](const char16_t m) {
+                    return m == 0x00ad || isLatin1Symbol(m) || m == 0x201a || m == 0x2020 || m == 0x2021 || m == 0x20ac
+                        || m == 0x2030 || m == 0x2039 || m == 0x203a;
+                };
+                if ((isCyrillic(u) && mark(v)) || (mark(u) && isCyrillic(v))) ++(unitMark(u) || unitMark(v) ? unitMarks : strayMarks);
                 // Box-drawing/block characters directly touching non-ASCII letters/symbols (CP437 / KOI8-R debris,
                 // never firing on ASCII file trees such as "├── src").
                 if ((isBoxDrawing(u) && !isBoxDrawing(v)) ||
@@ -147,6 +163,8 @@ int CandidateScorer::anomalies(const QString& text) {
             }
         }
     }
+    if (swappedWord || swappedPairs > 4 || strayMarks > 0 || unitMarks > 3)
+        count += 2 * (swappedPairs + strayMarks + unitMarks);
     // When encoding debris (PUA / C1 control characters) is already present, '?' marks
     // adjacent to PUA/C1 or in non-emphatic '??' runs are Windows code-page loss markers.
     if (puaOrC1 > 0) {
@@ -256,8 +274,9 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         // Real Western European text is predominantly basic ASCII letters (a-z);
         // CJK/UTF-8 bytes read as Latin-1/Windows-1252 produce dense non-ASCII runs
         // with more accented letters/symbols than basic ASCII letters.
-        int asciiLetters = 0, nonAscii = 0, latin1Symbols = 0;
+        int asciiLetters = 0, nonAscii = 0, latin1Symbols = 0, lowQuotes = 0;
         for (const char32_t u : ucs) {
+            if (u == 0x201e) ++lowQuotes;
             if ((u >= U'A' && u <= U'Z') || (u >= U'a' && u <= U'z')) ++asciiLetters;
             else if (u >= 0x80) {
                 ++nonAscii;
@@ -266,6 +285,8 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         }
         if (nonAscii >= 4 && nonAscii > asciiLetters)
             bad += 0.5 * (nonAscii - asciiLetters) + 1.0 * latin1Symbols;
+        // Cyrillic in Shift-JIS is 0x84 and one more byte: „P„‚„y„r„u„„
+        if (lowQuotes >= 4 && lowQuotes * 3 >= nonAscii + asciiLetters) bad += 1.0 * lowQuotes;
     } else if (codec == Encoding::Windows1251 || codec == Encoding::Koi8R || codec == Encoding::Cp866) {
         // Single-byte Cyrillic codecs can decode arbitrary byte streams; require
         // genuine Cyrillic prose features (predominantly lowercase Russian letters,
@@ -318,37 +339,41 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         if (ruTotal >= 5 && (ruVowel * 100 < ruTotal * 15 || ruVowel * 100 > ruTotal * 75)) bad += 0.5 * ruTotal;
         if (ruTotal >= 12 && spaces == 0) bad += 0.4 * ruTotal;
     } else if (!codec) {
-        // Detect KOI8-R-as-CP1251 inverted-case / consonant-salad Cyrillic on the raw input
-        // without flagging normal ALL-CAPS titles, acronyms (МГУ, СССР, ГОСТ), or Ukrainian prose.
-        int ruUp = 0, ruLo = 0, ruVowel = 0, weirdCase = 0;
-        int wordLen = 0, wordVowels = 0, vowellessWords = 0, consRun = 0, badConsRuns = 0;
-        auto finishWord = [&] {
-            if (wordLen >= 3 && wordVowels == 0) ++vowellessWords;
-            wordLen = 0; wordVowels = 0; consRun = 0;
-        };
-        for (qsizetype i = 0; i < ucs.size(); ++i) {
-            const char32_t u = ucs[i];
-            if (isRuUpper(u) || isRuLower(u)) {
-                if (isRuUpper(u)) ++ruUp; else ++ruLo;
-                ++wordLen;
-                if (isRuVowel(u)) { ++ruVowel; ++wordVowels; consRun = 0; }
-                else if (u != 0x042c && u != 0x044c && u != 0x042a && u != 0x044a) {
-                    if (++consRun == 4) ++badConsRuns;
-                }
-            } else {
-                finishWord();
+        // KOI8-R read as Windows-1251 swaps upper and lower case (рЕТЕУФТПЕОЙЕ) and scrambles the
+        // letters. Ordinary lowercase or capitalised words (СМС от банка, г. Тверь) show that the case
+        // is right, and acronyms (ФСБ, ВДНХ, ЦСКА) have no vowels either, so only long words are judged
+        // by their vowels.
+        int ruUp = 0, ruLo = 0, ruVowel = 0, swappedPairs = 0, swappedWords = 0, naturalWords = 0;
+        int vowelless = 0, badConsRuns = 0, longLetters = 0, longVowels = 0;
+        for (qsizetype i = 0; i < ucs.size();) {
+            qsizetype end = i;
+            int lower = 0, vowels = 0, consRun = 0;
+            bool capitalised = false;
+            for (; end < ucs.size() && (isRuUpper(ucs[end]) || isRuLower(ucs[end])); ++end) {
+                const char32_t u = ucs[end];
+                if (isRuLower(u)) ++lower;
+                if (end > i && isRuUpper(ucs[end - 1]) && isRuLower(u)) capitalised = true;
+                if (end > i && isRuLower(ucs[end - 1]) && isRuUpper(u)) ++swappedPairs;
+                if (isRuVowel(u)) { ++vowels; consRun = 0; }
+                else if (u != 0x042c && u != 0x044c && u != 0x042a && u != 0x044a && ++consRun == 4) ++badConsRuns;
             }
-            if (i + 1 < ucs.size() && isRuLower(u) && isRuUpper(ucs[i + 1])) ++weirdCase;
+            const int length = static_cast<int>(end - i);
+            if (length == 0) { ++i; continue; }
+            ruLo += lower; ruUp += length - lower; ruVowel += vowels;
+            if (capitalised || (length >= 2 && lower == length)) ++naturalWords;
+            if (length >= 3 && isRuLower(ucs[i]) && lower == 1) ++swappedWords;
+            if (length >= 3 && vowels == 0) ++vowelless;
+            if (length >= 6) { longLetters += length; longVowels += vowels; }
+            i = end;
         }
-        finishWord();
         const int ruTotal = ruUp + ruLo;
-        const bool invertedCaseGarble = ruTotal >= 6 && ruLo > 0 && ruUp > ruLo * 2
-            && (weirdCase > 0 || vowellessWords >= 2 || badConsRuns >= 2 || ruVowel * 100 < ruTotal * 18);
-        const bool allCapsGarble = ruTotal >= 12 && ruLo == 0
-            && (vowellessWords >= 2 || badConsRuns >= 2) && ruVowel * 100 < ruTotal * 20;
-        if (invertedCaseGarble || allCapsGarble) {
-            bad += 0.4 * ruUp + 1.0 * vowellessWords + 0.75 * badConsRuns + 1.5 * weirdCase;
-        }
+        const bool mostlyUpper = ruTotal >= 6 && ruUp > ruLo * 2;
+        const bool swappedCase = swappedPairs > naturalWords
+            && (swappedWords > 0 || swappedPairs > 1 || ruVowel * 100 < ruTotal * 25);
+        const bool scrambled = naturalWords == 0 && longLetters >= 12 && longVowels * 100 < longLetters * 20
+            && vowelless + badConsRuns >= 1;
+        if (mostlyUpper && (swappedCase || scrambled))
+            bad += 0.4 * ruUp + 1.0 * vowelless + 0.75 * badConsRuns + 1.5 * swappedPairs;
     } else if (codec == Encoding::Cp437) {
         int nonAscii = 0;
         for (const char32_t u : ucs) if (u >= 0x80) ++nonAscii;
