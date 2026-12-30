@@ -145,7 +145,6 @@ void TestUi::sidebarFollowsPageAndWidth()
         return groups;
     };
     QTRY_COMPARE(open(), QStringList{"a"});
-    QTest::qWait(500);  // a new window still settles its sidebar, which opens the current group again
 
     // Opening a page or a category closes the one that was open; Home leaves it alone.
     window.navigation(window.pageKey("b2"));
@@ -153,7 +152,7 @@ void TestUi::sidebarFollowsPageAndWidth()
     window.expandNavigationNode(window.groupKey("c"));
     QTRY_COMPARE(open(), QStringList{"c"});
     window.navigation(window.pageKey("home"));
-    QTest::qWait(50);
+    QTest::qWait(400);  // the sidebar scrolls to a page 200 ms after it was opened, which must not open its group again
     QCOMPARE(open(), QStringList{"c"});
 
     // A narrow window shows icons, opens on request, and forgets that when it grows again.

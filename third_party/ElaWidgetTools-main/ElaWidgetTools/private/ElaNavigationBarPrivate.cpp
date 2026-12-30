@@ -462,6 +462,14 @@ void ElaNavigationBarPrivate::_smoothScrollNavigationView(const QModelIndex& ind
         {
             return;
         }
+        // scrollTo() would open a group that was closed in the meantime.
+        for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
+        {
+            if (!_navigationView->isExpanded(parent))
+            {
+                return;
+            }
+        }
         auto vScrollBar = _navigationView->verticalScrollBar();
         int startValue = vScrollBar->value();
         _navigationView->scrollTo(index, QAbstractItemView::PositionAtCenter);
