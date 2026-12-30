@@ -313,6 +313,38 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         if (ruTotal >= 4 && ruUp > ruLo * 2 && ruLo > 0) bad += 0.5 * ruUp;
         if (ruTotal >= 5 && (ruVowel * 100 < ruTotal * 15 || ruVowel * 100 > ruTotal * 75)) bad += 0.5 * ruTotal;
         if (ruTotal >= 12 && spaces == 0) bad += 0.4 * ruTotal;
+    } else if (!codec) {
+        // Detect KOI8-R-as-CP1251 inverted-case / consonant-salad Cyrillic on the raw input
+        // without flagging normal ALL-CAPS titles, acronyms (МГУ, СССР, ГОСТ), or Ukrainian prose.
+        int ruUp = 0, ruLo = 0, ruVowel = 0, weirdCase = 0;
+        int wordLen = 0, wordVowels = 0, vowellessWords = 0, consRun = 0, badConsRuns = 0;
+        auto finishWord = [&] {
+            if (wordLen >= 3 && wordVowels == 0) ++vowellessWords;
+            wordLen = 0; wordVowels = 0; consRun = 0;
+        };
+        for (qsizetype i = 0; i < ucs.size(); ++i) {
+            const char32_t u = ucs[i];
+            if (isRuUpper(u) || isRuLower(u)) {
+                if (isRuUpper(u)) ++ruUp; else ++ruLo;
+                ++wordLen;
+                if (isRuVowel(u)) { ++ruVowel; ++wordVowels; consRun = 0; }
+                else if (u != 0x042c && u != 0x044c && u != 0x042a && u != 0x044a) {
+                    if (++consRun == 4) ++badConsRuns;
+                }
+            } else {
+                finishWord();
+            }
+            if (i + 1 < ucs.size() && isRuLower(u) && isRuUpper(ucs[i + 1])) ++weirdCase;
+        }
+        finishWord();
+        const int ruTotal = ruUp + ruLo;
+        const bool invertedCaseGarble = ruTotal >= 6 && ruLo > 0 && ruUp > ruLo * 2
+            && (weirdCase > 0 || vowellessWords >= 2 || badConsRuns >= 2 || ruVowel * 100 < ruTotal * 18);
+        const bool allCapsGarble = ruTotal >= 12 && ruLo == 0
+            && (vowellessWords >= 2 || badConsRuns >= 2) && ruVowel * 100 < ruTotal * 20;
+        if (invertedCaseGarble || allCapsGarble) {
+            bad += 0.4 * ruUp + 1.0 * vowellessWords + 0.75 * badConsRuns + 1.5 * weirdCase;
+        }
     } else if (codec == Encoding::Cp437) {
         int nonAscii = 0;
         for (const char32_t u : ucs) if (u >= 0x80) ++nonAscii;

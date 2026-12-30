@@ -35,6 +35,7 @@ private slots:
     void duplicateCodesAndCp949();
     void koreanRankingAndSpacedChineseGuard();
     void extendedCodecsRecovery();
+    void koi8rDetectionAndCyrillicGuards();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -634,6 +635,39 @@ void TestMojibake::extendedCodecsRecovery() {
              QString::fromUtf8("Файл успешно сохранён на рабочем столе."),
              QString::fromUtf8("Привіт, як справи? Український текст."),
              QString::fromUtf8("10 µm ± 0.5 π ≈ 3.14"),
+         }) {
+        const auto res = MojibakeAnalyzer::analyze(clean);
+        QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
+        QCOMPARE(res.candidates.first().text, clean);
+    }
+}
+void TestMojibake::koi8rDetectionAndCyrillicGuards() {
+    auto garbleKoi8rAsCp1251 = [](const QString& truth) -> QString {
+        const auto bytes = EncodingConverter::encode(truth, Encoding::Koi8R);
+        if (!bytes) return {};
+        QStringDecoder dec("windows-1251", QStringConverter::Flag::Stateless);
+        return dec(*bytes);
+    };
+    for (const auto& truth : {
+             QString::fromUtf8("В выходные мы планируем прогуляться по парку и сфотографировать закат."),
+             QString::fromUtf8("Перестроение индекса базы данных займет примерно двадцать минут."),
+             QString::fromUtf8("Соберите чеки и авансовый отчет и передайте их в бухгалтерию."),
+             QString::fromUtf8("Поезд задерживается из-за сбоя сигнализации, выходите заранее."),
+         }) {
+        const QString bad = garbleKoi8rAsCp1251(truth);
+        QVERIFY2(!bad.isEmpty() && bad != truth, qPrintable(truth));
+        const auto res = MojibakeAnalyzer::analyze(bad);
+        QVERIFY2(res.likelyMojibake, qPrintable(truth + " | bad=" + bad));
+        QCOMPARE(res.candidates.first().text, truth);
+    }
+    // Normal Russian ALL-CAPS titles, acronyms, abbreviations, short words, and Ukrainian must stay untouched.
+    for (const auto& clean : {
+             QString::fromUtf8("ВНИМАНИЕ! ВХОД ВОСПРЕЩЁН"),
+             QString::fromUtf8("МГУ, СССР, ГОСТ 12345-78"),
+             QString::fromUtf8("т.е. и т.д."),
+             QString::fromUtf8("Да."),
+             QString::fromUtf8("Нет"),
+             QString::fromUtf8("Привіт, як справи? Їжак їсть яблуко."),
          }) {
         const auto res = MojibakeAnalyzer::analyze(clean);
         QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
