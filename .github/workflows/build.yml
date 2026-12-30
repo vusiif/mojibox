@@ -26,6 +26,11 @@ env:
   QT_VERSION: 6.12.0
   # The vcpkg commit fixes the versions of FreeType, MuPDF and what they need.
   VCPKG_COMMIT: ec48c11eae9448c8c6e7739d93e06fa2433aa95f
+  SCCACHE_VERSION: 0.23.0
+  SCCACHE_SHA256: 7c206a459043cedd80071427ab405001db4dc839fef9eb39989f24246d3d201e
+  SCCACHE_CACHE_SIZE: 600M
+  # Only packages are optimized at link time: for the many test programs it takes a quarter of an hour.
+  LTO: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.package) && 'ON' || 'OFF' }}
 
 jobs:
   windows:
@@ -59,6 +64,8 @@ jobs:
             "VCPKG_ROOT=$env:RUNNER_TEMP\vcpkg"
             "VCPKG_BINARY_SOURCES=clear;files,$env:RUNNER_TEMP\vcpkg-cache,readwrite"
             "IMAGE_VERSION=$env:ImageVersion"
+            "SCCACHE_DIR=$env:RUNNER_TEMP\sccache-store"
+            "SCCACHE_EXE=$env:RUNNER_TEMP/sccache/sccache.exe"
           ) >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
 
@@ -89,12 +96,41 @@ jobs:
           git -C $env:VCPKG_ROOT -c advice.detachedHead=false checkout -q FETCH_HEAD
           & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
 
+      - name: Install sccache
+        run: |
+          $name = "sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc"
+          $zip = "$env:RUNNER_TEMP\sccache.zip"
+          Invoke-WebRequest "https://github.com/mozilla/sccache/releases/download/v$env:SCCACHE_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:SCCACHE_SHA256) { throw 'sccache: wrong checksum' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\sccache-zip"
+          New-Item -ItemType Directory -Force (Split-Path $env:SCCACHE_EXE) | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\sccache-zip\$name\sccache.exe" $env:SCCACHE_EXE
+
+      - name: Restore compiler results
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sccache-store
+          key: sccache-lto-${{ env.LTO }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sccache-lto-${{ env.LTO }}-
+
       - name: Configure
-        run: cmake --preset release "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QT_KIT"
+        run: cmake --preset release "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QT_KIT" "-DTOOLBOX_COMPILER_CACHE=$($env:SCCACHE_EXE -replace '\\', '/')" "-DTOOLBOX_LTO=$env:LTO"
 
       - name: Build
         id: build
-        run: cmake --build --preset release
+        run: |
+          cmake --build --preset release
+          $result = $LASTEXITCODE
+          & $env:SCCACHE_EXE --show-stats
+          & $env:SCCACHE_EXE --stop-server | Out-Null
+          exit $result
+
+      # Before the tests, so that a failing test does not lose them.
+      - name: Save compiler results
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sccache-store
+          key: sccache-lto-${{ env.LTO }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Test
         run: ctest --preset release -E '^TestUi$' -j 4
