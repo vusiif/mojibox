@@ -256,12 +256,16 @@ double CandidateScorer::scriptPenalty(const QString& text, const std::optional<E
         // Real Western European text is predominantly basic ASCII letters (a-z);
         // CJK/UTF-8 bytes read as Latin-1/Windows-1252 produce dense non-ASCII runs
         // with more accented letters/symbols than basic ASCII letters.
-        int asciiLetters = 0, nonAscii = 0;
+        int asciiLetters = 0, nonAscii = 0, latin1Symbols = 0;
         for (const char32_t u : ucs) {
             if ((u >= U'A' && u <= U'Z') || (u >= U'a' && u <= U'z')) ++asciiLetters;
-            else if (u >= 0x80) ++nonAscii;
+            else if (u >= 0x80) {
+                ++nonAscii;
+                if (isLatin1Symbol(u)) ++latin1Symbols;
+            }
         }
-        if (nonAscii >= 4 && nonAscii > asciiLetters) bad += 0.5 * (nonAscii - asciiLetters);
+        if (nonAscii >= 4 && nonAscii > asciiLetters)
+            bad += 0.5 * (nonAscii - asciiLetters) + 1.0 * latin1Symbols;
     } else if (codec == Encoding::Windows1251 || codec == Encoding::Koi8R || codec == Encoding::Cp866) {
         // Single-byte Cyrillic codecs can decode arbitrary byte streams; require
         // genuine Cyrillic prose features (predominantly lowercase Russian letters,

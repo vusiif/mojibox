@@ -43,6 +43,7 @@ private slots:
     void extendedCodecsRecovery();
     void koi8rDetectionAndCyrillicGuards();
     void russianUtf8AsEastAsianCodecs();
+    void big5AsEucKrBeatsLatin1Salad();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -730,6 +731,22 @@ void TestMojibake::russianUtf8AsEastAsianCodecs() {
                 qPrintable(QString("fffd %1 ratio %2 < %3 | got: %4").arg(t.codec).arg(fffdRatio).arg(t.minRatio).arg(fffdRes.candidates.first().text)));
         }
     }
+#endif
+}
+void TestMojibake::big5AsEucKrBeatsLatin1Salad() {
+#ifdef Q_OS_WIN
+    const QString truth = QString::fromUtf8("颳風下雨的時候，貓總躲在書架後面。");
+    const auto raw = EncodingConverter::encode(truth, Encoding::Big5);
+    QVERIFY(raw.has_value());
+    const int n = MultiByteToWideChar(949u, 0, raw->constData(), static_cast<int>(raw->size()), nullptr, 0);
+    QString bad(n, Qt::Uninitialized);
+    MultiByteToWideChar(949u, 0, raw->constData(), static_cast<int>(raw->size()), reinterpret_cast<wchar_t*>(bad.data()), n);
+    const auto res = MojibakeAnalyzer::analyze(bad);
+    QVERIFY(res.likelyMojibake);
+    QVERIFY2(!res.candidates.first().path.isEmpty() && res.candidates.first().path.last().decodeAs == Encoding::Big5,
+        qPrintable("got: " + res.candidates.first().text));
+    QVERIFY(res.candidates.first().text.contains(QString::fromUtf8("下雨的")));
+    QVERIFY(res.candidates.first().text.contains(QString::fromUtf8("躲在")));
 #endif
 }
 }  // namespace
