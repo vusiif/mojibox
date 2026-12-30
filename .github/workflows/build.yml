@@ -1,11 +1,10 @@
 name: Build
 
+# Everyday builds are done locally. This one checks master and tags on a clean machine; run it by hand for other branches.
 on:
   push:
-    branches: [master, 'agent/**']
+    branches: [master]
     tags: ['v*']
-    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
-  pull_request:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
     inputs:
@@ -34,8 +33,6 @@ env:
 
 jobs:
   windows:
-    # Branches of this repository are built by their push already.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: windows-2025-vs2026
     timeout-minutes: 150
     defaults:
