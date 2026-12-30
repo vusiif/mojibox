@@ -5,6 +5,12 @@
 #include <QJsonObject>
 #include <QElapsedTimer>
 #include <QStringConverter>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include "MojibakeAnalyzer.h"
 #include "CandidateGenerator.h"
 #include "CandidateScorer.h"
@@ -36,6 +42,7 @@ private slots:
     void koreanRankingAndSpacedChineseGuard();
     void extendedCodecsRecovery();
     void koi8rDetectionAndCyrillicGuards();
+    void russianUtf8AsEastAsianCodecs();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -673,6 +680,57 @@ void TestMojibake::koi8rDetectionAndCyrillicGuards() {
         QVERIFY2(!res.likelyMojibake, qPrintable(clean + " -> " + res.candidates.first().text));
         QCOMPARE(res.candidates.first().text, clean);
     }
+}
+void TestMojibake::russianUtf8AsEastAsianCodecs() {
+#ifdef Q_OS_WIN
+    auto winDecode = [](const QByteArray& raw, const unsigned int cp) -> QString {
+        if (raw.isEmpty()) return {};
+        const int n = MultiByteToWideChar(cp, 0, raw.constData(), static_cast<int>(raw.size()), nullptr, 0);
+        QString out(n, Qt::Uninitialized);
+        MultiByteToWideChar(cp, 0, raw.constData(), static_cast<int>(raw.size()), reinterpret_cast<wchar_t*>(out.data()), n);
+        return out;
+    };
+    const QStringList sentences{
+        QString::fromUtf8("Вчера вечером я потерял зонт в метро."),
+        QString::fromUtf8("Библиотека закрывается в восемь часов."),
+    };
+    struct Target { unsigned int cp; const char* codec; double minRatio; };
+    const QList<Target> targets{
+        {932u, "Shift_JIS", 0.70},
+        {950u, "Big5", 0.60},
+        {949u, "windows-949", 0.60},
+        {936u, "GBK", 0.99},
+    };
+    auto charMatchRatio = [](const QString& a, const QString& b) {
+        const int n = a.size(), m = b.size();
+        QVector<int> prev(m + 1, 0), cur(m + 1, 0);
+        for (int i = 1; i <= n; ++i) {
+            for (int j = 1; j <= m; ++j)
+                cur[j] = (a[i - 1] == b[j - 1]) ? prev[j - 1] + 1 : std::max(prev[j], cur[j - 1]);
+            prev.swap(cur);
+        }
+        return n > 0 ? static_cast<double>(prev[m]) / n : 1.0;
+    };
+    for (const auto& t : targets) {
+        for (const QString& truth : sentences) {
+            const QByteArray raw = truth.toUtf8();
+            const QString winBad = winDecode(raw, t.cp);
+            const auto winRes = MojibakeAnalyzer::analyze(winBad);
+            QVERIFY2(winRes.likelyMojibake, qPrintable(QString("win %1: %2").arg(t.codec, truth)));
+            const double winRatio = charMatchRatio(truth, winRes.candidates.first().text);
+            QVERIFY2(winRatio >= t.minRatio,
+                qPrintable(QString("win %1 ratio %2 < %3 | got: %4").arg(t.codec).arg(winRatio).arg(t.minRatio).arg(winRes.candidates.first().text)));
+            QStringDecoder dec(t.codec, QStringConverter::Flag::Stateless);
+            QVERIFY(dec.isValid());
+            const QString fffdBad = dec(raw);
+            const auto fffdRes = MojibakeAnalyzer::analyze(fffdBad);
+            QVERIFY2(fffdRes.likelyMojibake, qPrintable(QString("fffd %1: %2").arg(t.codec, truth)));
+            const double fffdRatio = charMatchRatio(truth, fffdRes.candidates.first().text);
+            QVERIFY2(fffdRatio >= t.minRatio,
+                qPrintable(QString("fffd %1 ratio %2 < %3 | got: %4").arg(t.codec).arg(fffdRatio).arg(t.minRatio).arg(fffdRes.candidates.first().text)));
+        }
+    }
+#endif
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestMojibake)

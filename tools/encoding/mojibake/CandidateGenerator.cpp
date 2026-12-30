@@ -421,17 +421,18 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     const bool hasWinSjisDotLoss = (from == Encoding::ShiftJis);
 
     const int inputAnomalies = CandidateScorer::anomalies(text);
-    // Clean CJK text with a few stray U+FFFD marks has zero non-FFFD anomalies;
+    // Clean CJK text with a few stray U+FFFD marks has zero non-FFFD anomalies and zero script penalty;
     // re-encoding it as a CJK legacy codec would destroy readable text into random 2-byte UTF-8 debris.
     if (isCjkLegacy) {
         const int nonFffdAnom = inputAnomalies - 8 * static_cast<int>(text.count(QChar(0xfffd)));
-        if (nonFffdAnom <= 0) return {};
+        if (nonFffdAnom <= 0 && CandidateScorer::scriptPenalty(text, {}) <= 0.0) return {};
     }
 
     std::vector<HoleToken> tokens;
     tokens.reserve(static_cast<size_t>(text.size()));
     std::vector<int> byteSlots;
     qsizetype validDecodedCount = 0, collapsedInvalid = 0, exactNonAscii = 0;
+    qsizetype exactCyrillic = 0, exactCyrillicLower = 0, exactCyrillicVowels = 0, exactOther2Byte = 0;
     bool hasKana = false, hasHangul = false;
     bool sawExplicitLoss = false;
     auto pushUnrecoveredHole = [&] {
@@ -593,9 +594,33 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
                         ++validDecodedCount;
                         // For CJK legacy codecs, normal GBK/Big5 hanzi bytes (0xC2..0xDF + 0x80..0xBF)
                         // frequently collide with 2-byte UTF-8 Latin/Cyrillic characters by coincidence;
-                        // require 3/4-byte common characters (CJK/kana/hangul/punctuation) as real UTF-8 evidence.
+                        // count 3/4-byte common characters directly and track 2-byte Cyrillic separately
+                        // so genuine Russian/Ukrainian UTF-8 damaged by Shift-JIS/Big5/EUC-KR still recovers.
                         const bool credibleNonAscii = !isCjkLegacy || seqLen >= 3;
                         if (cp >= 0x80 && credibleNonAscii && CandidateScorer::rareCharacters(decodedChar) == 0) ++exactNonAscii;
+                        if (isCjkLegacy && seqLen == 2) {
+                            const bool isModernCyr = (cp >= 0x0410 && cp <= 0x044f) || cp == 0x0401 || cp == 0x0451 ||
+                                cp == 0x0404 || cp == 0x0454 || cp == 0x0406 || cp == 0x0456 ||
+                                cp == 0x0407 || cp == 0x0457 || cp == 0x0490 || cp == 0x0491;
+                            if (isModernCyr) {
+                                ++exactCyrillic;
+                                if ((cp >= 0x0430 && cp <= 0x044f) || cp == 0x0451 || cp == 0x0454 ||
+                                    cp == 0x0456 || cp == 0x0457 || cp == 0x0491) ++exactCyrillicLower;
+                                switch (cp) {
+                                case 0x0410: case 0x0415: case 0x0401: case 0x0418: case 0x041e:
+                                case 0x0423: case 0x042b: case 0x042d: case 0x042e: case 0x042f:
+                                case 0x0404: case 0x0406: case 0x0407:
+                                case 0x0430: case 0x0435: case 0x0451: case 0x0438: case 0x043e:
+                                case 0x0443: case 0x044b: case 0x044d: case 0x044e: case 0x044f:
+                                case 0x0454: case 0x0456: case 0x0457:
+                                    ++exactCyrillicVowels;
+                                    break;
+                                default: break;
+                                }
+                            } else if (cp >= 0x80) {
+                                ++exactOther2Byte;
+                            }
+                        }
                         if (cp >= 0x3041 && cp <= 0x30ff) hasKana = true;
                         if (cp >= 0xac00 && cp <= 0xd7a3) hasHangul = true;
                         i += static_cast<size_t>(seqLen);
@@ -839,6 +864,11 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     // Require genuine intact non-ASCII UTF-8 evidence before filling holes or returning a result.
     // For CJK legacy codecs, compare holes against recovered credible non-ASCII characters directly
     // so ASCII whitespace/newlines cannot mask massive destruction of readable text.
+    if (isCjkLegacy && exactCyrillic >= 3 && exactCyrillic >= exactOther2Byte * 2 &&
+        exactCyrillicVowels >= 1 && exactCyrillicVowels * 100 >= exactCyrillic * 15 &&
+        (exactCyrillicLower > 0 || (exactCyrillic >= 6 && exactOther2Byte == 0))) {
+        exactNonAscii += exactCyrillic;
+    }
     const qsizetype effectiveTotal = validDecodedCount + collapsedInvalid;
     if (exactNonAscii < 2) return {};
     if (isCjkLegacy) {
@@ -860,7 +890,9 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     // using the same yardstick (U+FFFD counted as 1 on both sides).
     const int inputBaseAnom = std::max(0, inputAnomalies - 7 * static_cast<int>(text.count(QChar(0xfffd))));
     const int resultBaseAnom = std::max(0, CandidateScorer::anomalies(result) - 7 * static_cast<int>(result.count(QChar(0xfffd))));
-    if (result == text || resultBaseAnom >= inputBaseAnom) return {};
+    const bool improved = resultBaseAnom < inputBaseAnom ||
+        (resultBaseAnom == inputBaseAnom && CandidateScorer::scriptPenalty(result, Encoding::Utf8) + 1.0 <= CandidateScorer::scriptPenalty(text, {}));
+    if (result == text || !improved) return {};
     return result;
 }
 

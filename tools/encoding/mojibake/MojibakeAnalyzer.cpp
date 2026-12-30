@@ -21,7 +21,8 @@ static void judge(Result& result) {
     const double topScript = CandidateScorer::scriptPenalty(
         top.text, top.path.isEmpty() ? std::optional<Encoding>{} : std::optional<Encoding>(top.path.last().decodeAs));
     const bool anomaliesReduced = partial
-        ? baseAnom(top.text, top.anomalies) < baseAnom(input, inputAnomalies)
+        ? (baseAnom(top.text, top.anomalies) < baseAnom(input, inputAnomalies) ||
+           (baseAnom(top.text, top.anomalies) == baseAnom(input, inputAnomalies) && topScript + 1.0 <= inputScript))
         : (top.anomalies < inputAnomalies || (top.anomalies == inputAnomalies && topScript + 1.0 <= inputScript));
     result.possibleLoss = result.possibleLoss || partial;
     result.likelyMojibake = top.text != input && (gain >= 8 || partial) && anomaliesReduced;
