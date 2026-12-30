@@ -593,9 +593,17 @@ QString MojibakeAi::modelExpectation(const ai::Configuration& config, const Refi
             return tr("Expected result: in our December 2026 tests with reasoning off, this model restored about 3–36% of fully lost characters, depending on the text. Low reasoning did better on every text, but is slower and uses far more tokens.");
         if (mode != RefinementMode::WholeSection)
             return tr("Expected result: the current version of this model has only been measured with whole-section alignment.");
-        return tr("Expected result: in our December 2026 tests with low reasoning, this model restored about 8–42% of fully lost characters, depending on the text: most on modern essays and technical writing, least on classical Chinese.");
+        return tr("Expected result: in our December 2026 tests with low reasoning, this model restored about 8–55% of fully lost characters, depending on the text: most on modern essays and technical writing, least on classical Chinese.");
     }
-    if (model == QLatin1String("mimo-v2.6-flash") || model == QLatin1String("mimo-v2.6-pro"))
+    if (model == QLatin1String("kimi-k3.2-flash") && !reasoning.isEmpty()) {
+        if (mode != RefinementMode::WholeSection)
+            return tr("Expected result: the current version of this model has only been measured with whole-section alignment.");
+        if (reasoning == QLatin1String("max")) return tr("Expected result: this model has not been measured with maximum reasoning.");
+        return tr("Expected result: in our December 2026 tests this model restored about 9–58% of fully lost characters, depending on the text: most on technical writing, least on fiction.");
+    }
+    if (model == QLatin1String("mimo-v2.6-flash"))
+        return tr("Expected result: in our December 2026 tests with reasoning off, this model restored about 1–32% of fully lost characters, depending on the text, clearly less than deepseek-flash and Kimi flash. A stronger reasoning model is a better choice here.");
+    if (model == QLatin1String("mimo-v2.6-pro"))
         return tr("Expected result: in our tests on heavily damaged text, this model was barely better than the local reconstruction and restored under 10% of fully lost characters. A stronger reasoning model is a better choice here.");
     if (model == QLatin1String("glm-5.3-flash") && !reasoning.isEmpty())
         return tr("Expected result: in our tests on heavily damaged text, this model often used up its output limit before answering. A run may cost many tokens and return nothing.");
@@ -611,6 +619,12 @@ QString MojibakeAi::reasoningHint(const ai::Configuration& config) {
     if (option == QLatin1String("on")) {
         return tr("Bounded thinking is enabled: may improve accuracy with higher latency and token usage; if reasoning stalls or hits the output cap, the request retries once without thinking.");
     }
+    if (config.model.trimmed().compare(QLatin1String("kimi-k3.2-flash"), Qt::CaseInsensitive) == 0) {
+        const auto label = ai::AiService::reasoningOptionLabel(option);
+        if (option == QLatin1String("low")) return tr("Reasoning effort: %1 (recommended). In our tests each section took about 10 seconds, and higher levels restored no more.").arg(label);
+        if (option == QLatin1String("max")) return tr("Reasoning effort: %1. This level has not been measured. Medium and high restored no more than low in our tests, so low is recommended.").arg(label);
+        return tr("Reasoning effort: %1. In our tests it restored no more than low, which is faster and cheaper.").arg(label);
+    }
     if (const auto best = recommendedReasoning(config); !best.isEmpty()) {
         if (option == best) return tr("Reasoning effort: %1 (recommended). In our tests each section took about 2–6 minutes.").arg(ai::AiService::reasoningOptionLabel(option));
         return tr("“%1” is recommended instead of “%2”: in our tests each section took about 2–6 minutes with it. “%2” may use up the output limit without finishing an answer; the section is then split and sent again, which is slower and costs more. Whether it restores more has not been measured.")
@@ -621,7 +635,8 @@ QString MojibakeAi::reasoningHint(const ai::Configuration& config) {
 }
 QString MojibakeAi::recommendedReasoning(const ai::Configuration& config) {
     const auto low = QStringLiteral("low");
-    return config.model.trimmed().compare(QLatin1String("deepseek-flash"), Qt::CaseInsensitive) == 0 && ai::AiService::reasoningEfforts(config).contains(low) ? low : QString();
+    const auto model = config.model.trimmed().toLower();
+    return (model == QLatin1String("deepseek-flash") || model == QLatin1String("kimi-k3.2-flash")) && ai::AiService::reasoningEfforts(config).contains(low) ? low : QString();
 }
 void MojibakeAi::setKept(const QString& text) {
     if (text.isEmpty()) return;

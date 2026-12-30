@@ -1,4 +1,5 @@
 #include "MojibakeAiPanel.h"
+#include "DialogButtons.h"
 #include "LossyGbkRecovery.h"
 #include "MojibakeAi.h"
 #include "MojibakePage.h"
@@ -11,6 +12,7 @@
 #include <ElaComboBox.h>
 #include <ElaPushButton.h>
 #include <QAction>
+#include <QDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
@@ -49,10 +51,11 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     frame->addStatusLine(m_live);
     m_menu = ui::menuButton(dialogParent, qPrintable(name("AiMenu")));
     m_cancel = ui::flatButton(dialogParent, qPrintable(name("AiCancel")), ElaIconType::None, ui::FlatKind::Outline);
+    m_adviceBar = ui::flatButton(dialogParent, qPrintable(name("AiAdviceBar")));  // choosing comes before setting up
     m_main = new ElaPushButton(dialogParent);
     m_main->setObjectName(name("AiMain"));
     ui::primaryButton(m_main);
-    for (auto* button : std::initializer_list<QWidget*>{m_menu, m_cancel, m_main}) { button->hide(); frame->addFooterButton(button); }
+    for (auto* button : std::initializer_list<QWidget*>{m_adviceBar, m_menu, m_cancel, m_main}) { button->hide(); frame->addFooterButton(button); }
 
     const auto step = [this, &name](const char* suffix) {
         auto* action = m_menu->menu()->addAction(QString());
@@ -89,6 +92,8 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     auto* choices = new ui::WrapLayout;
     choices->setContentsMargins(-6, 0, 0, 0);  // the combo boxes keep that much room for a shadow
     for (auto* combo : {m_mode, m_attempts, m_reasoning}) { combo->hide(); choices->addWidget(combo); }
+    m_advice = ui::flatButton(box, qPrintable(name("AiAdvice")), ElaIconType::None, ui::FlatKind::Outline);
+    choices->addWidget(m_advice);
     m_hint = label("AiHint", ui::kNoteSize, box);
     m_guessHint = label("AiGuessHint", ui::kNoteSize, box);
     m_guessHint->hide();
@@ -100,6 +105,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     rows->addWidget(m_guessHint);
 
     connect(m_main, &ElaPushButton::clicked, this, [this] { if (m_lead) m_lead->trigger(); });
+    for (auto* button : {m_advice, m_adviceBar}) connect(button, &QPushButton::clicked, this, [this] { showModelAdvice(m_dialogParent); });
     connect(m_analyze, &QAction::triggered, this, &MojibakeAiPanel::analyzeRequested);
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this](const int idx) {
         if (idx < 0 || m_ai->busy()) return;
@@ -149,6 +155,49 @@ WorkspaceCandidate MojibakeAiPanel::guessCard() const {
     guess.evidence = m_ai->shownGuessEvidence();
     guess.note = m_ai->lostCountNote();
     return guess;
+}
+
+void MojibakeAiPanel::showModelAdvice(QWidget* parent) {
+    QDialog dialog(parent);
+    dialog.setObjectName("aiModelAdvice");
+    if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
+    dialog.setWindowTitle(tr("How to choose a model"));
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(24, 20, 24, 20);
+    layout->setSpacing(12);
+    const auto add = [&](const QString& text, const int size, const ui::Tone tone) {
+        auto* l = ui::label(text, size, tone, &dialog);
+        l->setWordWrap(true);
+        layout->addWidget(l);
+        return l;
+    };
+    for (const auto& line : {
+             tr("Stronger models usually restore more. Models of the ChatGPT, Claude or Gemini class usually do better than the ones below, at a higher price."),
+             tr("Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more."),
+             tr("Some lightweight models think without ever answering. Turn reasoning down or off then, or use another model."),
+             tr("A character that lost all its bytes is a guess with any model. Check those yourself; how confident the model says it is does not tell you much.")})
+        add(QStringLiteral("•  ") + line, ui::kBodySize, ui::Tone::Primary)->setTextFormat(Qt::PlainText);
+    add(tr("Low-cost models we compared"), ui::kSectionSize, ui::Tone::Primary);
+    const QList<QStringList> rows{
+        {tr("Model"), tr("Correct"), tr("Lost, now correct"), tr("Time"), tr("Cost"), tr("Verdict")},
+        {QStringLiteral("kimi-k3.2-flash"), "58%", "23%", tr("%1 s").arg(19), "¥0.02", tr("First choice")},
+        {QStringLiteral("deepseek-flash"), "57%", "22%", tr("%1 min").arg(3), "¥0.15", tr("As good, but slower")},
+        {QStringLiteral("mimo-v2.6-flash"), "48%", "9%", tr("%1 s").arg(86), "¥0.01", tr("Not recommended")},
+        {tr("Without AI"), "43%", "0%", "–", "–", {}}};
+    QString html = QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"5\">");
+    for (qsizetype r = 0; r < rows.size(); ++r) {
+        html += QStringLiteral("<tr>");
+        for (const auto& cell : rows[r]) html += (r ? QStringLiteral("<td>%1</td>") : QStringLiteral("<th align=\"left\">%1</th>")).arg(cell.toHtmlEscaped());
+        html += QStringLiteral("</tr>");
+    }
+    auto* table = add(html + QStringLiteral("</table>"), ui::kBodySize, ui::Tone::Primary);
+    table->setObjectName("aiModelAdviceTable");
+    table->setTextFormat(Qt::RichText);
+    add(tr("Averages per article: six Chinese articles of about %1 characters, three runs each, December 2026. Kimi and DeepSeek with low reasoning, MiMo with reasoning off. Requests one after another; the app sends three at a time. DeepSeek costs twice as much at peak hours. Your text may turn out differently.").arg(3800),
+        ui::kNoteSize, ui::Tone::Secondary)->setTextFormat(Qt::PlainText);
+    layout->addLayout(dialogButtons(&dialog, nullptr, MojibakePage::tr("Close")));
+    dialog.resize(640, layout->totalHeightForWidth(640));  // wrapped lines: the size hint is for another width
+    dialog.exec();
 }
 
 void MojibakeAiPanel::syncReasoningCombo(const QStringList& options, const QString& selected, const QString& recommended) {
@@ -227,6 +276,7 @@ void MojibakeAiPanel::update(const State& state) {
     const bool other = m_polish->isVisible() || m_review->isVisible() || m_guess->isVisible() || m_received->isVisible();
     m_menu->setVisible(offered && configured && (busy ? m_received->isVisible() : m_lead != m_analyze || other));
     m_cancel->setVisible(busy);
+    m_adviceBar->setVisible(offered && lossyTop && !configured);
 
     QString notice;
     if (offered && !busy) {
@@ -268,6 +318,7 @@ void MojibakeAiPanel::retranslate() {
     m_menu->setText(MojibakePage::tr("AI steps"));
     m_cancel->setText(MojibakePage::tr("Cancel AI"));
     m_options->setTitle(MojibakePage::tr("AI options"));
+    for (auto* button : {m_advice, m_adviceBar}) button->setText(tr("How to choose a model"));
     m_mode->setItemText(0, MojibakePage::tr("Whole-section alignment (recommended)"));
     m_mode->setItemText(1, MojibakePage::tr("Span-by-span fills (legacy)"));
     m_attempts->setItemText(0, MojibakePage::tr("Ask once"));

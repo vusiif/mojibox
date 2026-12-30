@@ -1060,11 +1060,13 @@ void TestUi::lossyRecoveryWorkflow()
         const auto expect = [](const char* url, const char* model, const bool thinking, const Mode mode, const char* effort = "low") {
             return MojibakeAi::modelExpectation({.baseUrl = url, .model = model, .thinking = thinking, .reasoningEffort = effort}, mode);
         };
-        const auto measured = QString::fromUtf8("8–42%");
+        const auto measured = QString::fromUtf8("8–55%");
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::WholeSection).contains(measured));
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::MarkedUnits).contains(QString::fromUtf8("整段语义对齐")));
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", false, Mode::WholeSection).contains(QString::fromUtf8("关闭思考")));
-        QVERIFY(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-flash", true, Mode::WholeSection).contains("10%"));
+        QVERIFY(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-flash", true, Mode::WholeSection).contains(QString::fromUtf8("1–32%")));
+        QVERIFY(expect("https://api.moonshot.cn/v1", "kimi-k3.2-flash", false, Mode::WholeSection).contains(QString::fromUtf8("9–58%")));
+        QVERIFY(expect("https://api.moonshot.cn/v1", "kimi-k3.2-flash", false, Mode::WholeSection, "max").contains(QString::fromUtf8("尚未")));
         QVERIFY(expect("https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", false, Mode::WholeSection).contains(QString::fromUtf8("输出上限")));
         const auto unmeasured = expect("https://example.com/v1", "unknown", false, Mode::WholeSection);
         QVERIFY(unmeasured.contains(QString::fromUtf8("尚未实测")));
@@ -1078,6 +1080,24 @@ void TestUi::lossyRecoveryWorkflow()
         QVERIFY(hintFor("deepseek-flash", "low").contains(QString::fromUtf8("推荐")));
         for (const auto* effort : {"high", "max"}) QVERIFY(hintFor("deepseek-flash", effort).contains(QString::fromUtf8("改为「低」")));
         QVERIFY(!hintFor("deepseek-other", "high").contains(QString::fromUtf8("推荐")) && !hintFor("deepseek-other", "high").contains(QString::fromUtf8("建议")));
+    }
+    // The advice on models: from the AI options, or from the bar before anything is set up.
+    {
+        auto* advice = page.findChild<QPushButton*>("mojibakeAiAdvice");
+        QVERIFY(advice && advice->isVisible() && !page.findChild<QPushButton*>("mojibakeAiAdviceBar")->isVisible());
+        bool seen = false;
+        QTimer::singleShot(200, &page, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dialog) dialog = page.findChild<QDialog*>("aiModelAdvice");
+            if (!dialog) return;
+            const auto* table = dialog->findChild<QLabel*>("aiModelAdviceTable");
+            seen = table && table->text().contains("kimi-k3.2-flash") && table->text().contains(QString::fromUtf8("首选"));
+            for (const auto* l : dialog->findChildren<QLabel*>()) seen = seen && l->height() >= l->heightForWidth(l->width());  // not cut off
+            testui::saveUiShot(dialog, "ai-model-advice.png");
+            dialog->reject();
+        });
+        advice->click();
+        QVERIFY(seen);
     }
     // Verify reasoning hints across provider tiers without network calls.
     QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://example.com/v1", .model = "unknown"}).isEmpty());

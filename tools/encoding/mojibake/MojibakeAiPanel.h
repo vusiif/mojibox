@@ -42,6 +42,8 @@ public:
     [[nodiscard]] bool leads() const { return m_lead != nullptr; }
     WorkspaceCandidate card() const;
     WorkspaceCandidate guessCard() const;
+    // What our own comparisons say about models and reasoning.
+    static void showModelAdvice(QWidget* parent);
 
 signals:
     void analyzeRequested();
@@ -58,7 +60,7 @@ private:
     QAction *m_analyze, *m_guess, *m_polish, *m_review, *m_received;
     QAction* m_lead = nullptr;
     ElaPushButton* m_main;
-    QPushButton *m_menu, *m_cancel;
+    QPushButton *m_menu, *m_cancel, *m_advice, *m_adviceBar;
     ui::MoreOptions* m_options;
     ElaComboBox *m_mode, *m_attempts, *m_reasoning;
     QLabel *m_notice, *m_hint, *m_guessHint, *m_status, *m_live;

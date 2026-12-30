@@ -120,6 +120,11 @@ bool glmFlash(const Configuration& c) {
 bool deepseek(const Configuration& c) {
     return QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().compare("api.deepseek.com", Qt::CaseInsensitive) == 0;
 }
+// Reasons at its highest level unless told otherwise, and cannot turn reasoning off.
+bool kimiFlash(const Configuration& c) {
+    const auto host = QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().toLower();
+    return (host == "api.moonshot.cn" || host == "api.moonshot.ai") && c.model.trimmed().compare("kimi-k3.2-flash", Qt::CaseInsensitive) == 0;
+}
 std::optional<Reply> parseReplyObject(const QJsonObject& outer, const bool allowOutputLimited) {
     if (outer.contains("error")) return {};
     const auto choices = outer.value("choices").toArray();
@@ -329,12 +334,13 @@ void AiService::readEvents(const QByteArray& bytes) {
 }
 QStringList AiService::reasoningEfforts(const Configuration& c) {
     if (glmFlash(c)) return QStringList{"low", "high", "max"};
+    if (kimiFlash(c)) return QStringList{"low", "medium", "high", "max"};
     if (deepseek(c)) return QStringList{"off", "low", "high", "max"};
     if (mimo(c)) return QStringList{"off", "on"};
     return {};
 }
 QString AiService::effectiveReasoningOption(const Configuration& c) {
-    if (glmFlash(c)) return reasoningEfforts(c).contains(c.reasoningEffort) ? c.reasoningEffort : QStringLiteral("low");
+    if (glmFlash(c) || kimiFlash(c)) return reasoningEfforts(c).contains(c.reasoningEffort) ? c.reasoningEffort : QStringLiteral("low");
     if (deepseek(c)) {
         if (!c.thinking) return QStringLiteral("off");
         return QStringList{"low", "high", "max"}.contains(c.reasoningEffort) ? c.reasoningEffort : QStringLiteral("high");
@@ -343,7 +349,7 @@ QString AiService::effectiveReasoningOption(const Configuration& c) {
     return {};
 }
 Configuration AiService::withReasoningOption(Configuration c, const QString& option) {
-    if (glmFlash(c)) {
+    if (glmFlash(c) || kimiFlash(c)) {
         c.thinking = false;
         c.reasoningEffort = reasoningEfforts(c).contains(option) ? option : QStringLiteral("low");
     } else if (deepseek(c)) {
@@ -364,6 +370,7 @@ QString AiService::reasoningOptionLabel(const QString& option) {
     if (option == QLatin1String("off")) return tr("Off");
     if (option == QLatin1String("on")) return tr("On (bounded)");
     if (option == QLatin1String("low")) return tr("Low");
+    if (option == QLatin1String("medium")) return tr("Medium");
     if (option == QLatin1String("high")) return tr("High");
     if (option == QLatin1String("max")) return tr("Maximum");
     return option;
@@ -382,6 +389,7 @@ QByteArray AiService::requestBody(const Configuration& c, const QJsonArray& mess
             body.insert("reasoning_effort", c.reasoningEffort);
         }
     }
+    if (kimiFlash(c)) body.insert("reasoning_effort", effectiveReasoningOption(c));
     // Only a verified endpoint/model gets provider-specific controls. GLM 5.3
     // Flash cannot disable thinking; use its documented low effort for the
     // normal path instead of silently inheriting the max default.
@@ -425,9 +433,9 @@ void AiService::request(const Configuration& c, const Request& req) {
         m_mimoRetry.emplace(Retry{fallback, requestBody(fallback, prompt, true)});
     }
     auto transport = c;
-    // This model reasons even in low mode; use the reasoning timeout rather
+    // These models reason even in low mode; use the reasoning timeout rather
     // than the ordinary 90-second timeout without changing its wire options.
-    if (glmFlash(c)) transport.thinking = true;
+    if (glmFlash(c) || kimiFlash(c)) transport.thinking = true;
     send(transport, body, false);
 }
 QJsonArray AiService::messages(const QString& systemPrompt, const QJsonObject& payload) {

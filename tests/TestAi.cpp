@@ -315,6 +315,14 @@ void TestAi::streaming() {
     const auto mimoOnBody = QJsonDocument::fromJson(AiService::requestBody(mimoOn, messages, true)).object();
     QCOMPARE(mimoOnBody.value("thinking").toObject().value("type").toString(), QString("enabled"));
     QCOMPARE(mimoOnBody.value("max_completion_tokens").toInt(), AiService::MiMoRepairMaxOutput);
+    // Kimi Flash reasons at its maximum unless a level is sent.
+    const Configuration kimi{.baseUrl = "https://api.moonshot.cn/v1", .model = "kimi-k3.2-flash"};
+    const auto kimiEffort = [&](const Configuration& c) { return QJsonDocument::fromJson(AiService::requestBody(c, messages)).object().value("reasoning_effort").toString(); };
+    QCOMPARE(AiService::reasoningEfforts(kimi), QStringList({"low", "medium", "high", "max"}));
+    QCOMPARE(kimiEffort(kimi), QString("low"));
+    QCOMPARE(kimiEffort(AiService::withReasoningOption(kimi, "medium")), QString("medium"));
+    QCOMPARE(kimiEffort(AiService::withReasoningOption(kimi, "off")), QString("low"));
+    QVERIFY(AiService::reasoningEfforts({.baseUrl = "https://api.moonshot.cn/v1", .model = "kimi-other"}).isEmpty());
     QVERIFY(AiService::reasoningEfforts({.baseUrl = "https://example.com/v1", .model = "model"}).isEmpty());
     const auto content = QJsonDocument::fromJson(TestHttpServer::success(QString::fromUtf8("你好 😀"))).object().value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
     auto event = [](const QJsonObject& delta, const QJsonValue& finish = QJsonValue(QJsonValue::Null)) {

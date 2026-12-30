@@ -1645,6 +1645,30 @@
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>Expected result: this model has not been measured with maximum reasoning.</source>
+            <translation>效果预期：该模型尚未用「最高」思考强度实测过。</translation>
+        </message>
+        <message>
+            <source>Expected result: in our December 2026 tests this model restored about 9–58% of fully lost characters, depending on the text: most on technical writing, least on fiction.</source>
+            <translation>效果预期：2026 年 12 月实测中，该模型补对约 9–58% 的全丢字，视文本而定：技术类最高，小说最低。</translation>
+        </message>
+        <message>
+            <source>Expected result: in our December 2026 tests with reasoning off, this model restored about 1–32% of fully lost characters, depending on the text, clearly less than deepseek-flash and Kimi flash. A stronger reasoning model is a better choice here.</source>
+            <translation>效果预期：2026 年 12 月实测中，该模型关闭思考时补对约 1–32% 的全丢字，视文本而定，明显不如 deepseek-flash 和 kimi-k3.2-flash。这类文本建议换用更强的推理模型。</translation>
+        </message>
+        <message>
+            <source>Reasoning effort: %1 (recommended). In our tests each section took about 10 seconds, and higher levels restored no more.</source>
+            <translation>当前思考强度：%1（推荐）。实测每段约 10 秒，更高的强度并没有修得更多。</translation>
+        </message>
+        <message>
+            <source>Reasoning effort: %1. This level has not been measured. Medium and high restored no more than low in our tests, so low is recommended.</source>
+            <translation>当前思考强度：%1。这一档尚未测过。实测「中」和「高」都不比「低」修得多，所以推荐用「低」。</translation>
+        </message>
+        <message>
+            <source>Reasoning effort: %1. In our tests it restored no more than low, which is faster and cheaper.</source>
+            <translation>当前思考强度：%1。实测并不比「低」修得多，而「低」更快、更便宜。</translation>
+        </message>
+        <message>
             <source>Deep guess: reading part %1 of %2 again because of doubtful punctuation, %3 s elapsed.</source>
             <translation>深度猜测：第 %1/%2 段有可疑的标点，正在再读一遍，用时 %3 秒。</translation>
         </message>
@@ -1925,8 +1949,8 @@
             <translation>效果预期：该模型的当前版本只实测过「整段语义对齐」模式。</translation>
         </message>
         <message>
-            <source>Expected result: in our December 2026 tests with low reasoning, this model restored about 8–42% of fully lost characters, depending on the text: most on modern essays and technical writing, least on classical Chinese.</source>
-            <translation>效果预期：2026 年 12 月实测中，该模型以低思考强度补对约 8–42% 的全丢字，视文本而定：现代文章和技术类最高，文言文最低。</translation>
+            <source>Expected result: in our December 2026 tests with low reasoning, this model restored about 8–55% of fully lost characters, depending on the text: most on modern essays and technical writing, least on classical Chinese.</source>
+            <translation>效果预期：2026 年 12 月实测中，该模型以低思考强度补对约 8–55% 的全丢字，视文本而定：现代文章和技术类最高，文言文最低。</translation>
         </message>
         <message>
             <source>Expected result: in our tests on heavily damaged text, this model was barely better than the local reconstruction and restored under 10% of fully lost characters. A stronger reasoning model is a better choice here.</source>
@@ -4159,6 +4183,82 @@ Uses the voice API saved in Settings and may incur charges.</source>
     <context>
         <name>MojibakeAiPanel</name>
         <message>
+            <source>How to choose a model</source>
+            <translation>怎么选模型</translation>
+        </message>
+        <message>
+            <source>Stronger models usually restore more. Models of the ChatGPT, Claude or Gemini class usually do better than the ones below, at a higher price.</source>
+            <translation>模型越强，通常修得越好。ChatGPT、Claude、Gemini 这一档的模型一般比下表几款更好，但也更贵。</translation>
+        </message>
+        <message>
+            <source>Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more.</source>
+            <translation>思考强度先选「低」。在 deepseek-flash 上，开「低」比不思考修得好；在 Kimi 上，更高的强度并没有修得更多，反而更慢、更贵。</translation>
+        </message>
+        <message>
+            <source>Some lightweight models think without ever answering. Turn reasoning down or off then, or use another model.</source>
+            <translation>有些轻量模型会一直思考，始终不给答案。遇到时请调低或关闭思考，或换一个模型。</translation>
+        </message>
+        <message>
+            <source>A character that lost all its bytes is a guess with any model. Check those yourself; how confident the model says it is does not tell you much.</source>
+            <translation>字节全部丢失的字，用哪个模型都只能靠猜，请自己核对。模型说自己有多大把握，参考意义不大。</translation>
+        </message>
+        <message>
+            <source>Low-cost models we compared</source>
+            <translation>实测过的低价模型</translation>
+        </message>
+        <message>
+            <source>Model</source>
+            <translation>模型</translation>
+        </message>
+        <message>
+            <source>Correct</source>
+            <translation>全文正确</translation>
+        </message>
+        <message>
+            <source>Lost, now correct</source>
+            <translation>全丢字补对</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>用时</translation>
+        </message>
+        <message>
+            <source>Cost</source>
+            <translation>花费</translation>
+        </message>
+        <message>
+            <source>Verdict</source>
+            <translation>结论</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 秒</translation>
+        </message>
+        <message>
+            <source>%1 min</source>
+            <translation>%1 分钟</translation>
+        </message>
+        <message>
+            <source>First choice</source>
+            <translation>首选</translation>
+        </message>
+        <message>
+            <source>As good, but slower</source>
+            <translation>效果相当，但更慢</translation>
+        </message>
+        <message>
+            <source>Not recommended</source>
+            <translation>不推荐</translation>
+        </message>
+        <message>
+            <source>Without AI</source>
+            <translation>不用 AI</translation>
+        </message>
+        <message>
+            <source>Averages per article: six Chinese articles of about %1 characters, three runs each, December 2026. Kimi and DeepSeek with low reasoning, MiMo with reasoning off. Requests one after another; the app sends three at a time. DeepSeek costs twice as much at peak hours. Your text may turn out differently.</source>
+            <translation>数字是每篇的平均值：2026 年 12 月用 6 篇中文文章测试，每篇约 %1 字，各跑 3 次。Kimi 和 DeepSeek 用「低」思考强度，MiMo 关闭思考。用时按逐个请求累计，软件会同时发 3 个，实际更快。DeepSeek 高峰时段价格翻倍。换一篇文字，结果可能不同。</translation>
+        </message>
+        <message>
             <source>Reasoning: %1 (recommended)</source>
             <translation>思考：%1（推荐）</translation>
         </message>
@@ -4170,6 +4270,10 @@ Uses the voice API saved in Settings and may incur charges.</source>
     </context>
     <context>
         <name>ai::AiService</name>
+        <message>
+            <source>Medium</source>
+            <translation>中</translation>
+        </message>
         <message>
             <source>None was received.</source>
             <translation>没有收到。</translation>
