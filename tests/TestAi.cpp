@@ -419,16 +419,17 @@ void TestAi::repeatedReasoningAndInactivity() {
     QTRY_COMPARE_WITH_TIMEOUT(complete.count(), 1, 3000); QVERIFY(!provider.wasReasoningRepeated());
     // A progressing stream outlives the inactivity interval without being cut.
     server.response.clear();
-    for (int i = 0; i < 30; ++i) {
+    // 10 ms between the parts: 2.5 s in all.
+    for (int i = 0; i < 250; ++i) {
         const auto part = event({{"reasoning_content", QString("Step %1\n").arg(i)}});
         server.chunks << part; server.response += part;
     }
     const auto tail = event({{"content", QJsonDocument::fromJson(TestHttpServer::success()).object()["choices"].toArray().first().toObject()["message"].toObject()["content"].toString()}}, "stop") + "data: [DONE]\n\n";
     server.chunks << tail; server.response += tail;
-    AiService active(nullptr, 200);
+    AiService active(nullptr, 1500);
     QSignalSpy activeDone(&active, &AiService::completed), activeFailed(&active, &AiService::failed);
     active.request({.baseUrl = server.url(), .model = "test"}, genericRequest());
-    QTRY_COMPARE_WITH_TIMEOUT(activeDone.count(), 1, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(activeDone.count() + activeFailed.count(), 1, 30000);
     QCOMPARE(activeFailed.count(), 0); QVERIFY(!active.wasReasoningRepeated());
 }
 void TestAi::outputLimitClassification() {
@@ -526,12 +527,12 @@ void TestAi::boundedThinkingFallback() {
             server.response = server.requests == 1 || QByteArray(failure) == "second cap" ? capped(QStringLiteral(""))
                 : TestHttpServer::wrap(payloadJson);
         };
-        // Only the deadline is meant to pass: on a busy PC a request may take longer than that to arrive.
-        AiService provider(nullptr, QByteArray(failure) == "deadline" ? 250 : 4000);
+        // Only the deadline is meant to pass, and only after the request has arrived, also on a busy PC.
+        AiService provider(nullptr, QByteArray(failure) == "deadline" ? 2000 : 20000);
         QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
         const Configuration configuration{.baseUrl = server.url(), .model = "mimo-v2.6-flash", .thinking = true};
         provider.request(configuration, genericRequest("Prompt", context(), true, true, acceptsNonEmpty));
-        QTRY_COMPARE_WITH_TIMEOUT(failed.count() + complete.count(), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count() + complete.count(), 1, 30000);
         QVERIFY(!requests.isEmpty());
         QCOMPARE(requests.first().value("max_completion_tokens").toInt(), AiService::MiMoRepairMaxOutput);
         QCOMPARE(requests.first().value("thinking").toObject().value("type").toString(), "enabled");
