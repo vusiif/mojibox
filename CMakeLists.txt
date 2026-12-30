@@ -25,9 +25,12 @@ if(MSVC)
     else()
         message(FATAL_ERROR "Unable to detect MSVC include output: ${include_error}")
     endif()
-    set(CMAKE_CXX_COMPILER_LAUNCHER "cmd;/d;/v:off;/c;${msvc_launcher}")
+    set(TOOLBOX_COMPILER_CACHE "" CACHE FILEPATH "sccache.exe, to reuse earlier compiler results. For clean builds: it can hide header changes from Ninja")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "cmd;/d;/v:off;/c;${msvc_launcher}" ${TOOLBOX_COMPILER_CACHE})
     add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Gy>)
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    # Released programs need it. It makes linking the many tests slow, so checks may leave it out.
+    option(TOOLBOX_LTO "Optimize release builds at link time" ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ${TOOLBOX_LTO})
 endif()
 
 # Qt kit selection. An explicit choice always wins: -DCMAKE_PREFIX_PATH=..., -DQt6_DIR=...,

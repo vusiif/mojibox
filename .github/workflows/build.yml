@@ -1,0 +1,167 @@
+name: Build
+
+# Everyday builds are done locally. This one checks master and tags on a clean machine; run it by hand for other branches.
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Also build the zip package
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a build that is still running.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  QT_VERSION: 6.12.0
+  # The vcpkg commit fixes the versions of FreeType, MuPDF and what they need.
+  VCPKG_COMMIT: ec48c11eae9448c8c6e7739d93e06fa2433aa95f
+  SCCACHE_VERSION: 0.23.0
+  SCCACHE_SHA256: 7c206a459043cedd80071427ab405001db4dc839fef9eb39989f24246d3d201e
+  SCCACHE_CACHE_SIZE: 600M
+  # Only packages are optimized at link time: for the many test programs it takes a quarter of an hour.
+  LTO: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.package) && 'ON' || 'OFF' }}
+
+jobs:
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up MSVC and paths
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'No Visual Studio with C++ tools' }
+          $before = @{}; Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            $name, $value = $_ -split '=', 2
+            if ($name -and $before[$name] -cne $value) { "$name=$value" >> $env:GITHUB_ENV }
+          }
+          @(
+            "QT_KIT=$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64"
+            "VCPKG_ROOT=$env:RUNNER_TEMP\vcpkg"
+            "VCPKG_BINARY_SOURCES=clear;files,$env:RUNNER_TEMP\vcpkg-cache,readwrite"
+            "IMAGE_VERSION=$env:ImageVersion"
+            "SCCACHE_DIR=$env:RUNNER_TEMP\sccache-store"
+            "SCCACHE_EXE=$env:RUNNER_TEMP/sccache/sccache.exe"
+          ) >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
+
+      - name: Cache Qt
+        id: qt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: qt-${{ env.QT_VERSION }}-${{ hashFiles('scripts/ci/Install-Qt.ps1') }}
+
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: ./scripts/ci/Install-Qt.ps1 -Version $env:QT_VERSION -Destination "$env:RUNNER_TEMP\Qt"
+
+      # A new runner image can bring another compiler, and vcpkg then rebuilds: save that too.
+      - name: Cache vcpkg packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}-${{ env.IMAGE_VERSION }}
+          restore-keys: vcpkg-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}-
+
+      - name: Install vcpkg
+        run: |
+          git init -q $env:VCPKG_ROOT
+          git -C $env:VCPKG_ROOT fetch -q --depth 1 https://github.com/microsoft/vcpkg.git $env:VCPKG_COMMIT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C $env:VCPKG_ROOT -c advice.detachedHead=false checkout -q FETCH_HEAD
+          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+
+      - name: Install sccache
+        run: |
+          $name = "sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc"
+          $zip = "$env:RUNNER_TEMP\sccache.zip"
+          Invoke-WebRequest "https://github.com/mozilla/sccache/releases/download/v$env:SCCACHE_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:SCCACHE_SHA256) { throw 'sccache: wrong checksum' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\sccache-zip"
+          New-Item -ItemType Directory -Force (Split-Path $env:SCCACHE_EXE) | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\sccache-zip\$name\sccache.exe" $env:SCCACHE_EXE
+
+      - name: Restore compiler results
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sccache-store
+          key: sccache-lto-${{ env.LTO }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sccache-lto-${{ env.LTO }}-
+
+      - name: Configure
+        run: cmake --preset release "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QT_KIT" "-DTOOLBOX_COMPILER_CACHE=$($env:SCCACHE_EXE -replace '\\', '/')" "-DTOOLBOX_LTO=$env:LTO"
+
+      - name: Build
+        id: build
+        run: |
+          cmake --build --preset release
+          $result = $LASTEXITCODE
+          & $env:SCCACHE_EXE --show-stats
+          & $env:SCCACHE_EXE --stop-server | Out-Null
+          exit $result
+
+      # Before the tests, so that a failing test does not lose them.
+      - name: Save compiler results
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sccache-store
+          key: sccache-lto-${{ env.LTO }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Test
+        run: ctest --preset release -E '^TestUi$' -j 4
+
+      # Uses the clipboard and the focus, so nothing else runs beside it.
+      - name: Test the user interface
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          TOOLBOX_UI_SHOT_DIR: ${{ runner.temp }}/ui-shots
+        run: ctest --preset release -R '^TestUi$'
+
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            cmake-build-release/Testing/Temporary/*.log
+            cmake-build-release/tests/*-results.txt
+            ${{ runner.temp }}/ui-shots
+          retention-days: 7
+
+      # Only for trying out. Releases are still published by hand.
+      - name: Package
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.package
+        run: ./scripts/Package-Windows.ps1 -SkipBuild -SkipArchive -QtBin "$env:QT_KIT\bin"
+
+      - name: Keep the package
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Mojibox-build-${{ github.run_number }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          retention-days: 14
+          compression-level: 0
