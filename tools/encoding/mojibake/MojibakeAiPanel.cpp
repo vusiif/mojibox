@@ -1,6 +1,7 @@
 #include "MojibakeAiPanel.h"
 #include "DialogButtons.h"
 #include "LossyGbkRecovery.h"
+#include "LossyRepairSession.h"
 #include "MojibakeAi.h"
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
@@ -85,7 +86,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     m_attempts = new ElaComboBox(box);
     m_attempts->setObjectName(name("AiAttempts"));
     m_attempts->addItem({}, 1);
-    m_attempts->addItem({}, MojibakeAi::VoteAttempts);
+    for (const int times : MojibakeAi::VoteChoices) m_attempts->addItem({}, times);
     m_attempts->setCurrentIndex(0);  // voting costs several times as much: never without being asked
     m_reasoning = new ElaComboBox(box);
     m_reasoning->setObjectName(name("AiReasoning"));
@@ -227,7 +228,7 @@ QString MojibakeAiPanel::hint(const State& state, const int chunks, const QStrin
         ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
         : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target()));
     if (m_ai->attempts() > 1)
-        lines << MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.").arg(m_ai->attempts());
+        lines << MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least %2 replies agree; otherwise it stays □. The stronger the green, the more replies agree. In our December 2026 tests with kimi-k3.2-flash, asking 1, 3, 5 and 10 times got about 57%, 58%, 61% and 62% of all characters right, and filled about 51%, 10%, 20% and 18% of the lost ones wrongly. More votes do not make a weak model a good one.").arg(m_ai->attempts()).arg(mojibake::votesForLost(m_ai->attempts()));
     lines << m_ai->consumptionEstimate(state.lossy);
     if (!reasoningNote.isEmpty()) lines << reasoningNote;
     if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())
@@ -323,6 +324,6 @@ void MojibakeAiPanel::retranslate() {
     m_mode->setItemText(0, MojibakePage::tr("Whole-section alignment (recommended)"));
     m_mode->setItemText(1, MojibakePage::tr("Span-by-span fills (legacy)"));
     m_attempts->setItemText(0, MojibakePage::tr("Ask once"));
-    m_attempts->setItemText(1, MojibakePage::tr("Ask %1 times and vote").arg(MojibakeAi::VoteAttempts));
+    for (int i = 1; i < m_attempts->count(); ++i) m_attempts->setItemText(i, MojibakePage::tr("Ask %1 times and vote").arg(m_attempts->itemData(i).toInt()));
     m_reasoningOptions.clear();
 }

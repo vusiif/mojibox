@@ -288,7 +288,7 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
     // Start without the first voter's own fills: they count as one vote like any other.
     LossyRecovery base = first;
     for (qsizetype i = 0; i < base.text.size(); ++i)
-        if (const auto e = static_cast<CharEvidence>(base.evidence.at(i)); e == CharEvidence::Guided || e == CharEvidence::Agreed) {
+        if (const auto e = static_cast<CharEvidence>(base.evidence.at(i)); filledByAi(e)) {
             base.evidence[i] = static_cast<char>(CharEvidence::Unknown);
             base.text[i] = mark;
         }
@@ -299,7 +299,7 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
     for (qsizetype i = 0; i < voted.size(); ++i) {
         if (exact(base, i)) continue;
         // A surviving byte supports a character; without one only another reply can.
-        const qsizetype needed = static_cast<CharEvidence>(base.evidence.at(i)) == CharEvidence::Partial ? 1 : VotesForLost;
+        const qsizetype needed = static_cast<CharEvidence>(base.evidence.at(i)) == CharEvidence::Partial ? 1 : votesForLost(texts.size());
         qsizetype best = 0;
         QChar chosen = mark;
         for (const auto& text : texts) {
@@ -316,7 +316,7 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
     auto result = session.recovery();
     for (qsizetype i = 0; i < result.text.size(); ++i)
         if (static_cast<CharEvidence>(result.evidence.at(i)) == CharEvidence::Unknown && result.text[i] != mark)
-            result.evidence[i] = static_cast<char>(support[i] >= VotesForAgreed ? CharEvidence::Agreed : CharEvidence::Guided);
+            result.evidence[i] = static_cast<char>(voteEvidence(support[i], texts.size()));
     result.count();
     result.guideRejected = rejected;
     return result;

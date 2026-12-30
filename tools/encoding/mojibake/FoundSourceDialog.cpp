@@ -109,7 +109,7 @@ QStringList FoundSourceDialog::summary(const SourceMatch& match) {
     int lost = 0;
     for (const char e : match.recovery.evidence) {
         const auto kind = static_cast<CharEvidence>(e);
-        lost += kind == CharEvidence::Unknown || kind == CharEvidence::Guided || kind == CharEvidence::Agreed;
+        lost += kind == CharEvidence::Unknown || filledByAi(kind);
     }
     QStringList lines{tr("Fits in %1 places and supplies %2 of the %3 characters that lost all their bytes.").arg(match.adopted.size()).arg(match.filled).arg(lost)};
     if (match.differences) lines << tr("It visibly differs in %1 places; those are left as they were.").arg(match.differences);

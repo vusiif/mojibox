@@ -8,9 +8,16 @@ enum class CharEvidence : char {
     Exact = 'E',    // every byte survived in the damaged text
     Partial = 'P',  // one byte survived; the other was chosen by the word model
     Guided = 'G',   // no byte survived; the character comes from a guide text (AI) that fits the byte pattern
-    Agreed = 'A',   // Guided, and three or more independent AI replies chose the same character
+    // Like Guided, but chosen by a vote over several AI replies; by the share that agrees (see voteEvidence()):
+    Agreed = 'A',    // nearly all
+    Majority = 'M',  // half or more
+    Minority = 'F',  // fewer
     Unknown = 'U',  // no byte survived; shown as UnknownMark
 };
+// No byte survived and an AI chose the character, with or without a vote.
+constexpr bool filledByAi(const CharEvidence e) {
+    return e == CharEvidence::Guided || e == CharEvidence::Agreed || e == CharEvidence::Majority || e == CharEvidence::Minority;
+}
 // How a decoder replaced broken UTF-8: one U+FFFD per maximal subpart (WHATWG,
 // Python, ICU, Java) or one per byte (Qt, .NET).
 enum class Utf8Replacement { MaximalSubpart, PerByte };

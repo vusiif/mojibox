@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "LossyGbkRecovery.h"
 #include <QStringList>
 #include <vector>
@@ -60,14 +61,21 @@ private:
 };
 // One recovery from several independent ones of the same damaged text: each
 // character that lacks a byte is the one most of them chose, the earlier on a
-// tie. Where no byte survived, at least VotesForLost must agree, else it is □:
-// a lone guess was right for only 13% of such characters. The choice is checked
-// against the damage; a contradicting one is dropped. Recoveries of another
-// length are aligned first. attempts must not be empty; one alone is returned
-// as it is.
-constexpr int VotesForLost = 2;
-// Lost characters with this many votes are marked Agreed: 88% of them were
-// right, against 48% with two votes.
-constexpr int VotesForAgreed = 3;
+// tie. Where no byte survived, votesForLost() of them must agree, else it is □:
+// a lone guess was right for only 4 to 12% of such characters. The choice is
+// checked against the damage; a contradicting one is dropped. Recoveries of
+// another length are aligned first. attempts must not be empty; one alone is
+// returned as it is.
+//
+// Measured on six texts with 3 to 10 replies of four cheap models: a lost
+// character is right about as often as the share of replies that chose it
+// (Kimi: 2 of 5 33%, 3 of 5 57%, 4 of 5 75%, 5 of 5 97%; Qwen is lower). So the
+// limits are shares: 30% to fill it at all, and never a single reply.
+constexpr qsizetype votesForLost(const qsizetype replies) { return std::max<qsizetype>(2, (replies * 3 + 9) / 10); }
+// How sure a voted character is: 80% or more of at least three replies, half or more, or fewer.
+constexpr CharEvidence voteEvidence(const qsizetype votes, const qsizetype replies) {
+    if (votes >= 3 && votes * 5 >= replies * 4) return CharEvidence::Agreed;
+    return votes * 2 >= replies ? CharEvidence::Majority : CharEvidence::Minority;
+}
 LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts);
 }

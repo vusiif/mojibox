@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
+#include <array>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -168,8 +169,8 @@ public:
     RefinementMode refinementMode() const { return m_mode; }
     // Whole sections only: ask for each section this many times and keep, per
     // character, what most verified replies chose. Costs that many requests.
-    static constexpr int VoteAttempts = 3;
-    static constexpr int MaxAttempts = 5;
+    static constexpr std::array VoteChoices{3, 5, 10};
+    static constexpr int MaxAttempts = 10;
     void setAttempts(int attempts);
     int chosenAttempts() const { return m_attempts; }
     int attempts() const { return m_mode == RefinementMode::WholeSection ? m_attempts : 1; }

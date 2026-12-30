@@ -1793,8 +1793,8 @@
         <translation>AI 投票精修：已處理 %1/%2 份回覆，%3 項進行中，已用 %4 秒。</translation>
     </message>
     <message>
-        <source>Vote: %1 sections combine %2 verified replies. Lost characters were filled only where at least two replies agree.</source>
-        <translation>投票：%1 段由 %2 份通過校驗的回覆合併而成。完全遺失的字至少兩份回覆一致才會填入。</translation>
+        <source>Vote: %1 sections combine %2 verified replies. Lost characters were filled only where enough replies agree.</source>
+        <translation>投票：%1 段由 %2 份通過校驗的回覆合併而成。完全遺失的字要有足夠多的回覆一致才會填入。</translation>
     </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="408" />
@@ -2268,8 +2268,8 @@
         <translation>請求 %1 次並投票</translation>
     </message>
         <message>
-        <source>Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.</source>
-        <translation>投票會把每段請求 %1 次，請求數和 token 用量約為 %1 倍。位元組全部遺失的字，至少兩次回覆一致才填入，否則保留 □。2026 年 12 月用 deepseek-flash（低強度思考）實測，填錯的字比只請求一次少約 70%，整體正確率相近。</translation>
+        <source>Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least %2 replies agree; otherwise it stays □. The stronger the green, the more replies agree. In our December 2026 tests with kimi-k3.2-flash, asking 1, 3, 5 and 10 times got about 57%, 58%, 61% and 62% of all characters right, and filled about 51%, 10%, 20% and 18% of the lost ones wrongly. More votes do not make a weak model a good one.</source>
+        <translation>投票會把每段請求 %1 次，請求數和 token 用量約為 %1 倍。位元組全部遺失的字，至少 %2 次回覆一致才填入，否則保留 □；綠色越濃，一致的回覆越多。2026 年 12 月用 kimi-k3.2-flash 實測，請求 1、3、5、10 次，整體正確率約為 57%、58%、61%、62%，遺失的字裡填錯的約佔 51%、10%、20%、18%。多投幾次不會讓弱模型變成好模型。</translation>
     </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="53" />
@@ -2853,12 +2853,16 @@
             <translation>依殘留的一個位元組推測</translation>
         </message>
         <message>
-            <source>AI, 3 replies agree</source>
-            <translation>AI（3 次一致）</translation>
+            <source>AI, nearly all replies agree</source>
+            <translation>AI（幾乎全部一致）</translation>
+        </message>
+        <message>
+            <source>AI, half or more agree</source>
+            <translation>AI（半數以上一致）</translation>
         </message>
         <message>
             <source>AI, fewer agree</source>
-            <translation>AI（不足 3 次）</translation>
+            <translation>AI（不到半數一致）</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/RecoveryWorkspace.cpp" line="237" />

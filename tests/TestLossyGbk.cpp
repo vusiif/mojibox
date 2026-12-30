@@ -436,8 +436,8 @@ void TestLossyGbk::combinesAttemptsByVote() {
         QCOMPARE(voted.text, truth);
         QCOMPARE(LossyGbkRecovery::lossyUtf8(voted.bytes, convention), damaged);
         QCOMPARE(voted.unknown, 0); QCOMPARE(voted.guided, local.unknown); QCOMPARE(voted.exact, local.exact);
-        // Two of three voted for every lost character here; only three votes mark one Agreed.
-        QCOMPARE(voted.evidence.count(static_cast<char>(CharEvidence::Agreed)), 0);
+        // Two of three voted for every lost character here: a majority, not nearly all.
+        QCOMPARE(voted.evidence.count(static_cast<char>(CharEvidence::Majority)), local.unknown);
         LossyRepairSession full(local);
         full.adopt(truth);
         const auto unanimous = combineAttempts({full.recovery(), full.recovery(), full.recovery()});
@@ -450,6 +450,19 @@ void TestLossyGbk::combinesAttemptsByVote() {
         LossyRepairSession alone(local), quiet(local);
         alone.adopt(truth);
         quiet.adopt(QString(truth.size(), QChar(LossyGbkRecovery::UnknownMark)));
+        // With more replies more must agree, and the mark says how many did.
+        const auto split = [&](const int replies, const int votes) {
+            QString silent = truth;  // right beside a surviving byte, without a guess where all was lost
+            for (qsizetype i = 0; i < silent.size(); ++i) if (static_cast<CharEvidence>(local.evidence[i]) == CharEvidence::Unknown) silent[i] = QChar(LossyGbkRecovery::UnknownMark);
+            LossyRepairSession abstains(local);
+            abstains.adopt(silent);
+            std::vector<LossyRecovery> all(replies, abstains.recovery());
+            for (int i = 0; i < votes; ++i) all[i] = alone.recovery();
+            return combineAttempts(all).evidence;
+        };
+        for (const auto& [replies, votes, mark] : {std::tuple(5, 1, CharEvidence::Unknown), {5, 2, CharEvidence::Minority}, {5, 3, CharEvidence::Majority}, {5, 4, CharEvidence::Agreed},
+                 {10, 2, CharEvidence::Unknown}, {10, 3, CharEvidence::Minority}, {10, 5, CharEvidence::Majority}, {10, 7, CharEvidence::Majority}, {10, 8, CharEvidence::Agreed}})
+            QCOMPARE(split(replies, votes).count(static_cast<char>(mark)), local.unknown);
         for (const auto& lone : {combineAttempts({alone.recovery(), quiet.recovery(), quiet.recovery()}), combineAttempts({quiet.recovery(), alone.recovery()})}) {
             QCOMPARE(lone.unknown, local.unknown); QCOMPARE(lone.guided, 0);
             QCOMPARE(LossyGbkRecovery::lossyUtf8(lone.bytes, convention), damaged);

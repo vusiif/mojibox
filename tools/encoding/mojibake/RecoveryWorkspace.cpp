@@ -158,7 +158,10 @@ QColor EvidenceView::color(char evidence, const bool dark) {
     switch (static_cast<CharEvidence>(evidence)) {
     case CharEvidence::Partial: return dark ? QColor("#5C4B12") : QColor("#FFEDB0");
     case CharEvidence::Guided: return dark ? QColor("#1E3D66") : QColor("#D3E6FF");
-    case CharEvidence::Agreed: return dark ? QColor("#1D5134") : QColor("#C4EDCF");
+    // Voted characters: the stronger the green, the more replies agree.
+    case CharEvidence::Agreed: return dark ? QColor("#25794A") : QColor("#8FDBA6");
+    case CharEvidence::Majority: return dark ? QColor("#1B5233") : QColor("#C0EDCC");
+    case CharEvidence::Minority: return dark ? QColor("#19382A") : QColor("#E4F8E9");
     case CharEvidence::Unknown: return dark ? QColor("#5E2A2A") : QColor("#FFD3D3");
     default: return {};
     }
@@ -316,18 +319,20 @@ void RecoveryWorkspace::showSelected() {
         chip(CharEvidence::Partial, tr("guessed from one surviving byte"));
         const auto doubtful = e.count(EvidenceView::DoubtMark);
         mark(EvidenceView::DoubtMark, tr("possibly misread"));
-        const auto agreed = e.count(static_cast<char>(CharEvidence::Agreed));
+        const auto filled = std::ranges::count_if(e, [](const char c) { return mojibake::filledByAi(static_cast<CharEvidence>(c)); });
         const auto found = e.count(EvidenceView::FoundMark);
         const auto drafted = e.count(EvidenceView::DraftMark);
         const auto guessed = e.count(EvidenceView::GuessMark);
         mark(EvidenceView::FoundMark, tr("from the found original"));
         mark(EvidenceView::DraftMark, tr("provisional, still being written"));
         mark(EvidenceView::GuessMark, tr("made up by AI"));
-        chip(CharEvidence::Agreed, tr("AI, 3 replies agree"));
-        chip(CharEvidence::Guided, agreed ? tr("AI, fewer agree") : tr("filled in by AI"));
+        chip(CharEvidence::Agreed, tr("AI, nearly all replies agree"));
+        chip(CharEvidence::Majority, tr("AI, half or more agree"));
+        chip(CharEvidence::Minority, tr("AI, fewer agree"));
+        chip(CharEvidence::Guided, tr("filled in by AI"));
         chip(CharEvidence::Unknown, tr("lost"));
         stats << tr("%1 certain, %2 guessed, %3 AI, %4 lost").arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial)))
-                     .arg(e.count(static_cast<char>(CharEvidence::Guided)) + agreed).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
+                     .arg(filled).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
         if (doubtful) stats << tr("%1 possibly misread").arg(doubtful);
         if (found) stats << tr("%1 from the found original").arg(found);
         if (drafted) stats << tr("%1 provisional").arg(drafted);

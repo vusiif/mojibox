@@ -289,10 +289,17 @@ void TestUi::lossyVoteColours()
     QVERIFY(page.findChild<QAction*>("mojibakeAiReview")->isVisible());
     // Both kinds are in the legend, each with its own colour; the count holds them together.
     QString legend;
-    for (const auto* label : page.findChildren<QLabel*>()) if (auto text = label->text().replace("&nbsp;", " "); text.contains(QString::fromUtf8("AI（3 次一致）"))) legend = text;
-    QVERIFY(legend.contains(QString::fromUtf8("AI（不足 3 次）")));
+    for (const auto* label : page.findChildren<QLabel*>()) if (auto text = label->text().replace("&nbsp;", " "); text.contains(QString::fromUtf8("AI（几乎全部一致）"))) legend = text;
+    QVERIFY(legend.contains(QString::fromUtf8("AI（半数以上一致）")));
     const auto colour = [](const mojibake::CharEvidence e, const bool dark) { return EvidenceView::color(static_cast<char>(e), dark); };
-    for (const bool dark : {false, true}) QVERIFY(colour(mojibake::CharEvidence::Agreed, dark) != colour(mojibake::CharEvidence::Guided, dark));
+    // The more replies agree, the stronger the green against the page.
+    for (const bool dark : {false, true}) {
+        using enum mojibake::CharEvidence;
+        const auto strength = [&](const mojibake::CharEvidence e) { const auto c = colour(e, dark); QVERIFY2(c.green() > c.red() && c.green() > c.blue(), qPrintable(c.name())); };
+        for (const auto e : {Agreed, Majority, Minority}) { strength(e); QVERIFY(colour(e, dark) != colour(Guided, dark)); }
+        const auto distance = [&](const mojibake::CharEvidence e) { const int v = qGray(colour(e, dark).rgb()); return dark ? v : 255 - v; };
+        QVERIFY(distance(Agreed) > distance(Majority) && distance(Majority) > distance(Minority));
+    }
     const auto* stats = page.findChild<QLabel*>("mojibakeEvidenceStats");
     QVERIFY(stats->text().contains(QString::fromUtf8("AI 补全 %1 字，丢失 1 字").arg(local.unknown - 1)));
     QTRY_VERIFY(stats->height() < 2 * stats->fontMetrics().height());  // one line, not squeezed beside the legend
@@ -1040,11 +1047,15 @@ void TestUi::lossyRecoveryWorkflow()
         const auto* hint = page.findChild<QLabel*>("mojibakeAiHint");
         QVERIFY(attempts && attempts->isVisible() && attempts->currentIndex() == 0);
         QCOMPARE(attempts->itemText(1), QString::fromUtf8("请求 3 次并投票"));
+        QCOMPARE(attempts->count(), 4);
+        QCOMPARE(attempts->itemText(3), QString::fromUtf8("请求 10 次并投票"));
         QVERIFY(!hint->text().contains(QString::fromUtf8("投票会")));
         attempts->setCurrentIndex(1);
         QVERIFY(hint->text().contains(QString::fromUtf8("约为 3 倍")));
         QTRY_VERIFY2(hint->height() >= hint->heightForWidth(hint->width()), qPrintable(QStringLiteral("hint %1 px, needs %2").arg(hint->height()).arg(hint->heightForWidth(hint->width()))));  // not cut off
         QVERIFY(testui::saveUiShot(&page, "mojibake-lossy-vote.png"));
+        attempts->setCurrentIndex(3);
+        QVERIFY(hint->text().contains(QString::fromUtf8("约为 10 倍")) && hint->text().contains(QString::fromUtf8("至少 3 次回复一致")));
         aiMode->setCurrentIndex(1);
         QVERIFY(!attempts->isVisible());
         aiMode->setCurrentIndex(0);
@@ -1391,7 +1402,7 @@ void TestUi::foundSourceWorkflow()
     QVERIFY(page.findChild<QLabel*>("mojibakeEvidenceStats")->text().contains(QString::fromUtf8("来自原文")));
     QVERIFY(page.findChild<ElaPlainTextEdit*>("mojibakeProcess")->toPlainText().contains(QString::fromUtf8("补进本地结果")));
     for (const bool dark : {false, true})
-        for (const auto e : {mojibake::CharEvidence::Partial, mojibake::CharEvidence::Guided, mojibake::CharEvidence::Agreed, mojibake::CharEvidence::Unknown})
+        for (const auto e : {mojibake::CharEvidence::Partial, mojibake::CharEvidence::Guided, mojibake::CharEvidence::Agreed, mojibake::CharEvidence::Majority, mojibake::CharEvidence::Minority, mojibake::CharEvidence::Unknown})
         {
             QVERIFY(EvidenceView::color(EvidenceView::FoundMark, dark) != EvidenceView::color(static_cast<char>(e), dark));
             QVERIFY(EvidenceView::color(EvidenceView::DoubtMark, dark) != EvidenceView::color(static_cast<char>(e), dark));

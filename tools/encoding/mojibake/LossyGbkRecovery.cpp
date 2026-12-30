@@ -499,7 +499,7 @@ LossyRecovery combine(const std::vector<qsizetype>& offsets, const std::vector<J
 void LossyRecovery::count() {
     exact = static_cast<int>(evidence.count(static_cast<char>(CharEvidence::Exact)));
     partial = static_cast<int>(evidence.count(static_cast<char>(CharEvidence::Partial)));
-    guided = static_cast<int>(evidence.count(static_cast<char>(CharEvidence::Guided)) + evidence.count(static_cast<char>(CharEvidence::Agreed)));
+    guided = static_cast<int>(std::ranges::count_if(evidence, [](const char e) { return filledByAi(static_cast<CharEvidence>(e)); }));
     unknown = static_cast<int>(evidence.count(static_cast<char>(CharEvidence::Unknown)));
 }
 bool LossyGbkRecovery::modelAvailable() { return tables().model; }
