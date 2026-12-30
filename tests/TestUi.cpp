@@ -597,6 +597,9 @@ void TestUi::windowWorkflow()
     window.navigation(window.pageKey("settings"));
     QTest::qWait(100);
     QVERIFY(testui::saveUiShot(&window, "rebuilt-settings.png"));
+    // Not the default size, and small enough for a 768 pixel high screen: a larger window is shrunk to fit when it returns.
+    window.resize(960, 600);
+    QTest::qWait(100);
     window.close();
     QVERIFY(!settings.windowGeometry().isEmpty());
     QCOMPARE(settings.lastPage(), QString("settings"));
@@ -607,7 +610,7 @@ void TestUi::windowWorkflow()
     reopened.show();
     QTest::qWait(100);
     QCOMPARE(reopened.getCurrentNavigationPageKey(), reopened.pageKey("settings"));
-    QCOMPARE(reopened.size(), window.size());
+    QCOMPARE(reopened.size(), QSize(960, 600));
     QCOMPARE(restored.themeMode(), ElaThemeType::Light);
     reopened.close();
 }
