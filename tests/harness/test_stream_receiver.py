@@ -34,7 +34,7 @@ class StreamReceiverTests(unittest.TestCase):
             results = run_serial([1, 2, 3], worker)
             self.assertEqual(called, [1])
             self.assertEqual(results[0]['status'], 'repeated_reasoning')
-            self.assertIn('Repeatedly', (Path(temp) / '1/thinking.txt').read_text())
+            self.assertIn('Repeatedly', (Path(temp) / '1/thinking.txt').read_text(encoding='utf-8'))
             self.assertIsNone(results[0]['usage'])
 
     def test_repetition_in_a_final_answer_is_not_reasoning_failure(self):
@@ -58,7 +58,7 @@ class StreamReceiverTests(unittest.TestCase):
                 result = receive((raw[n:n + width] for n in range(0, len(raw), width)), temp)
                 self.assertEqual(result['status'], 'completed')
                 self.assertEqual(result['usage']['completion_tokens'], 30)
-                self.assertEqual((Path(temp) / 'thinking.txt').read_text(), '正在推敲候选字。')
+                self.assertEqual((Path(temp) / 'thinking.txt').read_text(encoding='utf-8'), '正在推敲候选字。')
 
     def test_cancel_closes_owner_and_does_not_start_next_job(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -77,18 +77,18 @@ class StreamReceiverTests(unittest.TestCase):
             self.assertEqual(result['status'], 'cancelled')
             self.assertEqual(calls, [1])
             self.assertEqual(closed, [True])
-            self.assertEqual((Path(temp) / '1/thinking.txt').read_text(), 'first fragment')
+            self.assertEqual((Path(temp) / '1/thinking.txt').read_text(encoding='utf-8'), 'first fragment')
 
     def test_transport_failure_preserves_received_data_without_retry(self):
         with tempfile.TemporaryDirectory() as temp:
             def broken():
                 yield event(thought='received before the disconnect')
-                self.assertIn('received', (Path(temp) / 'thinking.txt').read_text())
+                self.assertIn('received', (Path(temp) / 'thinking.txt').read_text(encoding='utf-8'))
                 raise OSError('simulated disconnect')
             result = receive(broken(), temp)
             self.assertEqual(result['status'], 'interrupted')
             self.assertEqual(result['error_type'], 'OSError')
-            self.assertIn('disconnect', (Path(temp) / 'thinking.txt').read_text())
+            self.assertIn('disconnect', (Path(temp) / 'thinking.txt').read_text(encoding='utf-8'))
             self.assertIsNone(result['usage'])
 
     def test_http_error_is_one_request_and_does_not_store_auth(self):
@@ -112,7 +112,7 @@ class StreamReceiverTests(unittest.TestCase):
                 self.assertEqual(Handler.calls, 1)
                 self.assertTrue(server.observed_stream)
                 for file in Path(temp).iterdir():
-                    self.assertNotIn('test-only-secret', file.read_text())
+                    self.assertNotIn('test-only-secret', file.read_text(encoding='utf-8'))
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=1)
 
