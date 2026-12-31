@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QSet>
 #include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <ranges>
 
@@ -462,15 +463,23 @@ QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const 
     return out;
 }
 namespace {
+QString blankSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsizetype sliceEnd) {
+    QString out(sliceEnd - sliceBegin, QChar(LossyGbkRecovery::UnknownMark));
+    for (qsizetype k = 0; k < out.size(); ++k) {
+        const QChar c = r.text[sliceBegin + k];
+        if (c == u'\n' || c == u'\r' || static_cast<CharEvidence>(r.evidence.at(sliceBegin + k)) == CharEvidence::Exact) out[k] = c;
+    }
+    return out;
+}
 QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsizetype sliceEnd, const qsizetype startByte, const QStringView hyp, const int depth = 0) {
     const qsizetype n = sliceEnd - sliceBegin, m = hyp.size();
     if (n <= 0) return {};
-    if (m <= 0) return QString(n, QChar(LossyGbkRecovery::UnknownMark));
+    if (m <= 0) return blankSlice(r, sliceBegin, sliceEnd);
     // Bound DP table memory (~2 MB max for backpointers). When a whole-document fallback
     // exceeds MaxCells, divide recursively around a central Exact anchor so alignment never degrades.
     constexpr qsizetype MaxCells = 2'000'000;
     if ((n + 1) * (m + 1) > MaxCells) {
-        if (n <= 1 || m <= 1 || depth >= 16) return hyp.toString();
+        if (n <= 1 || m <= 1 || depth >= 16) return blankSlice(r, sliceBegin, sliceEnd);
         const qsizetype midLo = sliceBegin + n / 4, midHi = sliceBegin + (3 * n) / 4;
         qsizetype bestBeg = -1, bestLen = 0, bestHypPos = -1;
         qsizetype runBeg = -1;
@@ -550,8 +559,13 @@ QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsi
         back[rowOff] = 1;
         for (qsizetype j = 1; j <= m; ++j) {
             const char16_t hc = hyp[j - 1].unicode();
+            const bool locBreak = lc == u'\n' || lc == u'\r';
+            const bool hypBreak = hc == u'\n' || hc == u'\r';
             float diag = 0.4f;
-            if (kd == 0) {
+            // Line breaks are unambiguous physical boundaries: never pair one with a normal character.
+            if (locBreak || hypBreak) {
+                diag = lc == hc ? 6.0f : -1e6f;
+            } else if (kd == 0) {
                 diag = hc == lc ? 6.0f : -3.0f;
             } else if (kd == 1) {
                 if (hc == lc) diag = 3.5f;
@@ -575,16 +589,48 @@ QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsi
     while (i > 0 || j > 0) {
         const quint8 mv = back[static_cast<size_t>(i) * cols + static_cast<size_t>(j)];
         if (i > 0 && j > 0 && mv == 0) {
-            aligned[i - 1] = hyp[j - 1];
+            const QChar lc = r.text[sliceBegin + i - 1], hc = hyp[j - 1];
+            if (lc == u'\n' || lc == u'\r') aligned[i - 1] = lc;
+            else aligned[i - 1] = (hc == u'\n' || hc == u'\r') ? QChar(LossyGbkRecovery::UnknownMark) : hc;
             --i; --j;
         } else if (i > 0 && (j == 0 || mv == 1)) {
-            aligned[i - 1] = kinds[static_cast<size_t>(i - 1)] == 0 ? r.text[sliceBegin + i - 1] : QChar(LossyGbkRecovery::UnknownMark);
+            const QChar lc = r.text[sliceBegin + i - 1];
+            aligned[i - 1] = (kinds[static_cast<size_t>(i - 1)] == 0 || lc == u'\n' || lc == u'\r') ? lc : QChar(LossyGbkRecovery::UnknownMark);
             --i;
         } else {
             --j;
         }
     }
     return aligned;
+}
+struct ParaSig {
+    int len = 0;
+    std::vector<char16_t> chars;
+    std::vector<quint32> bigrams;
+};
+template <typename T>
+int sortedOverlap(const std::vector<T>& a, const std::vector<T>& b) {
+    int hits = 0;
+    for (size_t i = 0, j = 0; i < a.size() && j < b.size();) {
+        if (a[i] == b[j]) { ++hits; ++i; ++j; }
+        else if (a[i] < b[j]) ++i;
+        else ++j;
+    }
+    return hits;
+}
+template <typename T>
+std::vector<T> mergeSorted(const std::vector<T>& a, const std::vector<T>& b) {
+    std::vector<T> out;
+    out.reserve(a.size() + b.size());
+    std::merge(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(out));
+    return out;
+}
+float paraMatchScore(const ParaSig& loc, const ParaSig& hyp) {
+    const int uni = sortedOverlap(loc.chars, hyp.chars);
+    const int bi = sortedOverlap(loc.bigrams, hyp.bigrams);
+    const int miss = static_cast<int>(loc.chars.size()) - uni;
+    return 2.0f * static_cast<float>(uni) + 4.0f * static_cast<float>(bi)
+         - 0.5f * static_cast<float>(miss) - 0.12f * static_cast<float>(std::abs(loc.len - hyp.len));
 }
 }
 QString LossyGbkRecovery::paragraphGuide(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const QString& line) {
@@ -646,6 +692,141 @@ QString LossyGbkRecovery::alignGuide(const LossyRecovery& r, qsizetype textBegin
             out += alignSlice(r, p.begin, p.bodyEnd, p.byteBegin, paragraphGuide(r, p.begin, p.bodyEnd, hypNonEmpty[hIdx++]));
             if (p.bodyEnd < p.end) out += r.text.mid(p.bodyEnd, p.end - p.bodyEnd);
         }
+        return out;
+    }
+    // When paragraph counts differ (e.g. the reply split or merged a paragraph), align
+    // non-empty paragraphs first using surviving Exact characters and bigrams so that
+    // line boundaries stay intact and guided() still solves each line independently.
+    if (locParas.size() > 1 && locNonEmpty > 0 && !hypNonEmpty.isEmpty()
+        && static_cast<size_t>(locNonEmpty) * static_cast<size_t>(hypNonEmpty.size()) <= 200'000) {
+        std::vector<qsizetype> locNe;
+        locNe.reserve(static_cast<size_t>(locNonEmpty));
+        std::vector<ParaSig> locSigs;
+        locSigs.reserve(static_cast<size_t>(locNonEmpty));
+        for (qsizetype k = 0; k < locParas.size(); ++k) {
+            if (!locParas[k].nonEmpty) continue;
+            locNe.push_back(k);
+            ParaSig sig;
+            sig.len = static_cast<int>(locParas[k].bodyEnd - locParas[k].begin);
+            char16_t prev = 0;
+            bool prevExact = false;
+            for (qsizetype i = locParas[k].begin; i < locParas[k].bodyEnd; ++i) {
+                const QChar q = r.text[i];
+                const bool ok = static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact && !q.isSpace();
+                if (ok) {
+                    sig.chars.push_back(q.unicode());
+                    if (prevExact) sig.bigrams.push_back(static_cast<quint32>(prev) << 16 | q.unicode());
+                    prev = q.unicode();
+                }
+                prevExact = ok;
+            }
+            std::ranges::sort(sig.chars);
+            std::ranges::sort(sig.bigrams);
+            locSigs.push_back(std::move(sig));
+        }
+        const size_t P = locSigs.size(), Q = static_cast<size_t>(hypNonEmpty.size());
+        std::vector<ParaSig> hypSigs(Q);
+        for (size_t b = 0; b < Q; ++b) {
+            const auto trimmed = hypNonEmpty[static_cast<qsizetype>(b)].trimmed();
+            auto& sig = hypSigs[b];
+            sig.len = static_cast<int>(trimmed.size());
+            char16_t prev = 0;
+            bool prevOk = false;
+            for (const QChar q : trimmed) {
+                const bool ok = !q.isSpace();
+                if (ok) {
+                    sig.chars.push_back(q.unicode());
+                    if (prevOk) sig.bigrams.push_back(static_cast<quint32>(prev) << 16 | q.unicode());
+                    prev = q.unicode();
+                }
+                prevOk = ok;
+            }
+            std::ranges::sort(sig.chars);
+            std::ranges::sort(sig.bigrams);
+        }
+        std::vector<ParaSig> locPairSigs(P > 1 ? P - 1 : 0);
+        for (size_t a = 0; a + 1 < P; ++a)
+            locPairSigs[a] = {.len = locSigs[a].len + locSigs[a + 1].len,
+                              .chars = mergeSorted(locSigs[a].chars, locSigs[a + 1].chars),
+                              .bigrams = mergeSorted(locSigs[a].bigrams, locSigs[a + 1].bigrams)};
+        std::vector<ParaSig> hypPairSigs(Q > 1 ? Q - 1 : 0);
+        for (size_t b = 0; b + 1 < Q; ++b)
+            hypPairSigs[b] = {.len = hypSigs[b].len + hypSigs[b + 1].len,
+                              .chars = mergeSorted(hypSigs[b].chars, hypSigs[b + 1].chars),
+                              .bigrams = mergeSorted(hypSigs[b].bigrams, hypSigs[b + 1].bigrams)};
+        const size_t cols = Q + 1;
+        std::vector<float> dp((P + 1) * cols, -1e9f);
+        // 0: 1-1, 1: 1-0 (skip loc), 2: 0-1 (skip hyp), 3: 1-2 (split), 4: 2-1 (merge)
+        std::vector<quint8> move((P + 1) * cols, 0);
+        dp[0] = 0.0f;
+        for (size_t j = 1; j <= Q; ++j) {
+            dp[j] = dp[j - 1] - (4.0f + 0.10f * static_cast<float>(hypSigs[j - 1].len));
+            move[j] = 2;
+        }
+        for (size_t i = 1; i <= P; ++i) {
+            dp[i * cols] = dp[(i - 1) * cols] - (4.0f + 0.10f * static_cast<float>(locSigs[i - 1].len));
+            move[i * cols] = 1;
+            for (size_t j = 1; j <= Q; ++j) {
+                float best = dp[(i - 1) * cols + (j - 1)] + paraMatchScore(locSigs[i - 1], hypSigs[j - 1]);
+                quint8 bm = 0;
+                const float skipLoc = dp[(i - 1) * cols + j] - (4.0f + 0.10f * static_cast<float>(locSigs[i - 1].len));
+                if (skipLoc > best) { best = skipLoc; bm = 1; }
+                const float skipHyp = dp[i * cols + (j - 1)] - (4.0f + 0.10f * static_cast<float>(hypSigs[j - 1].len));
+                if (skipHyp > best) { best = skipHyp; bm = 2; }
+                if (j >= 2) {
+                    const float split = dp[(i - 1) * cols + (j - 2)] + paraMatchScore(locSigs[i - 1], hypPairSigs[j - 2]) - 2.0f;
+                    if (split > best) { best = split; bm = 3; }
+                }
+                if (i >= 2) {
+                    const float merge = dp[(i - 2) * cols + (j - 1)] + paraMatchScore(locPairSigs[i - 2], hypSigs[j - 1]) - 2.0f;
+                    if (merge > best) { best = merge; bm = 4; }
+                }
+                dp[i * cols + j] = best;
+                move[i * cols + j] = bm;
+            }
+        }
+        struct ParaOp { size_t locFrom, locTo, hypFrom, hypTo; };
+        std::vector<ParaOp> ops;
+        for (size_t i = P, j = Q; i > 0 || j > 0;) {
+            const quint8 m = move[i * cols + j];
+            if (m == 0) { ops.push_back({i - 1, i, j - 1, j}); --i; --j; }
+            else if (m == 1) { ops.push_back({i - 1, i, j, j}); --i; }
+            else if (m == 2) { --j; }
+            else if (m == 3) { ops.push_back({i - 1, i, j - 2, j}); --i; j -= 2; }
+            else { ops.push_back({i - 2, i, j - 1, j}); i -= 2; --j; }
+        }
+        std::ranges::reverse(ops);
+        QString out;
+        out.reserve(textEnd - textBegin);
+        qsizetype nextPara = 0;
+        const auto emitEmptyUpTo = [&](const qsizetype target) {
+            for (; nextPara < target; ++nextPara) {
+                if (nextPara) out += u'\n';
+                const auto& p = locParas[nextPara];
+                out += r.text.mid(p.begin, p.end - p.begin);
+            }
+        };
+        for (const auto& op : ops) {
+            const qsizetype firstIdx = locNe[op.locFrom];
+            const qsizetype lastIdx = locNe[op.locTo - 1];
+            emitEmptyUpTo(firstIdx);
+            if (firstIdx) out += u'\n';
+            const auto& first = locParas[firstIdx];
+            const auto& last = locParas[lastIdx];
+            if (op.hypFrom == op.hypTo) {
+                out += blankSlice(r, first.begin, last.bodyEnd);
+            } else if (op.locTo - op.locFrom == 1) {
+                QString joined = hypNonEmpty[static_cast<qsizetype>(op.hypFrom)];
+                if (op.hypTo - op.hypFrom == 2) joined += hypNonEmpty[static_cast<qsizetype>(op.hypFrom + 1)].trimmed();
+                out += alignSlice(r, first.begin, first.bodyEnd, first.byteBegin, paragraphGuide(r, first.begin, first.bodyEnd, joined));
+            } else {
+                const QString& hypLine = hypNonEmpty[static_cast<qsizetype>(op.hypFrom)];
+                out += alignSlice(r, first.begin, last.bodyEnd, first.byteBegin, paragraphGuide(r, first.begin, last.bodyEnd, hypLine));
+            }
+            if (last.bodyEnd < last.end) out += r.text.mid(last.bodyEnd, last.end - last.bodyEnd);
+            nextPara = lastIdx + 1;
+        }
+        emitEmptyUpTo(locParas.size());
         return out;
     }
     QString cleanGuide = guide;

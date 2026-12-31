@@ -61,6 +61,7 @@ private slots:
     void fileAnalysis();
     void largeInput();
     void alignGuideRecoversLengthDrift();
+    void alignGuideKeepsLinesWhenParagraphCountDiffers();
     void guidedIsolatesParagraphsInMaximalSubpart();
     void alignGuideHandlesCrlfAndLargeFallback();
     void paragraphIndentsSurvive();
@@ -665,6 +666,44 @@ void TestLossyGbk::alignGuideRecoversLengthDrift() {
     qInfo("alignGuide drift test: raw %d/%lld vs aligned %d/%lld", rawMatches, truth.size(), alignedMatches, truth.size());
     QVERIFY2(alignedMatches > rawMatches + 10, "Byte-compatible NW alignment should recover text after a >2-char insertion");
     QVERIFY(alignedMatches * 10 >= truth.size() * 9);
+}
+void TestLossyGbk::alignGuideKeepsLinesWhenParagraphCountDiffers() {
+    // Regression: when a reply splits or merges a paragraph, non-empty paragraph counts
+    // differ. Previously alignGuide() fell back to whole-document alignSlice(), which could
+    // overwrite '\n' or insert bogus '\n's, forcing guided() out of line-by-line mode so a
+    // local length mismatch drifted permanently across all remaining paragraphs.
+    const QString p1 = QStringLiteral("教室里安静了下来。后排的同学缩了缩脖子，替她捏了一把冷汗，谁都知道老周这次是真的生气了。");
+    const QString p2 = QStringLiteral("这道题的第二问需要连续两次构造复杂的辅助函数，光是草稿纸就要打满正反两面，稍不留神算错一个正负号就全盘皆输。");
+    const QString p3 = QStringLiteral("许知意急得手心直冒汗，悄悄把自己的周测卷往林听白那边推了推，上面有她抄了一半的辅助函数思路。");
+    const QString p4 = QStringLiteral("林听白却没看她的卷子。她轻轻眨了眨眼，小声应了句好，便绕出课桌，迈着步子走上了讲台。");
+    const QString truth = p1 + QStringLiteral("\n\n") + p2 + QStringLiteral("\n\n") + p3 + QStringLiteral("\n\n") + p4;
+    const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+    const auto local = LossyGbkRecovery::recover(damaged);
+    QVERIFY(local.success);
+    QCOMPARE(local.text.size(), truth.size());
+    const QString tail = QStringLiteral("\n\n") + p3 + QStringLiteral("\n\n") + p4;
+
+    // Reply splits p1 into two paragraphs (5 non-empty vs 4) and paraphrases p2's ending much shorter.
+    const QString splitReply = QStringLiteral("教室里安静了下来。\n\n后排的同学缩了缩脖子，替她捏了一把冷汗。\n\n")
+        + QStringLiteral("这道题的第二问需要连续两次构造复杂的辅助函数，周围大半是草稿纸，要做完整整一页。她全程僵着。")
+        + tail;
+    const QString alignedSplit = LossyGbkRecovery::alignGuide(local, 0, local.text.size(), splitReply);
+    QCOMPARE(alignedSplit.size(), local.text.size());
+    QCOMPARE(alignedSplit.count(u'\n'), local.text.count(u'\n'));
+    const auto splitRes = LossyGbkRecovery::guided(damaged, alignedSplit, Utf8Replacement::PerByte);
+    QVERIFY(splitRes.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(splitRes.bytes, Utf8Replacement::PerByte), damaged);
+    QVERIFY2(splitRes.text.endsWith(tail), qPrintable(splitRes.text));
+
+    // Reply merges p1 and p2 into a single paragraph (3 non-empty vs 4).
+    const QString mergedReply = p1 + p2 + tail;
+    const QString alignedMerged = LossyGbkRecovery::alignGuide(local, 0, local.text.size(), mergedReply);
+    QCOMPARE(alignedMerged.size(), local.text.size());
+    QCOMPARE(alignedMerged.count(u'\n'), local.text.count(u'\n'));
+    const auto mergedRes = LossyGbkRecovery::guided(damaged, alignedMerged, Utf8Replacement::PerByte);
+    QVERIFY(mergedRes.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(mergedRes.bytes, Utf8Replacement::PerByte), damaged);
+    QCOMPARE(mergedRes.text, truth);
 }
 void TestLossyGbk::guidedIsolatesParagraphsInMaximalSubpart() {
     // Under MaximalSubpart, a length mismatch in paragraph 1 must not derail paragraph 2.
