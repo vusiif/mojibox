@@ -44,6 +44,7 @@ private slots:
     void recoversProse();
     void recoversEssay();
     void guideIsVerified();
+    void guidedAcceptsRareAndSymbolCharacters();
     void glossaryIsByteProven();
     void repairUnitsCoverDamage();
     void fitsAndCandidates();
@@ -60,6 +61,7 @@ private slots:
     void fileAnalysis();
     void largeInput();
     void alignGuideRecoversLengthDrift();
+    void alignGuideKeepsLinesWhenParagraphCountDiffers();
     void guidedIsolatesParagraphsInMaximalSubpart();
     void alignGuideHandlesCrlfAndLargeFallback();
     void paragraphIndentsSurvive();
@@ -238,6 +240,36 @@ void TestLossyGbk::guideIsVerified() {
     const auto room = truth.indexOf("房");
     QVERIFY(static_cast<CharEvidence>(copied.evidence[room]) != CharEvidence::Guided);
     QVERIFY(positional(checked.text, truth) > positional(LossyGbkRecovery::recover(damaged).text, truth));
+}
+void TestLossyGbk::guidedAcceptsRareAndSymbolCharacters() {
+    // Regression: guided() used to refuse valid characters from a correct guide when
+    // (1) an unmatched lost character formed a fake dictionary word (e.g. 不知, 具有, 人力资源部),
+    // (2) rare Han or unlisted symbols (「」─→·) lost to unmatched punctuation, or
+    // (3) a 2- or 3-byte pending UTF-8 prefix before ASCII missed the token at at + pending.length.
+    const auto checkExact = [](const QString& truth) {
+        const auto damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+        const auto r = LossyGbkRecovery::guided(damaged, truth, Utf8Replacement::PerByte);
+        QVERIFY2(r.success, qPrintable(truth));
+        QCOMPARE(r.text, truth);
+        QCOMPARE(r.unknown, 0);
+        QCOMPARE(r.guideRejected, 0);
+        QVERIFY(LossyGbkRecovery::consistent(r.text, damaged, Utf8Replacement::PerByte));
+    };
+    checkExact(readFixture("lossy_gbk_prose.txt").left(600));
+    for (const QString& sample : {
+             QStringLiteral("许知意和赵明轩坐在靠窗的课桌旁，把周测卷拿出来。"),
+             QStringLiteral("具身智能与人力资源和社会保障部门的跨省通办事项。"),
+             QStringLiteral("把「获客 → 成交」和─·写进表里。"),
+             QStringLiteral("宝小程序） | 政\n全可能扩大。\n混在了一起。\n以放在最后。\n"),
+         }) {
+        checkExact(sample);
+    }
+    // Ideographic space U+3000 inside a line stays ignored on purpose.
+    const QString withMidSpace = QStringLiteral("工作论文\u3000承明历");
+    const auto spacedDamaged = LossyGbkRecovery::lossyUtf8(gbk(withMidSpace), Utf8Replacement::PerByte);
+    const auto spacedRes = LossyGbkRecovery::guided(spacedDamaged, withMidSpace, Utf8Replacement::PerByte);
+    QVERIFY(spacedRes.success);
+    QVERIFY(!spacedRes.text.contains(QChar(0x3000)));
 }
 void TestLossyGbk::glossaryIsByteProven() {
     const auto truth = readFixture("lossy_gbk_essay.txt");
@@ -634,6 +666,44 @@ void TestLossyGbk::alignGuideRecoversLengthDrift() {
     qInfo("alignGuide drift test: raw %d/%lld vs aligned %d/%lld", rawMatches, truth.size(), alignedMatches, truth.size());
     QVERIFY2(alignedMatches > rawMatches + 10, "Byte-compatible NW alignment should recover text after a >2-char insertion");
     QVERIFY(alignedMatches * 10 >= truth.size() * 9);
+}
+void TestLossyGbk::alignGuideKeepsLinesWhenParagraphCountDiffers() {
+    // Regression: when a reply splits or merges a paragraph, non-empty paragraph counts
+    // differ. Previously alignGuide() fell back to whole-document alignSlice(), which could
+    // overwrite '\n' or insert bogus '\n's, forcing guided() out of line-by-line mode so a
+    // local length mismatch drifted permanently across all remaining paragraphs.
+    const QString p1 = QStringLiteral("教室里安静了下来。后排的同学缩了缩脖子，替她捏了一把冷汗，谁都知道老周这次是真的生气了。");
+    const QString p2 = QStringLiteral("这道题的第二问需要连续两次构造复杂的辅助函数，光是草稿纸就要打满正反两面，稍不留神算错一个正负号就全盘皆输。");
+    const QString p3 = QStringLiteral("许知意急得手心直冒汗，悄悄把自己的周测卷往林听白那边推了推，上面有她抄了一半的辅助函数思路。");
+    const QString p4 = QStringLiteral("林听白却没看她的卷子。她轻轻眨了眨眼，小声应了句好，便绕出课桌，迈着步子走上了讲台。");
+    const QString truth = p1 + QStringLiteral("\n\n") + p2 + QStringLiteral("\n\n") + p3 + QStringLiteral("\n\n") + p4;
+    const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+    const auto local = LossyGbkRecovery::recover(damaged);
+    QVERIFY(local.success);
+    QCOMPARE(local.text.size(), truth.size());
+    const QString tail = QStringLiteral("\n\n") + p3 + QStringLiteral("\n\n") + p4;
+
+    // Reply splits p1 into two paragraphs (5 non-empty vs 4) and paraphrases p2's ending much shorter.
+    const QString splitReply = QStringLiteral("教室里安静了下来。\n\n后排的同学缩了缩脖子，替她捏了一把冷汗。\n\n")
+        + QStringLiteral("这道题的第二问需要连续两次构造复杂的辅助函数，周围大半是草稿纸，要做完整整一页。她全程僵着。")
+        + tail;
+    const QString alignedSplit = LossyGbkRecovery::alignGuide(local, 0, local.text.size(), splitReply);
+    QCOMPARE(alignedSplit.size(), local.text.size());
+    QCOMPARE(alignedSplit.count(u'\n'), local.text.count(u'\n'));
+    const auto splitRes = LossyGbkRecovery::guided(damaged, alignedSplit, Utf8Replacement::PerByte);
+    QVERIFY(splitRes.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(splitRes.bytes, Utf8Replacement::PerByte), damaged);
+    QVERIFY2(splitRes.text.endsWith(tail), qPrintable(splitRes.text));
+
+    // Reply merges p1 and p2 into a single paragraph (3 non-empty vs 4).
+    const QString mergedReply = p1 + p2 + tail;
+    const QString alignedMerged = LossyGbkRecovery::alignGuide(local, 0, local.text.size(), mergedReply);
+    QCOMPARE(alignedMerged.size(), local.text.size());
+    QCOMPARE(alignedMerged.count(u'\n'), local.text.count(u'\n'));
+    const auto mergedRes = LossyGbkRecovery::guided(damaged, alignedMerged, Utf8Replacement::PerByte);
+    QVERIFY(mergedRes.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(mergedRes.bytes, Utf8Replacement::PerByte), damaged);
+    QCOMPARE(mergedRes.text, truth);
 }
 void TestLossyGbk::guidedIsolatesParagraphsInMaximalSubpart() {
     // Under MaximalSubpart, a length mismatch in paragraph 1 must not derail paragraph 2.

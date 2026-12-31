@@ -472,32 +472,48 @@ private:
     }
     template <typename Sink> void take(const Hyp& h, const int node, const Option& o, Sink& sink) {
         const auto& c = o.step;
-        const auto withGuide = [&](const double score, const quint32 lm) {
-            const auto push = [&](const double s, const int g, const bool matched) {
-                sink(o.to, s, [&] {
-                    return Arrival{.score = s, .key = Arrival::keyOf(o.to.pending, lm, g), .parent = node, .guide = g, .bytes = c.bytes, .ch = c.ch, .length = c.length, .wild = c.wild, .matched = matched};
-                });
-            };
-            if (guide.isEmpty()) { push(score, 0, false); return; }
-            const int g = h.guide, size = static_cast<int>(guide.size());
-            if (!c.wild && g < size && guide[g].unicode() == c.ch) { push(score + GuideMatch, g + 1, true); return; }
-            if (!c.wild && g + 1 < size && guide[g + 1].unicode() == c.ch) { push(score + GuideMatch - GuideSkip, g + 2, true); return; }
-            if (!c.wild && g + 2 < size && guide[g + 2].unicode() == c.ch) { push(score + GuideMatch - 2 * GuideSkip, g + 3, true); return; }
-            push(score, std::min(g + 1, size), false);       // substitution
-            push(score - GuideInsert, g, false);              // insertion
+        const auto push = [&](const double s, const quint32 lm, const int g, const bool matched) {
+            sink(o.to, s, [&] {
+                return Arrival{.score = s, .key = Arrival::keyOf(o.to.pending, lm, g), .parent = node, .guide = g, .bytes = c.bytes, .ch = c.ch, .length = c.length, .wild = c.wild, .matched = matched};
+            });
         };
+        const int g = h.guide, size = static_cast<int>(guide.size());
+        int match = -1;
+        if (!guide.isEmpty() && !c.wild) {
+            if (g < size && guide[g].unicode() == c.ch) match = 0;
+            else if (g + 1 < size && guide[g + 1].unicode() == c.ch) match = 1;
+            else if (g + 2 < size && guide[g + 2].unicode() == c.ch) match = 2;
+        }
         const double ended = endWord(t, h.lm);
+        // A character the guide asks for at the current position should not lose to an
+        // unmatched punctuation mark or a rare-symbol penalty (Foreign / OOV), and an
+        // unmatched lost character (which assemble() turns into UnknownMark) must not
+        // form a fake dictionary word with its neighbours to outscore a real match.
+        static const double GuidedFloor = std::log(0.003);
+        const bool blockFakeWord = !guide.isEmpty() && match < 0 && o.kind == Option::Word
+            && c.length == 2 && tokens[h.cursor.token].length == 0
+            && !(o.to.token > h.cursor.token && tokens[o.to.token - 1].length > 0)
+            && !(o.to.pending.length > 0 && o.to.token < end && tokens[o.to.token].length > 0)
+            && (g >= size || guide[g].unicode() != LossyGbkRecovery::GuideGap);
+        const auto withGuide = [&](const double score, const quint32 lm) {
+            if (guide.isEmpty()) { push(score, lm, 0, false); return; }
+            if (match >= 0) { push(score + GuideMatch - match * GuideSkip, lm, g + match + 1, true); return; }
+            push(score, lm, std::min(g + 1, size), false);       // substitution
+            push(score - GuideInsert, lm, g, false);              // insertion
+        };
         // The cases of transitions().
         switch (o.kind) {
         // A placeholder stands for some rare character: it ends the current word and is a word of its own.
         case Option::Placeholder: withGuide(h.score + ended + o.score, Root); break;
-        case Option::AfterEnd: withGuide(h.score + (ended + o.score), Root); break;
+        case Option::AfterEnd: withGuide(h.score + (ended + (match >= 0 ? std::max(o.score, GuidedFloor) : o.score)), Root); break;
         case Option::Flat: withGuide(h.score + o.score, Root); break;
         case Option::Word:
-            if (follows(c.ch))
+            if (!blockFakeWord && follows(c.ch))
                 if (const auto m = t.child(h.lm, c.ch)) withGuide(h.score + (static_cast<double>(t.logMass[m]) - t.logMass[h.lm]), m);
-            if (o.start) withGuide(h.score + (ended + o.score - t.logMass[Root]), o.start);
-            else withGuide(h.score + (ended + o.score), Root);
+            if (o.start) {
+                const double startScore = o.score - t.logMass[Root];
+                withGuide(h.score + (ended + (match == 0 ? std::max(startScore, GuidedFloor) : startScore)), blockFakeWord ? Root : o.start);
+            } else withGuide(h.score + (ended + (match == 0 ? std::max(o.score, GuidedFloor) : o.score)), Root);
             break;
         }
     }
@@ -524,15 +540,19 @@ private:
             else for (const auto& candidate : t.byLead[f]) add(set.before, candidate);
             return set;
         }
-        if (pending.length && at + 1 < end && tokens[at + 1].length == 1) add(set.before, single(tokens[at + 1].bytes[0]));
+        // In per-byte mode, flushing a 2- or 3-byte pending prefix consumes that many
+        // replacement tokens before the next surviving ASCII or UTF-8 token. Keep the
+        // unguided local search unchanged so recover() stays byte-identical.
+        const int flush = !guide.isEmpty() && perByte && pending.length > 1 ? pending.length : 1;
+        if (pending.length && at + flush < end && tokens[at + flush].length == 1) add(set.before, single(tokens[at + flush].bytes[0]));
         for (const auto& candidate : t.unknownContext) add(set.before, candidate);
-        if (at + 1 < end && tokens[at + 1].length) {
-            const quint8 f = tokens[at + 1].bytes[0];
+        if (at + flush < end && tokens[at + flush].length) {
+            const quint8 f = tokens[at + flush].bytes[0];
             for (const auto& candidate : t.byTrail[f]) add(set.after, candidate);
             for (const auto& candidate : t.byLead[f]) add(set.after, candidate);
         }
-        if (at + 2 < end && tokens[at + 2].length)
-            for (const auto& candidate : t.byTrail[tokens[at + 2].bytes[0]]) add(set.after, candidate);
+        if (at + flush + 1 < end && tokens[at + flush + 1].length)
+            for (const auto& candidate : t.byTrail[tokens[at + flush + 1].bytes[0]]) add(set.after, candidate);
         return set;
     }
     template <typename Sink> void expand(const Hyp& h, const int node, Sink&& sink) {
