@@ -44,6 +44,7 @@ private slots:
     void recoversProse();
     void recoversEssay();
     void guideIsVerified();
+    void guidedAcceptsRareAndSymbolCharacters();
     void glossaryIsByteProven();
     void repairUnitsCoverDamage();
     void fitsAndCandidates();
@@ -238,6 +239,36 @@ void TestLossyGbk::guideIsVerified() {
     const auto room = truth.indexOf("房");
     QVERIFY(static_cast<CharEvidence>(copied.evidence[room]) != CharEvidence::Guided);
     QVERIFY(positional(checked.text, truth) > positional(LossyGbkRecovery::recover(damaged).text, truth));
+}
+void TestLossyGbk::guidedAcceptsRareAndSymbolCharacters() {
+    // Regression: guided() used to refuse valid characters from a correct guide when
+    // (1) an unmatched lost character formed a fake dictionary word (e.g. 不知, 具有, 人力资源部),
+    // (2) rare Han or unlisted symbols (「」─→·) lost to unmatched punctuation, or
+    // (3) a 2- or 3-byte pending UTF-8 prefix before ASCII missed the token at at + pending.length.
+    const auto checkExact = [](const QString& truth) {
+        const auto damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+        const auto r = LossyGbkRecovery::guided(damaged, truth, Utf8Replacement::PerByte);
+        QVERIFY2(r.success, qPrintable(truth));
+        QCOMPARE(r.text, truth);
+        QCOMPARE(r.unknown, 0);
+        QCOMPARE(r.guideRejected, 0);
+        QVERIFY(LossyGbkRecovery::consistent(r.text, damaged, Utf8Replacement::PerByte));
+    };
+    checkExact(readFixture("lossy_gbk_prose.txt").left(600));
+    for (const QString& sample : {
+             QStringLiteral("许知意和赵明轩坐在靠窗的课桌旁，把周测卷拿出来。"),
+             QStringLiteral("具身智能与人力资源和社会保障部门的跨省通办事项。"),
+             QStringLiteral("把「获客 → 成交」和─·写进表里。"),
+             QStringLiteral("宝小程序） | 政\n全可能扩大。\n混在了一起。\n以放在最后。\n"),
+         }) {
+        checkExact(sample);
+    }
+    // Ideographic space U+3000 inside a line stays ignored on purpose.
+    const QString withMidSpace = QStringLiteral("工作论文\u3000承明历");
+    const auto spacedDamaged = LossyGbkRecovery::lossyUtf8(gbk(withMidSpace), Utf8Replacement::PerByte);
+    const auto spacedRes = LossyGbkRecovery::guided(spacedDamaged, withMidSpace, Utf8Replacement::PerByte);
+    QVERIFY(spacedRes.success);
+    QVERIFY(!spacedRes.text.contains(QChar(0x3000)));
 }
 void TestLossyGbk::glossaryIsByteProven() {
     const auto truth = readFixture("lossy_gbk_essay.txt");
