@@ -38,6 +38,14 @@ struct Tables {
     std::vector<quint32> rootChild = std::vector<quint32>(65536, 0);
     double oovStart = 0;               // a character that starts no dictionary word
     bool model = false;
+    // Cross-word character 2-gram PMI table (LTC2 v1, quantized to u8).
+    std::vector<quint32> char2Start;
+    std::vector<quint16> char2Count;
+    std::vector<char16_t> char2Next;
+    std::vector<quint8> char2Qpmi;
+    std::array<float, 256> char2Dequant{};
+    float char2Backoff = 0.0f;
+    bool char2Model = false;
     [[nodiscard]] char16_t gbkChar(const quint8 lead, const quint8 trail) const {
         return lead >= 0x81 && lead <= 0xfe && trail >= 0x40 && trail != 0x7f && trail <= 0xfe ? gbk[lead - 0x80][trail - 0x40] : 0;
     }
@@ -46,6 +54,14 @@ struct Tables {
         const auto first = nodeChar.begin() + firstChild[node], last = first + childCount[node];
         const auto it = std::lower_bound(first, last, c);
         return it != last && *it == c ? static_cast<quint32>(it - nodeChar.begin()) : 0;
+    }
+    [[nodiscard]] float charBigramPmi(const char16_t prev, const char16_t next) const {
+        if (!char2Model) return 0.0f;
+        const quint16 cnt = char2Count[prev];
+        if (!cnt) return char2Backoff;
+        const auto first = char2Next.begin() + char2Start[prev], last = first + cnt;
+        const auto it = std::lower_bound(first, last, next);
+        return it != last && *it == next ? char2Dequant[char2Qpmi[static_cast<size_t>(it - char2Next.begin())]] : char2Backoff;
     }
 };
 

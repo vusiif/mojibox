@@ -10,6 +10,9 @@ namespace toolbox::text {
 // Returns the raw bytes of the embedded resources/charlm/zh_wordlm.bin (LTWT v1).
 QByteArray loadZhWordLmBytes();
 
+// Returns the raw bytes of the embedded resources/charlm/zh_char2.bin (LTC2 v1).
+QByteArray loadZhCharBigramBytes();
+
 struct ZhWordEntry {
     QString text;
     quint32 frequency = 0;

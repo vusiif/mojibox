@@ -6,9 +6,11 @@ add_library(ToolboxZhWordLm STATIC
 )
 target_include_directories(ToolboxZhWordLm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolboxZhWordLm PUBLIC Qt6::Core)
-# Shared Chinese word frequency model derived from the jieba dictionary (MIT).
+# Shared Chinese word frequency model (jieba, MIT) and cross-word character 2-gram table (libpinyin, GPL-3.0-or-later).
 qt_add_resources(ToolboxZhWordLm charlm PREFIX "/charlm" BASE "${PROJECT_SOURCE_DIR}/resources/charlm"
-    FILES "${PROJECT_SOURCE_DIR}/resources/charlm/zh_wordlm.bin"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/charlm/zh_wordlm.bin"
+        "${PROJECT_SOURCE_DIR}/resources/charlm/zh_char2.bin"
     OPTIONS --compress 9 --threshold 0)
 
 find_package(ZLIB REQUIRED)

@@ -7,6 +7,7 @@
 #include "LossySourceMatch.h"
 #include "MojibakeAnalyzer.h"
 #include "ByteEncodingAnalyzer.h"
+#include "text/ZhWordLm.h"
 using namespace mojibake;
 namespace {
 QString readFixture(const QString& name) {
@@ -39,6 +40,7 @@ class TestLossyGbk : public QObject {
 private slots:
     void decoderFollowsMaximalSubparts();
     void modelLoads();
+    void charBigramModelLoadsAndRefinesPartials();
     void detectsPattern();
     void spacedAndLetteredChineseIsRebuilt();
     void recoversProse();
@@ -85,6 +87,35 @@ void TestLossyGbk::decoderFollowsMaximalSubparts() {
     QVERIFY(LossyGbkRecovery::lossyUtf8(bytes) != QString(utf8(bytes)));
 }
 void TestLossyGbk::modelLoads() { QVERIFY(LossyGbkRecovery::modelAvailable()); }
+void TestLossyGbk::charBigramModelLoadsAndRefinesPartials() {
+    const QByteArray char2 = toolbox::text::loadZhCharBigramBytes();
+    QVERIFY(char2.size() > 28);
+    QVERIFY(char2.startsWith("LTC2"));
+
+    // Exact Viterbi + cross-word char 2-gram refinement recovers right-context
+    // Partial words ("标准", "严格", "异常", "判断") that Beam=8 previously pruned,
+    // while keeping both r.bytes and literal-□ r.text physically consistent with damaged.
+    const QString s1 = QStringLiteral("这套评分标准非常严格，发现异常情况必须立即上报处理。");
+    const QString s2 = QStringLiteral("经过反复对比分析，大家一致认为这个判断更加准确可靠。");
+    for (const auto mode : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {
+        for (const QString& truth : {s1, s2}) {
+            const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), mode);
+            const auto r = LossyGbkRecovery::recover(damaged);
+            QVERIFY(r.success);
+            QCOMPARE(LossyGbkRecovery::lossyUtf8(r.bytes, r.replacement), damaged);
+            if (mode == Utf8Replacement::PerByte) {
+                QCOMPARE(r.text.size(), truth.size());
+                QCOMPARE(LossyGbkRecovery::lossyUtf8(gbk(r.text), r.replacement), damaged);
+            }
+        }
+    }
+    const auto r1 = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(s1), Utf8Replacement::PerByte));
+    QVERIFY2(r1.text.contains(QStringLiteral("标准")), qPrintable(r1.text));
+    QVERIFY2(r1.text.contains(QStringLiteral("严格")), qPrintable(r1.text));
+    QVERIFY2(r1.text.contains(QStringLiteral("异常")), qPrintable(r1.text));
+    const auto r2 = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(s2), Utf8Replacement::PerByte));
+    QVERIFY2(r2.text.contains(QStringLiteral("判断")), qPrintable(r2.text));
+}
 void TestLossyGbk::spacedAndLetteredChineseIsRebuilt() {
     // Spaces and single letters between damaged runs also occur in Chinese, not only in Korean and Big5.
     for (const char* text : {"张三 李四 王五 赵六 钱七 孙八", "雨停了 街灯亮了 你还没回来", "姓名 性别 年龄 电话 住址",

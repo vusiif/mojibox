@@ -142,6 +142,65 @@ bool loadModel(Tables& t) {
     for (quint32 c = 0; c < t.childCount[0]; ++c) t.rootChild[t.nodeChar[t.firstChild[0] + c]] = t.firstChild[0] + c;
     return true;
 }
+bool loadCharBigram(Tables& t) {
+    const QByteArray data = toolbox::text::loadZhCharBigramBytes();
+    if (data.size() < 28 || !data.startsWith("LTC2")) return false;
+    const auto* p = reinterpret_cast<const uchar*>(data.constData());
+    if (qFromLittleEndian<quint32>(p + 4) != 1) return false;
+    const quint32 keyCount = qFromLittleEndian<quint32>(p + 8);
+    const quint32 entryCount = qFromLittleEndian<quint32>(p + 12);
+    const float qmin = qFromLittleEndian<float>(p + 16);
+    const float qmax = qFromLittleEndian<float>(p + 20);
+    const float backoff = qFromLittleEndian<float>(p + 24);
+    if (!std::isfinite(qmin) || !std::isfinite(qmax) || !std::isfinite(backoff) || !(qmax > qmin)) return false;
+    const qsizetype expectedSize = 28 + static_cast<qsizetype>(keyCount + 1) * 6 + static_cast<qsizetype>(entryCount) * 3;
+    if (keyCount == 0 || entryCount == 0 || data.size() != expectedSize) return false;
+
+    const uchar* keyPtr = p + 28;
+    const uchar* entryPtr = keyPtr + static_cast<qsizetype>(keyCount + 1) * 6;
+    const quint32 sentinelOffset = qFromLittleEndian<quint32>(keyPtr + static_cast<qsizetype>(keyCount) * 6 + 2);
+    if (sentinelOffset != entryCount) return false;
+
+    t.char2Start.assign(65536, 0);
+    t.char2Count.assign(65536, 0);
+    t.char2Next.resize(entryCount);
+    t.char2Qpmi.resize(entryCount);
+
+    quint32 prevKey = 0;
+    quint32 prevOff = 0;
+    for (quint32 k = 0; k < keyCount; ++k) {
+        const quint16 ch = qFromLittleEndian<quint16>(keyPtr + static_cast<qsizetype>(k) * 6);
+        const quint32 off = qFromLittleEndian<quint32>(keyPtr + static_cast<qsizetype>(k) * 6 + 2);
+        const quint32 nextOff = qFromLittleEndian<quint32>(keyPtr + static_cast<qsizetype>(k + 1) * 6 + 2);
+        if ((k > 0 && ch <= prevKey) || off < prevOff || nextOff < off || nextOff > entryCount || nextOff - off > 65535u) {
+            t.char2Start.clear(); t.char2Count.clear(); t.char2Next.clear(); t.char2Qpmi.clear();
+            return false;
+        }
+        t.char2Start[ch] = off;
+        t.char2Count[ch] = static_cast<quint16>(nextOff - off);
+        prevKey = ch;
+        prevOff = nextOff;
+    }
+    for (quint32 k = 0; k < keyCount; ++k) {
+        const quint16 ch = qFromLittleEndian<quint16>(keyPtr + static_cast<qsizetype>(k) * 6);
+        const quint32 beg = t.char2Start[ch], end = beg + t.char2Count[ch];
+        for (quint32 idx = beg; idx < end; ++idx) {
+            const uchar* ep = entryPtr + static_cast<qsizetype>(idx) * 3;
+            const char16_t nc = qFromLittleEndian<quint16>(ep);
+            if (idx > beg && nc <= t.char2Next[idx - 1]) {
+                t.char2Start.clear(); t.char2Count.clear(); t.char2Next.clear(); t.char2Qpmi.clear();
+                return false;
+            }
+            t.char2Next[idx] = nc;
+            t.char2Qpmi[idx] = ep[2];
+        }
+    }
+    for (int q = 0; q < 256; ++q)
+        t.char2Dequant[static_cast<size_t>(q)] = qmin + (static_cast<float>(q) / 255.0f) * (qmax - qmin);
+    t.char2Backoff = backoff;
+    t.char2Model = true;
+    return true;
+}
 Tables build() {
     Tables t;
     QStringDecoder decoder("GBK", QStringConverter::Flag::Stateless);
@@ -161,6 +220,7 @@ Tables build() {
             t.byLead[lead].push_back(c); t.byTrail[trail].push_back(c);
         }
     t.model = loadModel(t);
+    loadCharBigram(t);
     // Characters tried at a word boundary where no byte of the character
     // survived. Alone they are displayed as unknown and only shape the context
     // of their neighbours, so the most frequent word starts are enough; inside
@@ -695,7 +755,10 @@ bool LossyGbkRecovery::applicable(const QString& damaged) {
     if (wordSpaces >= 2 && wordSpaces * 16 >= tokens && chineseLeads == 0 && (asciiStops > 0 || survivors >= 12)) return false;
     return true;
 }
-namespace { QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel); }
+namespace {
+QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel);
+void refinePartials(LossyRecovery& r, const Tables& t, const Cancellation& cancel);
+}
 LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellation& cancel, const std::function<void(double)>& progress, const bool findDoubts) {
     std::vector<Token> tokens; std::vector<qsizetype> offsets;
     if (!tokenize(damaged, tokens, offsets)) return {};
@@ -846,6 +909,8 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
     r.guessed.clear();  // there was no guide
     if (findDoubts) r.doubtful = findDoubtful(r, cancel);
     if (cancel && cancel->load()) { LossyRecovery stopped; stopped.cancelled = true; return stopped; }
+    refinePartials(r, t, cancel);
+    if (cancel && cancel->load()) { LossyRecovery stopped; stopped.cancelled = true; return stopped; }
     return r;
 }
 namespace {
@@ -943,6 +1008,306 @@ QList<qsizetype> findDoubtful(const LossyRecovery& r, const Cancellation& cancel
     QList<qsizetype> all;
     for (const auto& part : found) all += part;
     return cancel && cancel->load() ? QList<qsizetype>() : all;
+}
+// Exact Viterbi + cross-word character 2-gram refinement over contiguous non-Unknown
+// spans containing Partial (1-surviving-byte) characters. Removes Beam=8 right-context
+// truncation and scores word boundaries using zh_char2.bin while verifying every edited
+// span against lossyUtf8() so physical byte reproduction remains 100% invariant.
+void refinePartials(LossyRecovery& r, const Tables& t, const Cancellation& cancel) {
+    if (!r.success || !t.model || r.partial <= 0 || r.text.size() != r.evidence.size() || r.spans.isEmpty()) return;
+    const qsizetype n = r.text.size();
+    std::vector<qsizetype> byteOf(static_cast<size_t>(n) + 1, 0);
+    for (qsizetype i = 0; i < n; ++i)
+        byteOf[static_cast<size_t>(i) + 1] = byteOf[static_cast<size_t>(i)] + (r.text[i].unicode() < 0x80 ? 1 : 2);
+    if (byteOf.back() != r.bytes.size()) return;
+
+    const QByteArray origBytes = r.bytes;
+    const auto* rawBytes = reinterpret_cast<const quint8*>(origBytes.constData());
+    const qsizetype byteSize = origBytes.size();
+    std::vector<quint8> known(static_cast<size_t>(byteSize), 0);
+    for (qsizetype i = 0; i < byteSize;) {
+        const int need = rawBytes[i] < 0x80 ? 0 : trailCount(rawBytes[i]);
+        if (need < 0) { ++i; continue; }
+        qsizetype k = 1;
+        while (k <= need && i + k < byteSize && continues(rawBytes + i, static_cast<int>(k), rawBytes[i + k])) ++k;
+        if (k == need + 1) {
+            for (qsizetype q = 0; q < k; ++q) known[static_cast<size_t>(i + q)] = 1;
+            i += k;
+        } else {
+            i += std::max<qsizetype>(1, k);
+        }
+    }
+
+    // Collect disjoint windows of non-Unknown characters around Partial positions,
+    // splitting on runs of >= 16 Exact characters while keeping up to 8 Exact chars of context.
+    struct Window { qsizetype beg, end; };
+    std::vector<Window> windows;
+    constexpr qsizetype Context = 8;
+    constexpr qsizetype SplitExact = 16;
+    for (qsizetype i = 0; i < n;) {
+        if (static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Unknown || r.text[i] == QChar(LossyGbkRecovery::UnknownMark)) {
+            ++i; continue;
+        }
+        qsizetype j = i;
+        bool hasPartial = false;
+        while (j < n && static_cast<CharEvidence>(r.evidence.at(j)) != CharEvidence::Unknown && r.text[j] != QChar(LossyGbkRecovery::UnknownMark)) {
+            if (static_cast<CharEvidence>(r.evidence.at(j)) == CharEvidence::Partial) hasPartial = true;
+            ++j;
+        }
+        if (hasPartial) {
+            qsizetype wBeg = i;
+            qsizetype lastPartial = -1;
+            for (qsizetype k = i; k < j; ++k) {
+                if (static_cast<CharEvidence>(r.evidence.at(k)) == CharEvidence::Partial) {
+                    if (lastPartial < 0) wBeg = std::max(i, k - Context);
+                    lastPartial = k;
+                } else if (lastPartial >= 0 && k - lastPartial >= SplitExact) {
+                    windows.push_back({.beg = wBeg, .end = std::min(j, lastPartial + 1 + Context)});
+                    lastPartial = -1;
+                }
+            }
+            if (lastPartial >= 0) windows.push_back({.beg = wBeg, .end = std::min(j, lastPartial + 1 + Context)});
+        }
+        i = j;
+    }
+    if (windows.empty()) return;
+
+    constexpr double Char2Weight = 0.7;
+    constexpr size_t MaxPrevChars = 32;
+    constexpr size_t MaxStates = 128;
+    static const double ForeignScore = std::log(1e-7);
+
+    struct Node { int parent; char16_t ch; };
+    struct Live { double score; quint32 lm; char16_t prev; int node; };
+    struct Arrival {
+        double score; quint64 key; quint32 lm; char16_t prev; int parent; char16_t ch;
+    };
+    struct EndByPrev { char16_t prev; double score; int node; };
+
+    std::vector<Node> nodes;
+    std::vector<Live> live;
+    std::vector<Arrival> arrivals;
+    std::vector<EndByPrev> endByPrev;
+    std::vector<char16_t> cands;
+    std::vector<quint8> inCand(65536, 0);
+    std::vector<char16_t> decoded;
+    std::vector<std::pair<qsizetype, char16_t>> changed;
+
+    for (const auto& [wBeg, wEnd] : windows) {
+        if (cancel && cancel->load()) return;
+        nodes.clear();
+        nodes.push_back({.parent = -1, .ch = 0});
+        live.clear();
+        live.push_back({.score = 0.0, .lm = Root, .prev = 0, .node = 0});
+
+        for (qsizetype pos = wBeg; pos < wEnd; ++pos) {
+            cands.clear();
+            const char16_t origCh = r.text[pos].unicode();
+            const bool isPartial = static_cast<CharEvidence>(r.evidence.at(pos)) == CharEvidence::Partial;
+            const qsizetype bAt = byteOf[static_cast<size_t>(pos)];
+            if (isPartial && byteOf[static_cast<size_t>(pos) + 1] - bAt == 2
+                && known[static_cast<size_t>(bAt)] != known[static_cast<size_t>(bAt) + 1]) {
+                const bool leadKnown = known[static_cast<size_t>(bAt)] != 0;
+                const bool perByte = r.replacement == Utf8Replacement::PerByte;
+                const bool fixedRight = leadKnown && bAt + 2 < byteSize && !known[static_cast<size_t>(bAt + 2)]
+                    && (pos + 1 >= n || static_cast<CharEvidence>(r.evidence.at(pos + 1)) != CharEvidence::Partial);
+                const bool fixedLeft = !leadKnown && bAt > 0 && !known[static_cast<size_t>(bAt - 1)]
+                    && (pos == 0 || static_cast<CharEvidence>(r.evidence.at(pos - 1)) != CharEvidence::Partial);
+                const auto& pool = leadKnown ? t.byLead[rawBytes[bAt]] : t.byTrail[rawBytes[bAt + 1]];
+                bool hasOrig = false;
+                for (const auto& c : pool) {
+                    if (c.ch == LossyGbkRecovery::UnknownMark) continue;
+                    if (leadKnown) {
+                        const quint8 tr = c.bytes[1];
+                        if (tr < 0x80) continue;
+                        if (fixedRight) {
+                            const int need = trailCount(tr);
+                            if (need > 0) {
+                                // A 2-byte UTF-8 lead (0xC2..0xDF) before an Unknown slot would combine
+                                // with both literal □ (0xA1 0xF5) and the ~60% of GBK characters starting
+                                // with 0x81..0xBF, breaking deep-guess fills and garbled(text) invariance.
+                                if (continues(&tr, 1, 0xA1) && (!perByte || need == 1)) continue;
+                                if (continues(&tr, 1, rawBytes[bAt + 2])) {
+                                    if (!perByte || need == 1) continue;
+                                    if (need == 2 && bAt + 3 < byteSize && !known[static_cast<size_t>(bAt + 3)]) {
+                                        const quint8 pair2[2] = {tr, rawBytes[bAt + 2]};
+                                        if (continues(pair2, 2, rawBytes[bAt + 3])) continue;
+                                    }
+                                }
+                            }
+                        }
+                    } else if (fixedLeft) {
+                        const quint8 ld = c.bytes[0];
+                        const quint8 prev1 = rawBytes[bAt - 1];
+                        if (const int need1 = trailCount(prev1); need1 > 0 && continues(&prev1, 1, ld)) {
+                            if (!perByte || need1 == 1) continue;
+                        }
+                        if (bAt >= 2 && !known[static_cast<size_t>(bAt - 2)]) {
+                            const quint8 prev2 = rawBytes[bAt - 2];
+                            if (trailCount(prev2) == 2 && continues(&prev2, 1, prev1)) {
+                                const quint8 pair2[2] = {prev2, prev1};
+                                if (continues(pair2, 2, ld)) continue;
+                            }
+                        }
+                    }
+                    cands.push_back(c.ch);
+                    if (c.ch == origCh) hasOrig = true;
+                }
+                if (!hasOrig) cands.push_back(origCh);
+            } else {
+                cands.push_back(origCh);
+            }
+
+            // Group best word-end score by previous character.
+            endByPrev.clear();
+            for (const auto& st : live) {
+                const double es = st.score + endWord(t, st.lm);
+                endByPrev.push_back({.prev = st.prev, .score = es, .node = st.node});
+            }
+            std::ranges::sort(endByPrev, [](const EndByPrev& a, const EndByPrev& b) {
+                return a.prev != b.prev ? a.prev < b.prev : a.score > b.score;
+            });
+            endByPrev.erase(std::ranges::unique(endByPrev, [](const EndByPrev& a, const EndByPrev& b) {
+                return a.prev == b.prev;
+            }).begin(), endByPrev.end());
+            if (endByPrev.size() > MaxPrevChars) {
+                std::ranges::nth_element(endByPrev, endByPrev.begin() + MaxPrevChars, [](const EndByPrev& a, const EndByPrev& b) {
+                    return a.score != b.score ? a.score > b.score : a.prev < b.prev;
+                });
+                endByPrev.resize(MaxPrevChars);
+            }
+
+            arrivals.clear();
+            for (const char16_t ch : cands) {
+                inCand[ch] = 1;
+                double startScore = 0.0;
+                quint32 newLm = Root;
+                if (const double p = punctuation(ch); p > 0.0) {
+                    startScore = std::log(p);
+                } else if (!isHan(ch)) {
+                    startScore = ForeignScore;
+                } else if (const quint32 rc = t.rootChild[ch]) {
+                    startScore = static_cast<double>(t.logMass[rc]) - t.logMass[Root];
+                    newLm = rc;
+                } else {
+                    startScore = t.oovStart;
+                }
+                double bestSc = -1e300;
+                int bestParent = -1;
+                for (const auto& ep : endByPrev) {
+                    double sc = ep.score + startScore;
+                    if (t.char2Model && ep.prev != 0) sc += Char2Weight * static_cast<double>(t.charBigramPmi(ep.prev, ch));
+                    if (sc > bestSc) { bestSc = sc; bestParent = ep.node; }
+                }
+                if (bestParent >= 0) {
+                    const quint64 key = (static_cast<quint64>(newLm) << 16) | ch;
+                    arrivals.push_back({.score = bestSc, .key = key, .lm = newLm, .prev = ch, .parent = bestParent, .ch = ch});
+                }
+            }
+
+            // Word continuations inside zh_wordlm trie.
+            for (const auto& st : live) {
+                if (st.lm == Root) continue;
+                const quint16 cc = t.childCount[st.lm];
+                if (!cc) continue;
+                if (static_cast<size_t>(cc) <= cands.size() * 2) {
+                    const quint32 first = t.firstChild[st.lm];
+                    for (quint32 idx = first, stop = first + cc; idx < stop; ++idx) {
+                        const char16_t ch = t.nodeChar[idx];
+                        if (!inCand[ch]) continue;
+                        const double sc = st.score + (static_cast<double>(t.logMass[idx]) - t.logMass[st.lm]);
+                        const quint64 key = (static_cast<quint64>(idx) << 16) | ch;
+                        arrivals.push_back({.score = sc, .key = key, .lm = idx, .prev = ch, .parent = st.node, .ch = ch});
+                    }
+                } else {
+                    for (const char16_t ch : cands) {
+                        if (!isHan(ch)) continue;
+                        if (const quint32 m = t.child(st.lm, ch)) {
+                            const double sc = st.score + (static_cast<double>(t.logMass[m]) - t.logMass[st.lm]);
+                            const quint64 key = (static_cast<quint64>(m) << 16) | ch;
+                            arrivals.push_back({.score = sc, .key = key, .lm = m, .prev = ch, .parent = st.node, .ch = ch});
+                        }
+                    }
+                }
+            }
+            for (const char16_t ch : cands) inCand[ch] = 0;
+
+            std::ranges::sort(arrivals, [](const Arrival& a, const Arrival& b) {
+                return a.key != b.key ? a.key < b.key : a.score > b.score;
+            });
+            arrivals.erase(std::ranges::unique(arrivals, [](const Arrival& a, const Arrival& b) {
+                return a.key == b.key;
+            }).begin(), arrivals.end());
+            if (arrivals.size() > MaxStates) {
+                std::ranges::nth_element(arrivals, arrivals.begin() + MaxStates, [](const Arrival& a, const Arrival& b) {
+                    return a.score != b.score ? a.score > b.score : a.key < b.key;
+                });
+                arrivals.resize(MaxStates);
+            }
+
+            live.clear();
+            for (const auto& a : arrivals) {
+                const int nid = static_cast<int>(nodes.size());
+                nodes.push_back({.parent = a.parent, .ch = a.ch});
+                live.push_back({.score = a.score, .lm = a.lm, .prev = a.prev, .node = nid});
+            }
+        }
+
+        if (live.empty()) continue;
+        double bestFinal = -1e300;
+        int bestNode = -1;
+        for (const auto& st : live) {
+            const double es = st.score + endWord(t, st.lm);
+            if (es > bestFinal) { bestFinal = es; bestNode = st.node; }
+        }
+        if (bestNode < 0) continue;
+
+        const qsizetype wLen = wEnd - wBeg;
+        decoded.resize(static_cast<size_t>(wLen));
+        int cur = bestNode;
+        for (qsizetype k = wLen; k-- > 0 && cur > 0;) {
+            decoded[static_cast<size_t>(k)] = nodes[static_cast<size_t>(cur)].ch;
+            cur = nodes[static_cast<size_t>(cur)].parent;
+        }
+        if (cur != 0) continue;
+
+        changed.clear();
+        for (qsizetype k = 0; k < wLen; ++k) {
+            const qsizetype pos = wBeg + k;
+            if (static_cast<CharEvidence>(r.evidence.at(pos)) != CharEvidence::Partial) continue;
+            const char16_t ch = decoded[static_cast<size_t>(k)];
+            if (ch != r.text[pos].unicode() && t.bytesOf[ch] != 0) changed.emplace_back(pos, ch);
+        }
+        if (changed.empty()) continue;
+
+        // Validate against exact lossyUtf8() over the minimal covering span range in r.spans.
+        const qsizetype firstPos = changed.front().first;
+        const qsizetype lastPos = changed.back().first;
+        auto itLo = std::ranges::upper_bound(r.spans, firstPos, {}, &LossySpan::textEnd);
+        if (itLo == r.spans.end()) continue;
+        auto itHi = std::ranges::upper_bound(r.spans, lastPos, {}, &LossySpan::textEnd);
+        if (itHi == r.spans.end()) itHi = r.spans.end() - 1;
+        const qsizetype sByteBeg = byteOf[static_cast<size_t>(itLo->textBegin)];
+        const qsizetype sByteEnd = byteOf[static_cast<size_t>(itHi->textEnd)];
+        const QStringView expectedDmg = QStringView(r.source).sliced(itLo->damagedBegin, itHi->damagedEnd - itLo->damagedBegin);
+
+        QByteArray trial = r.bytes.mid(sByteBeg, sByteEnd - sByteBeg);
+        for (const auto& [pos, ch] : changed) {
+            const quint16 gb = t.bytesOf[ch];
+            const qsizetype off = byteOf[static_cast<size_t>(pos)] - sByteBeg;
+            trial[off] = static_cast<char>(gb >> 8);
+            trial[off + 1] = static_cast<char>(gb & 0xff);
+        }
+        if (LossyGbkRecovery::lossyUtf8(trial, r.replacement) == expectedDmg) {
+            for (const auto& [pos, ch] : changed) {
+                const quint16 gb = t.bytesOf[ch];
+                const qsizetype bAt = byteOf[static_cast<size_t>(pos)];
+                r.text[pos] = QChar(ch);
+                r.bytes[bAt] = static_cast<char>(gb >> 8);
+                r.bytes[bAt + 1] = static_cast<char>(gb & 0xff);
+            }
+        }
+    }
 }
 }
 QByteArray LossyGbkRecovery::shownEvidence(const LossyRecovery& r) {

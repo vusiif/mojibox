@@ -11,3 +11,20 @@ Chinese characters whose frequency is at least 5, with each word's jieba
 frequency. Regenerate it with:
 
     python -I scripts/build_zh_wordlm.py path/to/jieba/dict.txt 5
+
+zh_char2.bin - Cross-word Chinese character bigram PMI table for lossy GBK recovery
+
+Derived from the libpinyin model19 language model archive
+(model19.text.tar.gz -> interpolation2.text), https://github.com/libpinyin/libpinyin,
+retrieved on 2027-01-01 from
+https://downloads.sourceforge.net/project/libpinyin/models/model19.text.tar.gz
+(archive SHA256 56422A4EE5966C2C809DD065692590EE8DEF934E52EDBBE249B8488DAAA1F50B;
+interpolation2.text SHA256 E1578307719431E1B8EF1006AE265BBC9A447250BFDE4C1B6E15BE80AFD3A118).
+libpinyin and its model data are released under the GNU General Public License
+version 3 or later (GPL-3.0-or-later); see LICENSE.txt.
+
+The file is a quantized CSR table of cross-word character bigram PMI scores
+(last character of w1 -> first character of w2) for GBK-encodable BMP characters
+with count >= 50. Regenerate it with:
+
+    python -I scripts/build_zh_char2.py path/to/interpolation2.text 50

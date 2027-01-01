@@ -13,6 +13,13 @@ QByteArray loadZhWordLmBytes() {
     return file.readAll();
 }
 
+QByteArray loadZhCharBigramBytes() {
+    initializeCharLmResource();
+    QFile file(QStringLiteral(":/charlm/zh_char2.bin"));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return file.readAll();
+}
+
 bool loadZhWordTrie(ZhWordTrie& out) {
     out = {};
     const QByteArray data = loadZhWordLmBytes();
