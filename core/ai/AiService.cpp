@@ -1,9 +1,11 @@
 #include "AiService.h"
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
+#include <QRandomGenerator>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -16,6 +18,27 @@ constexpr qsizetype MaxMultimodalRequestBytes = 256 * 1024;
 constexpr qsizetype MaxImageDataUriChars = 192 * 1024;
 constexpr int EarlyNonJsonAbortChars = 200;
 constexpr int MiMoRepairThinkingMs = 60000;
+// Worth sending again unchanged. A wrong address, key or request is not, and a
+// timeout already took its time.
+bool temporaryFailure(const int status, const QNetworkReply::NetworkError error) {
+    if (status) return status == 429 || (status >= 500 && status != 501 && status != 505);
+    return error == QNetworkReply::RemoteHostClosedError || error == QNetworkReply::TemporaryNetworkFailureError ||
+           error == QNetworkReply::UnknownNetworkError;
+}
+// Some services also answer 429 when the account has no money or quota left.
+bool outOfQuota(const QByteArray& body) {
+    const auto text = body.left(4096).toLower();
+    return std::ranges::any_of(std::initializer_list<const char*>{"insufficient_quota", "exceeded_current_quota", "insufficient balance", "billing"},
+                               [&](const char* sign) { return text.contains(sign); });
+}
+// Seconds or an HTTP date; 0 if absent or unreadable.
+qint64 retryAfterMs(const QNetworkReply& reply) {
+    const auto value = QString::fromLatin1(reply.rawHeader("Retry-After")).trimmed();
+    bool number = false;
+    if (const auto seconds = value.toUInt(&number); number) return seconds * qint64{1000};
+    const auto date = QDateTime::fromString(value, Qt::RFC2822Date);
+    return date.isValid() ? std::max<qint64>(0, QDateTime::currentDateTimeUtc().msecsTo(date)) : 0;
+}
 bool validImageDataUri(const QString& uri) {
     if (uri.isEmpty() || uri.size() > MaxImageDataUriChars) return false;
     return uri.startsWith(QLatin1String("data:image/jpeg;base64,")) ||
@@ -215,6 +238,10 @@ AiService::AiService(QObject* parent, const int timeoutMs) : QObject(parent), m_
         m_thinkingDeadlineHit = m_mimoRetry && m_reasoningCharacters > 0 && m_streamText.trimmed().isEmpty();
         m_abortReason = tr("AI request timed out.");
         m_reply->abort();
+    });
+    m_retryTimer.setSingleShot(true);
+    connect(&m_retryTimer, &QTimer::timeout, this, [this] {
+        if (const auto retry = std::exchange(m_retry, std::nullopt)) send(retry->configuration, retry->body, false);
     });
 }
 AiService::~AiService() {
@@ -437,6 +464,7 @@ void AiService::request(const Configuration& c, const Request& req) {
     const qsizetype maxBytes = hasImage ? MaxMultimodalRequestBytes : MaxTextRequestBytes;
     if (body.size() > maxBytes) { emit failed(tr("AI request is too large. Analyze a smaller section.")); return; }
     m_hasImage = hasImage;
+    m_retries = 0;
     m_allowOutputLimited = req.allowOutputLimited;
     m_acceptsReply = req.acceptsReply;
     if (req.boundedThinking && c.thinking && mimo(c)) {
@@ -483,7 +511,7 @@ void AiService::send(const Configuration& c, const QByteArray& body, const bool 
     m_reply = models ? m_network.get(request) : m_network.post(request, body);
     m_reply->setReadBufferSize(64 * 1024);
     connect(m_reply, &QNetworkReply::readyRead, this, &AiService::read);
-    connect(m_reply, &QNetworkReply::finished, this, [this, reply = m_reply.data()] {
+    connect(m_reply, &QNetworkReply::finished, this, [this, c, body, models, reply = m_reply.data()] {
         if (m_reply != reply) return;
         read();
         if (m_reply != reply) return;
@@ -491,6 +519,7 @@ void AiService::send(const Configuration& c, const QByteArray& body, const bool 
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto networkError = reply->error();
         m_reply.clear(); reply->deleteLater();
+        if (!models && !m_cancelled && m_abortReason.isEmpty() && retryLater(*reply, c, body)) return;
         auto fallback = std::exchange(m_mimoRetry, std::nullopt);
         const auto retryWithoutThinking = [this, &fallback] {
             if (!fallback) return false;
@@ -573,7 +602,24 @@ void AiService::send(const Configuration& c, const QByteArray& body, const bool 
     });
     m_timeout.start(m_mimoRetry ? std::min(m_timeoutMs, MiMoRepairThinkingMs) : transportTimeoutMs);
 }
+bool AiService::retryLater(const QNetworkReply& reply, const Configuration& c, const QByteArray& body) {
+    const auto status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (m_retries >= retryDelaysMs.size() || !temporaryFailure(status, reply.error()) || outOfQuota(m_body)) return false;
+    const auto asked = retryAfterMs(reply);
+    if (asked > MaxRetryAfterMs) return false;
+    const auto planned = retryDelaysMs[m_retries++];
+    // Requests turned away together should not all come back together.
+    const auto wait = std::max<qint64>(asked, planned) + QRandomGenerator::global()->bounded(planned / 4 + 1);
+    m_retry.emplace(Retry{c, body});
+    m_retryTimer.start(static_cast<int>(wait));
+    return true;
+}
 void AiService::cancel() {
+    if (isWaitingToRetry()) {
+        m_retryTimer.stop(); m_retry.reset(); m_mimoRetry.reset();
+        emit cancelled();
+        return;
+    }
     if (m_reply) { m_cancelled = true; m_reply->abort(); }
 }
 QString AiService::receivedText() const {

@@ -1789,6 +1789,10 @@
         <translation>AI 返回的仍是受损文本，没有修复。</translation>
     </message>
     <message>
+        <source>The service is busy or the connection broke. Waiting requests, sent again automatically: %1.</source>
+        <translation>服务繁忙或连接中断。等待自动重发的请求：%1 个。</translation>
+    </message>
+    <message>
         <source>AI refinement by vote: %1 of %2 replies processed, %3 in progress, %4 s elapsed.</source>
         <translation>AI 投票精修：已处理 %1/%2 份回复，%3 项进行中，已用 %4 秒。</translation>
     </message>

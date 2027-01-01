@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QElapsedTimer>
+#include <QScopeGuard>
 #include "TestHttpServer.h"
 #include "ai/AiService.h"
 #include "services/AppSettings.h"
@@ -38,6 +39,7 @@ private slots:
     void streamBacklogStaysResponsive();
     void networkSuccess();
     void networkFailures();
+    void temporaryFailuresAreRetried();
     void cancellationAndTimeout();
     void requestSizeAndPayloadLimits();
     void outputLimitClassification();
@@ -260,6 +262,8 @@ void TestAi::modelListing() {
     QVERIFY(failed.first().first().toString().contains("manually"));
 }
 void TestAi::networkFailures() {
+    const auto delays = std::exchange(AiService::retryDelaysMs, {1, 1});
+    const auto restore = qScopeGuard([&] { AiService::retryDelaysMs = delays; });
     for (int status : {400, 401, 429, 500, 302, 200}) {
         TestHttpServer redirected;
         TestHttpServer server; server.status = status; server.response = "test-only-key";
@@ -271,12 +275,54 @@ void TestAi::networkFailures() {
         QVERIFY(!failed.first().first().toString().contains("test-only-key"));
         QCOMPARE(complete.count(), 0); QVERIFY(!provider.isBusy());
         QCOMPARE(redirected.requests, 0);
+        QCOMPARE(server.requests, status == 429 || status == 500 ? 3 : 1);
     }
     TestHttpServer server; server.response = QByteArray(1024 * 1024 + 1, 'x');
     AiService provider; QSignalSpy failed(&provider, &AiService::failed);
     provider.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
     QVERIFY(failed.first().first().toString().contains("limit"));
+}
+void TestAi::temporaryFailuresAreRetried() {
+    const auto delays = std::exchange(AiService::retryDelaysMs, {1, 1});
+    const auto restore = qScopeGuard([&] { AiService::retryDelaysMs = delays; });
+    const auto run = [](TestHttpServer& server, AiService& provider, const QSignalSpy& done) {
+        provider.request({.baseUrl = server.url(), .model = "model", .apiKey = "test-only-key"}, genericRequest());
+        return QTest::qWaitFor([&] { return done.count() > 0; }, 5000);
+    };
+    {   // The same request again, until it is answered.
+        TestHttpServer server; QList<QByteArray> bodies;
+        server.onRequest = [&](const QByteArray& body) {
+            bodies << body; server.status = server.requests == 1 ? 429 : server.requests == 2 ? 503 : 200;
+            server.response = server.status == 200 ? TestHttpServer::success() : QByteArray("{}");
+        };
+        AiService provider; QSignalSpy complete(&provider, &AiService::completed), failed(&provider, &AiService::failed);
+        QVERIFY(run(server, provider, complete));
+        QCOMPARE(failed.count(), 0); QCOMPARE(bodies.size(), 3); QCOMPARE(bodies[1], bodies[0]); QCOMPARE(bodies[2], bodies[0]);
+        // The next request has all its attempts again.
+        server.onRequest = [&](const QByteArray&) { server.status = 500; };
+        QVERIFY(run(server, provider, failed)); QCOMPARE(server.requests, 6);
+    }
+    {   // No money left is not a rate limit.
+        TestHttpServer server; server.status = 429; server.response = R"({"error":{"type":"exceeded_current_quota_error"}})";
+        AiService provider; QSignalSpy failed(&provider, &AiService::failed);
+        QVERIFY(run(server, provider, failed)); QCOMPARE(server.requests, 1);
+    }
+    {   // Told to come back much later: say so now.
+        TestHttpServer server; server.status = 429; server.response = "{}"; server.extraHeaders = "Retry-After: 3600\r\n";
+        AiService provider; QSignalSpy failed(&provider, &AiService::failed);
+        QVERIFY(run(server, provider, failed)); QCOMPARE(server.requests, 1);
+    }
+    {   // A short Retry-After is respected, and the wait can be cancelled.
+        TestHttpServer server; server.status = 429; server.response = "{}"; server.extraHeaders = "Retry-After: 1\r\n";
+        AiService provider; QSignalSpy cancelled(&provider, &AiService::cancelled), failed(&provider, &AiService::failed);
+        provider.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest());
+        QTRY_VERIFY_WITH_TIMEOUT(provider.isWaitingToRetry(), 5000);
+        QTest::qWait(300); QCOMPARE(server.requests, 1); QVERIFY(provider.isBusy());
+        provider.cancel();
+        QCOMPARE(cancelled.count(), 1); QVERIFY(!provider.isBusy());
+        QTest::qWait(1200); QCOMPARE(server.requests, 1); QCOMPARE(failed.count(), 0);
+    }
 }
 void TestAi::streaming() {
     const QJsonArray messages{QJsonObject{{"role", "system"}, {"content", "test"}}, QJsonObject{{"role", "user"}, {"content", "data"}}};

@@ -2,6 +2,7 @@
 #include "ai/ReasoningGuard.h"
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
@@ -46,9 +47,14 @@ class AiService : public QObject {
 public:
     static constexpr int GlmMaxOutput = 131072; // documented model ceiling, not a cost budget
     static constexpr int MiMoRepairMaxOutput = 2048;
+    // Waits before a request that met a rate limit (429), a server error or a broken
+    // connection is sent again. Retry-After from the service replaces a shorter wait.
+    static inline QList<int> retryDelaysMs{2000, 6000};
+    static constexpr int MaxRetryAfterMs = 60000; // told to wait longer: report it instead
     explicit AiService(QObject* parent = nullptr, int timeoutMs = 90000);
     ~AiService() override;
-    bool isBusy() const { return !m_reply.isNull(); }
+    bool isBusy() const { return !m_reply.isNull() || isWaitingToRetry(); }
+    bool isWaitingToRetry() const { return m_retryTimer.isActive(); }
     // Output-cap classification of the last response; never inferred from text.
     bool wasOutputLimited() const { return m_outputLimited; }
     bool wasReasoningRepeated() const { return m_reasoningRepeated; }
@@ -87,6 +93,11 @@ private:
     void send(const Configuration&, const QByteArray& body, bool models);
     struct Retry { Configuration configuration; QByteArray body; };
     std::optional<Retry> m_mimoRetry;
+    // True if the request is going to be sent again.
+    bool retryLater(const QNetworkReply& reply, const Configuration&, const QByteArray& body);
+    std::optional<Retry> m_retry;
+    QTimer m_retryTimer;
+    int m_retries = 0;
     QNetworkAccessManager m_network;
     QPointer<QNetworkReply> m_reply;
     QTimer m_timeout;

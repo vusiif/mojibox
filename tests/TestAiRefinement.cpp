@@ -55,6 +55,8 @@ QByteArray fillResponse(const QByteArray& body) {
 class TestAiRefinement : public QObject {
     Q_OBJECT
 private slots:
+    // Retries have their own test in TestAi; here a failure is final.
+    void initTestCase() { ai::AiService::retryDelaysMs.clear(); }
     void boundedPlanning();
     void decoderBoundaries();
     void corpusPlanning();

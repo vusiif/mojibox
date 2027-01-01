@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QStringConverter>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -1691,6 +1692,10 @@ void MojibakeAi::finish() {
 }
 void MojibakeAi::updateStatus() {
     if (!m_busy) return;
+    const auto retryNote = qScopeGuard([this] {
+        const auto waiting = static_cast<int>(std::ranges::count_if(m_services, [](const auto* service) { return service->isWaitingToRetry(); }));
+        if (waiting) m_status += '\n' + tr("The service is busy or the connection broke. Waiting requests, sent again automatically: %1.").arg(waiting);
+    });
     const auto seconds = m_elapsed.elapsed() / 1000;
     if (m_reviewing) {
         m_status = tr("Review with readable context: %1 of %2 chunks processed, %3 s elapsed.")
