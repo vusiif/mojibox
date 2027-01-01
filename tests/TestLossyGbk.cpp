@@ -584,6 +584,28 @@ void TestLossyGbk::detectsReplacementConvention() {
     const auto longSubpart = LossyGbkRecovery::recover(damage(longTruth));
     QVERIFY(longSubpart.success);
     QCOMPARE(longSubpart.replacement, Utf8Replacement::MaximalSubpart);
+
+    // Regression: a PerByte text with many distinct even-parity damaged spans and GBK
+    // characters whose trail byte is ASCII (e.g. 長 = 0xE9 0x4C 'L') must not be
+    // misclassified as MaximalSubpart by turning the trail byte into an ASCII letter.
+    QString asciiTrailTruth;
+    for (int k = 0; k < 6; ++k)
+        asciiTrailTruth += QStringLiteral("第%1组，过期了加碳長微信，备注加群。\n").arg(k + 1);
+    const auto essayLines = readFixture("lossy_gbk_essay.txt").split(u'。', Qt::SkipEmptyParts);
+    for (qsizetype i = 0; i < essayLines.size(); ++i) {
+        asciiTrailTruth += essayLines[i] + u'。';
+        if (i % 2 == 0) asciiTrailTruth += QStringLiteral("\n");
+    }
+    const auto asciiTrailDamaged = LossyGbkRecovery::lossyUtf8(gbk(asciiTrailTruth), Utf8Replacement::PerByte);
+    const auto asciiTrailRec = LossyGbkRecovery::recover(asciiTrailDamaged);
+    QVERIFY(asciiTrailRec.success);
+    QCOMPARE(asciiTrailRec.replacement, Utf8Replacement::PerByte);
+    QCOMPARE(asciiTrailRec.text.size(), asciiTrailTruth.size());
+    const auto asciiTrailGuided = LossyGbkRecovery::guided(asciiTrailDamaged, asciiTrailTruth, asciiTrailRec.replacement);
+    QVERIFY(asciiTrailGuided.success);
+    QCOMPARE(asciiTrailGuided.text, asciiTrailTruth);
+    QCOMPARE(asciiTrailGuided.unknown, 0);
+    QCOMPARE(asciiTrailGuided.guideRejected, 0);
 }
 void TestLossyGbk::analyzerOffersCandidate() {
     const auto truth = readFixture("lossy_gbk_prose.txt").left(200);

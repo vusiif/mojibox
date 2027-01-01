@@ -729,23 +729,42 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
     // O(N) physical pre-check: between two ASCII < 0x40 boundaries (which can never
     // be GBK trail bytes), any span without 0x40..0x7F ASCII has an exact even byte
     // count under PerByte GBK. An odd byte sum proves MaximalSubpart immediately.
+    // When every span is even, sum the log-likelihood penalty against MaximalSubpart
+    // across distinct clean damaged spans: under MaximalSubpart each U+FFFD merges an
+    // extra byte with probability ~0.035, so a span with r replacements has even parity
+    // with probability 0.5 * (1 + (1 - 2*0.035)^r). Deduplicating spans prevents
+    // repeated identical lines from inflating the evidence.
     bool physicallyPerByte = true;
+    double parityLogPrior = 0.0;
     {
-        int spanBytes = 0;
-        bool hasReplacement = false, hasHighAscii = false;
+        constexpr double MergeRate = 0.035;
+        QSet<QByteArray> seenSpans;
+        QByteArray spanKey;
+        int spanBytes = 0, spanReplacements = 0;
+        bool hasHighAscii = false;
         const auto checkSpan = [&]() {
-            if (hasReplacement && !hasHighAscii && (spanBytes & 1) != 0) physicallyPerByte = false;
-            spanBytes = 0; hasReplacement = false; hasHighAscii = false;
+            if (spanReplacements > 0 && !hasHighAscii) {
+                if ((spanBytes & 1) != 0) {
+                    physicallyPerByte = false;
+                } else if (!seenSpans.contains(spanKey)) {
+                    seenSpans.insert(spanKey);
+                    const double pEven = 0.5 * (1.0 + std::pow(1.0 - 2.0 * MergeRate, spanReplacements));
+                    parityLogPrior += -std::log(pEven);
+                }
+            }
+            spanBytes = 0; spanReplacements = 0; hasHighAscii = false; spanKey.clear();
         };
         for (const auto& tok : tokens) {
             if (boundary(tok)) {
                 checkSpan();
             } else if (tok.length == 0) {
-                ++spanBytes; hasReplacement = true;
+                ++spanBytes; ++spanReplacements;
+                spanKey.append('\0');
             } else if (tok.length == 1 && tok.bytes[0] < 0x80) {
                 ++spanBytes; hasHighAscii = true;
             } else {
                 spanBytes += tok.length;
+                spanKey.append(reinterpret_cast<const char*>(tok.bytes.data()), tok.length);
             }
         }
         checkSpan();
@@ -781,29 +800,36 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
         auto perByteResults = runAll(true, true);
         if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
         if (allSucceeded(perByteResults)) {
-            // Even when PerByte solves every span, a short MaximalSubpart text can
-            // happen to have an even number of merged bytes. Probe up to the first two jobs
-            // under MaximalSubpart with a Bayesian merge prior (~ln(0.04) ≈ -3.2 per extra
-            // merged byte): genuine MaximalSubpart (fixing misaligned clauses) wins decisively,
-            // while MaximalSubpart cannot cheat on true PerByte by inflating U+FFFD into extra words.
-            const size_t probeCount = std::min<size_t>(jobs.size(), 2);
-            const std::vector<Job> probeJobs(jobs.begin(), jobs.begin() + static_cast<ptrdiff_t>(probeCount));
-            auto subpartProbe = QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, probeJobs.begin(), probeJobs.end(), [&](const Job& job) {
-                return solve(job, false);
-            });
-            if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
-            const QList<SpanResult> perByteProbe = perByteResults.mid(0, static_cast<qsizetype>(probeCount));
-            constexpr double MergeLogPrior = 3.2;
-            const qsizetype extraBytes = std::max<qsizetype>(0, totalBytes(subpartProbe) - totalBytes(perByteProbe));
-            usePerByte = !allSucceeded(subpartProbe)
-                      || totalScore(perByteProbe) >= totalScore(subpartProbe) - MergeLogPrior * static_cast<double>(extraBytes);
-            if (usePerByte) {
+            // If many distinct clean damaged spans all have even byte parity (p < 1e-4 under
+            // MaximalSubpart), PerByte is physically proven; this also prevents rare GBK chars
+            // with ASCII trail bytes (e.g. 長 = 0xE9 0x4C) from letting MaximalSubpart cheat.
+            constexpr double DecisiveParityPrior = 9.2;
+            if (parityLogPrior >= DecisiveParityPrior) {
+                usePerByte = true;
                 results = std::move(perByteResults);
-            } else if (probeCount == jobs.size()) {
-                results = std::move(subpartProbe);
             } else {
-                results = runAll(false, true);
+                // Short texts can happen to have an even number of merged bytes under
+                // MaximalSubpart. Probe up to the first two jobs with both the per-byte
+                // merge prior and the accumulated parity likelihood.
+                const size_t probeCount = std::min<size_t>(jobs.size(), 2);
+                const std::vector<Job> probeJobs(jobs.begin(), jobs.begin() + static_cast<ptrdiff_t>(probeCount));
+                auto subpartProbe = QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, probeJobs.begin(), probeJobs.end(), [&](const Job& job) {
+                    return solve(job, false);
+                });
                 if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+                const QList<SpanResult> perByteProbe = perByteResults.mid(0, static_cast<qsizetype>(probeCount));
+                constexpr double MergeLogPrior = 3.2;
+                const qsizetype extraBytes = std::max<qsizetype>(0, totalBytes(subpartProbe) - totalBytes(perByteProbe));
+                usePerByte = !allSucceeded(subpartProbe)
+                          || totalScore(perByteProbe) >= totalScore(subpartProbe) - MergeLogPrior * static_cast<double>(extraBytes) - parityLogPrior;
+                if (usePerByte) {
+                    results = std::move(perByteResults);
+                } else if (probeCount == jobs.size()) {
+                    results = std::move(subpartProbe);
+                } else {
+                    results = runAll(false, true);
+                    if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+                }
             }
         } else {
             results = runAll(false, true);
