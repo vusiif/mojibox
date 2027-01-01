@@ -541,12 +541,21 @@ QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsi
     }
 
     const size_t cols = static_cast<size_t>(m + 1);
-    std::vector<float> prev(cols, -1e9f), curr(cols, -1e9f);
-    std::vector<quint8> back(static_cast<size_t>(n + 1) * cols, 0); // 0=diag, 1=up(skip local), 2=left(skip hyp)
-    prev[0] = 0.0f;
+    constexpr float NegInf = -1e9f;
+    constexpr float GapOpen = 0.6f;
+    constexpr float SkipHyp = 1.2f;
+    // 3-state Gotoh affine-gap DP: M (0=diag), U (1=skip local -> □), L (2=skip hyp).
+    // Packing predecessor state per cell into 1 byte: bits 0..1 = M prev, 2..3 = U prev, 4..5 = L prev.
+    std::vector<float> prevM(cols, NegInf), prevU(cols, NegInf), prevL(cols, NegInf);
+    std::vector<float> currM(cols, NegInf), currU(cols, NegInf), currL(cols, NegInf);
+    std::vector<quint8> back(static_cast<size_t>(n + 1) * cols, 0);
+    prevM[0] = 0.0f;
     for (qsizetype j = 1; j <= m; ++j) {
-        prev[static_cast<size_t>(j)] = prev[static_cast<size_t>(j - 1)] - 1.2f;
-        back[static_cast<size_t>(j)] = 2;
+        const size_t jj = static_cast<size_t>(j);
+        const float fromM = prevM[jj - 1] - GapOpen - SkipHyp;
+        const float fromL = prevL[jj - 1] - SkipHyp;
+        if (fromM >= fromL) { prevL[jj] = fromM; back[jj] = 0u << 4; }
+        else { prevL[jj] = fromL; back[jj] = 2u << 4; }
     }
     for (qsizetype i = 1; i <= n; ++i) {
         const size_t k = static_cast<size_t>(i - 1);
@@ -555,9 +564,16 @@ QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsi
         const quint8 ld = leads[k], tr = trails[k];
         const float skipLoc = kd == 0 ? 3.0f : (kd == 1 ? 1.5f : 0.6f);
         const size_t rowOff = static_cast<size_t>(i) * cols;
-        curr[0] = prev[0] - skipLoc;
-        back[rowOff] = 1;
+        currM[0] = NegInf;
+        currL[0] = NegInf;
+        {
+            const float fromM = prevM[0] - GapOpen - skipLoc;
+            const float fromU = prevU[0] - skipLoc;
+            if (fromM >= fromU) { currU[0] = fromM; back[rowOff] = 0u << 2; }
+            else { currU[0] = fromU; back[rowOff] = 1u << 2; }
+        }
         for (qsizetype j = 1; j <= m; ++j) {
+            const size_t jj = static_cast<size_t>(j);
             const char16_t hc = hyp[j - 1].unicode();
             const bool locBreak = lc == u'\n' || lc == u'\r';
             const bool hypBreak = hc == u'\n' || hc == u'\r';
@@ -574,30 +590,52 @@ QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsi
                     diag = (gb != 0 && ((gb >> 8) == ld || (gb & 0xff) == tr)) ? 3.2f : -1.8f;
                 }
             }
-            const float v0 = prev[static_cast<size_t>(j - 1)] + diag;
-            const float v1 = prev[static_cast<size_t>(j)] - skipLoc;
-            const float v2 = curr[static_cast<size_t>(j - 1)] - 1.2f;
-            if (v0 >= v1 && v0 >= v2) { curr[static_cast<size_t>(j)] = v0; back[rowOff + static_cast<size_t>(j)] = 0; }
-            else if (v1 >= v2) { curr[static_cast<size_t>(j)] = v1; back[rowOff + static_cast<size_t>(j)] = 1; }
-            else { curr[static_cast<size_t>(j)] = v2; back[rowOff + static_cast<size_t>(j)] = 2; }
+            // M(i, j): from (i-1, j-1)
+            float bestM = prevM[jj - 1]; quint8 pm = 0;
+            if (prevU[jj - 1] > bestM) { bestM = prevU[jj - 1]; pm = 1; }
+            if (prevL[jj - 1] > bestM) { bestM = prevL[jj - 1]; pm = 2; }
+            currM[jj] = bestM + diag;
+
+            // U(i, j): skip local char from (i-1, j)
+            float bestU = prevU[jj] - skipLoc; quint8 pu = 1;
+            if (const float fromM = prevM[jj] - GapOpen - skipLoc; fromM > bestU) { bestU = fromM; pu = 0; }
+            if (const float fromL = prevL[jj] - GapOpen - skipLoc; fromL > bestU) { bestU = fromL; pu = 2; }
+            currU[jj] = bestU;
+
+            // L(i, j): skip hyp char from (i, j-1)
+            float bestL = currL[jj - 1] - SkipHyp; quint8 pl = 2;
+            if (const float fromM = currM[jj - 1] - GapOpen - SkipHyp; fromM > bestL) { bestL = fromM; pl = 0; }
+            if (const float fromU = currU[jj - 1] - GapOpen - SkipHyp; fromU > bestL) { bestL = fromU; pl = 1; }
+            currL[jj] = bestL;
+
+            back[rowOff + jj] = static_cast<quint8>(pm | (pu << 2) | (pl << 4));
         }
-        prev.swap(curr);
+        prevM.swap(currM);
+        prevU.swap(currU);
+        prevL.swap(currL);
     }
 
     QString aligned(n, QChar(LossyGbkRecovery::UnknownMark));
     qsizetype i = n, j = m;
+    quint8 state = 0;
+    float bestEnd = prevM[static_cast<size_t>(m)];
+    if (prevU[static_cast<size_t>(m)] > bestEnd) { bestEnd = prevU[static_cast<size_t>(m)]; state = 1; }
+    if (prevL[static_cast<size_t>(m)] > bestEnd) { state = 2; }
     while (i > 0 || j > 0) {
-        const quint8 mv = back[static_cast<size_t>(i) * cols + static_cast<size_t>(j)];
-        if (i > 0 && j > 0 && mv == 0) {
+        const quint8 packed = back[static_cast<size_t>(i) * cols + static_cast<size_t>(j)];
+        if (i > 0 && j > 0 && state == 0) {
             const QChar lc = r.text[sliceBegin + i - 1], hc = hyp[j - 1];
             if (lc == u'\n' || lc == u'\r') aligned[i - 1] = lc;
             else aligned[i - 1] = (hc == u'\n' || hc == u'\r') ? QChar(LossyGbkRecovery::UnknownMark) : hc;
+            state = packed & 3u;
             --i; --j;
-        } else if (i > 0 && (j == 0 || mv == 1)) {
+        } else if (i > 0 && (j == 0 || state == 1)) {
             const QChar lc = r.text[sliceBegin + i - 1];
             aligned[i - 1] = (kinds[static_cast<size_t>(i - 1)] == 0 || lc == u'\n' || lc == u'\r') ? lc : QChar(LossyGbkRecovery::UnknownMark);
+            state = (packed >> 2) & 3u;
             --i;
         } else {
+            state = (packed >> 4) & 3u;
             --j;
         }
     }

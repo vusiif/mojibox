@@ -62,6 +62,7 @@ private slots:
     void largeInput();
     void alignGuideRecoversLengthDrift();
     void alignGuideKeepsLinesWhenParagraphCountDiffers();
+    void alignGuideConsolidatesGapsWithAffinePenalty();
     void guidedIsolatesParagraphsInMaximalSubpart();
     void alignGuideHandlesCrlfAndLargeFallback();
     void paragraphIndentsSurvive();
@@ -726,6 +727,29 @@ void TestLossyGbk::alignGuideKeepsLinesWhenParagraphCountDiffers() {
     QVERIFY(mergedRes.success);
     QCOMPARE(LossyGbkRecovery::lossyUtf8(mergedRes.bytes, Utf8Replacement::PerByte), damaged);
     QCOMPARE(mergedRes.text, truth);
+}
+void TestLossyGbk::alignGuideConsolidatesGapsWithAffinePenalty() {
+    // Strict affine-gap separation (independent of tie-breaking):
+    // '啊' (0xB0 0xA1) and '阿' (0xB0 0xA2) share GBK lead byte 0xB0, so at P('啊')
+    // matching '啊' gives +3.5 vs '阿' +3.2 (delta 0.3 < GapOpen 0.6).
+    // Local "开□□啊□结" vs hyp "开阿啊结":
+    //   - 1 contiguous gap "开□□阿啊结": score 14.4 - GapOpen (13.8 with affine, 14.4 linear)
+    //   - 2 split gaps "开□阿啊□结" / "开阿□啊□结": score 14.7 - 2*GapOpen (13.5 affine, 14.7 linear)
+    // Linear gap (GapOpen == 0) strictly prefers splitting into 2 gaps; Gotoh affine
+    // gap strictly prefers 1 contiguous gap.
+    LossyRecovery local;
+    local.text = QStringLiteral("开□□啊□结");
+    local.evidence = "EUUPUE";
+    local.bytes = gbk(local.text);
+    QCOMPARE(LossyGbkRecovery::alignGuide(local, 0, local.text.size(), QStringLiteral("开阿啊结")),
+             QStringLiteral("开□□阿啊结"));
+
+    // Also check a span where P shares no GBK byte with the hypothesis: the two skips stay contiguous.
+    local.text = QStringLiteral("开□□□□啊结");
+    local.evidence = "EUUUUPE";
+    local.bytes = gbk(local.text);
+    QCOMPARE(LossyGbkRecovery::alignGuide(local, 0, local.text.size(), QStringLiteral("开甲乙丙结")),
+             QStringLiteral("开甲乙丙□□结"));
 }
 void TestLossyGbk::guidedIsolatesParagraphsInMaximalSubpart() {
     // Under MaximalSubpart, a length mismatch in paragraph 1 must not derail paragraph 2.
