@@ -57,7 +57,7 @@ private:
     AppSettings* m_settings;
     ui::ToolFrame* m_frame;
     // The steps: in the menu, and one of them on the main button.
-    QAction *m_analyze, *m_guess, *m_polish, *m_review, *m_received;
+    QAction *m_analyze, *m_guess, *m_polish, *m_review, *m_received, *m_report;
     QAction* m_lead = nullptr;
     ElaPushButton* m_main;
     QPushButton *m_menu, *m_cancel, *m_advice, *m_adviceBar;

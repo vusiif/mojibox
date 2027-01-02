@@ -242,6 +242,8 @@ void TestUi::characterArtWorkflow()
     auto* aiPolish = page->findChild<ElaPushButton*>("artAiPolish");
     QVERIFY(aiTheme && aiStyle && aiVision && aiPolish);
     QVERIFY(aiTheme->isVisible() && aiVision->isVisible());
+    auto* aiReport = page->findChild<QPushButton*>("artAiReport");
+    QVERIFY(aiReport && aiReport->isVisible() && aiReport->isEnabled());
     QVERIFY(!generate->isEnabled()); // AI not configured yet and theme is empty
     QVERIFY(!aiVision->isEnabled());
     TestHttpServer aiServer;
@@ -345,6 +347,8 @@ void TestUi::voiceDesignerWorkflow()
     auto* time = page->findChild<QLabel*>("voiceTime");
     auto* notice = page->findChild<QLabel*>("voiceNotice");
     QVERIFY(play && stop && save && time && notice);
+    auto* report = page->findChild<QPushButton*>("voiceAiReport"); QVERIFY(report && report->isVisible());
+    QVERIFY(report->toolTip().contains("/en/mojibox/privacy/#ai-report"));
     QVERIFY(play->isEnabled()); QVERIFY(save->isEnabled()); QVERIFY(!stop->isEnabled());
     QCOMPARE(time->text(), QStringLiteral("0:00 / 0:00")); // 10 ms of silence
     // Playback starts asynchronously; a host without an audio device reports an error instead.
@@ -364,6 +368,7 @@ void TestUi::voiceDesignerWorkflow()
     QVERIFY(page->resultIsCurrent()); QVERIFY(testui::saveUiShot(page, "voice-designer-dark.png"));
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents();
     QCOMPARE(generate->text(), QStringLiteral("生成试听")); QVERIFY(page->resultIsCurrent());
+    QCOMPARE(report->text(), QStringLiteral("举报 AI 内容…")); QVERIFY(report->toolTip().contains("/zh/mojibox/privacy/#ai-report"));
     QVERIFY(status->text().contains(QStringLiteral("校验")));
     QVERIFY(settings.setLocale("zh_TW")); QCoreApplication::processEvents(); QCOMPARE(generate->text(), QStringLiteral("產生試聽"));
     QVERIFY(settings.setLocale("en"));

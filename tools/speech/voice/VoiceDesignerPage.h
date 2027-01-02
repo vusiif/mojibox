@@ -60,7 +60,7 @@ private:
     QPushButton *m_cancel, *m_clear;
     // Playback of the current result; hidden until there is one.
     QWidget* m_playback;
-    QPushButton *m_play, *m_stop, *m_save;
+    QPushButton *m_play, *m_stop, *m_save, *m_report;
     ElaSlider* m_position;
     ui::FunProgressBar* m_progress = nullptr;
     // Created on first Play so opening the page never initializes a media backend.

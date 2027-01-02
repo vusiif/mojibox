@@ -10,6 +10,7 @@ class ElaComboBox;
 class ElaLineEdit;
 class ElaPushButton;
 class QLabel;
+class QPushButton;
 
 class SettingsApiTab : public QWidget {
     Q_OBJECT
@@ -57,6 +58,7 @@ private:
     ApiForm m_voice;
     QLabel* m_historyTitle = nullptr;
     QLabel* m_historyInfo = nullptr;
+    QPushButton* m_report = nullptr;
     ElaCheckBox* m_history = nullptr;
     QString m_textSavedUrl;
     bool m_textKeyEdited = false;

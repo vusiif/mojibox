@@ -3,6 +3,7 @@
 #include "ai/AiService.h"
 #include "WrapLayout.h"
 #include "fun_progress/FunProgressBar.h"
+#include "AiReport.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaLineEdit.h>
 #include <ElaComboBox.h>
@@ -263,6 +264,9 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     aiRow->addWidget(m_aiRun);
     aiRow->addWidget(m_aiCancel);
     aiRow->addWidget(m_aiHint, 1);
+    m_aiReport = ui::aiReportButton(content, "textStyleAiReport");
+    m_aiReport->hide();
+    aiRow->addWidget(m_aiReport);
     m_frame->body()->addLayout(aiRow);
     m_aiStatus = ui::label({}, ui::kNoteSize, ui::Tone::Secondary, content);
     m_aiStatus->setTextFormat(Qt::PlainText);
@@ -671,6 +675,7 @@ void TextStylePage::refreshAi() {
     m_aiRun->setEnabled(configured && !busy() && !inputText().isEmpty() && Engine::normalize(inputText()).toUtf8().size()<=16*1024);
     m_aiRun->setVisible(!m_aiService->isBusy()); m_aiCancel->setVisible(m_aiService->isBusy());
     m_aiStatus->setVisible(m_aiService->isBusy() || !m_aiMessage.isEmpty());
+    m_aiReport->setVisible(!m_aiReply.text.isEmpty()); ui::retranslateAiReport(m_aiReport);
     if (m_aiProgress) m_aiProgress->setVisible(m_aiService->isBusy());
     m_aiHint->setText(configured ? tr("AI sends the input and available local candidates to %1 (model %2). Maximum input: 16 KiB. AI output is an inference and may vary.").arg(config.baseUrl,config.model) : tr("Configure the AI address and model in Settings. Local operations stay offline."));
     if(m_aiService->isBusy() && m_aiRevision==m_revision)

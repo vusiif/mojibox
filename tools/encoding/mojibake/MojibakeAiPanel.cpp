@@ -10,6 +10,7 @@
 #include "fun_progress/FunProgressBar.h"
 #include "ai/AiService.h"
 #include "services/AppSettings.h"
+#include "AiReport.h"
 #include <ElaComboBox.h>
 #include <ElaPushButton.h>
 #include <QAction>
@@ -69,7 +70,8 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     m_review = step("AiReview");
     m_guess = step("AiGuess");
     m_received = step("AiReceived");
-    for (auto* action : {m_polish, m_review, m_guess, m_received}) action->setVisible(false);
+    m_report = step("AiReport");
+    for (auto* action : {m_polish, m_review, m_guess, m_received, m_report}) action->setVisible(false);
 
     // The settings: none of them has to be touched for a first try.
     m_options = new ui::MoreOptions(content);
@@ -128,6 +130,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, ui::ToolFrame* fra
     connect(m_guess, &QAction::triggered, m_ai, &MojibakeAi::guess);
     connect(m_cancel, &QPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_received, &QAction::triggered, this, [this] { MojibakePage::showReceivedOutput(m_dialogParent, m_ai); });
+    connect(m_report, &QAction::triggered, this, &ui::openAiReport);
 }
 
 ui::MoreOptions* MojibakeAiPanel::options() const { return m_options; }
@@ -265,6 +268,8 @@ void MojibakeAiPanel::update(const State& state) {
     m_guess->setVisible(guessable);
     m_received->setText(MojibakePage::tr("Received AI output"));
     m_received->setVisible(!m_ai->receivedText().isEmpty());
+    m_report->setText(ui::aiReportText());
+    m_report->setVisible(m_ai->hasResult());
 
     // The next step for damaged text: refine it, then offer to fill what is left.
     const bool offered = (state.canSuggest || lossyTop || !state.limit.isEmpty()) && !state.analyzing && !state.editing;
@@ -275,7 +280,7 @@ void MojibakeAiPanel::update(const State& state) {
     }
     if (m_lead) ui::setButtonText(m_main, m_lead->text());
     m_main->setVisible(m_lead);
-    const bool other = m_polish->isVisible() || m_review->isVisible() || m_guess->isVisible() || m_received->isVisible();
+    const bool other = m_polish->isVisible() || m_review->isVisible() || m_guess->isVisible() || m_received->isVisible() || m_report->isVisible();
     m_menu->setVisible(offered && configured && (busy ? m_received->isVisible() : m_lead != m_analyze || other));
     m_cancel->setVisible(busy);
     m_adviceBar->setVisible(offered && lossyTop && !configured);

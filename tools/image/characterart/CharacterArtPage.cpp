@@ -2,6 +2,7 @@
 #include "../common/ImagePreviewHelpers.h"
 #include "fun_progress/FunProgressBar.h"
 #include "services/AppSettings.h"
+#include "AiReport.h"
 #include <ElaCheckBox.h>
 #include <ElaPushButton.h>
 #include <ElaSpinBox.h>
@@ -138,6 +139,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_aiHint->setWordWrap(true);
     m_aiHint->setTextFormat(Qt::PlainText);
     m_form->addRow(m_aiHint);
+    m_aiReport = ui::aiReportButton(box, "artAiReport");
+    m_form->addRow(m_aiReport);
     m_input.body->addLayout(m_form);
 
     m_more = new ui::MoreOptions(box);
@@ -399,6 +402,7 @@ void CharacterArtPage::updateModeState() {
     m_form->setRowVisible(m_allowPunct, poetic);
     m_form->setRowVisible(m_aiTheme, aiMode);
     m_form->setRowVisible(m_aiVision, aiMode);
+    m_form->setRowVisible(m_aiReport, aiMode);
     m_form->setRowVisible(m_aiStyle, aiMode);
     m_form->setRowVisible(m_aiHint, aiMode);
     updateCustom();
@@ -820,6 +824,7 @@ void CharacterArtPage::retranslate() {
     m_allowPunct->setText(tr("Insert full-width punctuation in light areas"));
     m_aiThemeLabel->setText(tr("Theme / keywords"));
     m_aiTheme->setPlaceholderText(tr("e.g. Autumn night cat, misty mountain rain, neon street"));
+    ui::retranslateAiReport(m_aiReport);
     m_aiVision->setText(tr("Recognize theme from image"));
     m_aiVision->setToolTip(tr("Explicitly upload a compressed thumbnail (≤512 px, ≤128 KiB) to a vision-capable model to fill the theme and style."));
     m_aiStyleLabel->setText(tr("Writing style"));

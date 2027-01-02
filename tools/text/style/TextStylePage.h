@@ -112,7 +112,7 @@ private:
     std::array<ElaPushButton*, 5> m_restoreChoices{};
     std::array<QPushButton*, 4> m_variantButtons{};
 
-    QPushButton *m_aiRun, *m_aiCancel;
+    QPushButton *m_aiRun, *m_aiCancel, *m_aiReport;
     QLabel *m_aiHint, *m_aiStatus;
     QPushButton* m_cancel;
     ElaPushButton *m_convert, *m_randomConvert;

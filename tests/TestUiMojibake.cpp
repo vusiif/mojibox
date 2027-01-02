@@ -223,6 +223,8 @@ void TestUi::aiWorkflow()
     QVERIFY(testui::saveUiShot(&page, "mojibake-ai.png"));
     auto* received = page.findChild<QAction*>("mojibakeAiReceived");
     QVERIFY(received && received->isVisible());
+    auto* report = page.findChild<QAction*>("mojibakeAiReport");
+    QVERIFY(report && report->isVisible());
     bool inspected = false;
     QTimer::singleShot(0, &page, [&] {
         for (auto* dialog : page.findChildren<QDialog*>()) {
@@ -880,6 +882,7 @@ void TestUi::repairsAreKeptAndContinued()
     server.contentType = "application/json"; server.omitContentLength = server.keepOpen = false; server.chunks.clear();
     SettingsPage options(settings); options.setAttribute(Qt::WA_DontShowOnScreen); options.resize(900, 1200); options.show();
     auto* keep = options.findChild<QCheckBox*>("keepRepairHistory"); QVERIFY(keep && keep->isChecked());
+    QVERIFY(options.findChild<QPushButton*>("settingsAiReport"));
     options.findChild<QPushButton*>("settingsTabApi")->click(); QVERIFY(testui::saveUiShot(&options, "history-settings.png"));
     keep->click(); QVERIFY(!settings.keepsRepairHistory());
     auto page = makePage();

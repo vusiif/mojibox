@@ -3,6 +3,7 @@
 #include "util/CoreUtils.h"
 #include "UiTheme.h"
 #include "fun_progress/FunProgressBar.h"
+#include "AiReport.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
 #include <ElaSlider.h>
@@ -58,6 +59,8 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     playback->addWidget(m_position, 1);
     playback->addWidget(m_time);
     playback->addWidget(m_save);
+    m_report = ui::aiReportButton(m_playback, "voiceAiReport");
+    playback->addWidget(m_report);
     m_frame->body()->addWidget(m_playback);
     m_noticeLabel = ui::label({}, ui::kBodySize, ui::Tone::Secondary, content);
     m_noticeLabel->setTextFormat(Qt::PlainText);
@@ -281,5 +284,6 @@ void VoiceDesignerPage::retranslate() {
     m_preview->setPlaceholderText(tr("Enter the text you want this voice to read. It will be submitted without automatic rewriting."));
     ui::setButtonText(m_generate, tr("Generate preview")); m_cancel->setText(tr("Cancel")); m_clear->setText(tr("Clear"));
     m_stop->setText(tr("Stop")); m_save->setText(tr("Save WAV…"));
+    ui::retranslateAiReport(m_report);
     refresh();
 }

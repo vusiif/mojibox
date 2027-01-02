@@ -2,6 +2,21 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
     <context>
+        <name>AiReport</name>
+        <message>
+            <source>Report AI content…</source>
+            <translation>举报 AI 内容…</translation>
+        </message>
+        <message>
+            <source>https://icelolly.org/en/mojibox/privacy/#ai-report</source>
+            <translation>https://icelolly.org/zh/mojibox/privacy/#ai-report</translation>
+        </message>
+        <message>
+            <source>Opens %1 in the browser. Nothing is sent by this app.</source>
+            <translation>会在浏览器里打开 %1。本程序不会发送任何内容。</translation>
+        </message>
+    </context>
+    <context>
         <name>RepairHistoryDialog</name>
         <message>
             <source>Cancel</source>

@@ -107,6 +107,7 @@ private:
     QLabel* m_aiThemeLabel = nullptr;
     ElaLineEdit* m_aiTheme = nullptr;
     QPushButton* m_aiVision = nullptr;
+    QPushButton* m_aiReport = nullptr;
     QLabel* m_aiStyleLabel = nullptr;
     ElaComboBox* m_aiStyle = nullptr;
     QLabel* m_aiHint = nullptr;
