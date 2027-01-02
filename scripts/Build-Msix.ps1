@@ -1,13 +1,13 @@
 # PowerShell 7: build the Microsoft Store package (MSIX) from a finished package folder of Package-Windows.ps1.
 # It is not signed: the Store signs it. To install it by hand, sign it with a certificate this PC trusts,
 # whose subject equals -Publisher. Needs the Windows SDK.
-# The three identity values must be those of Partner Center; the defaults are only for testing.
+# The three identity values are those of Partner Center (Product identity). Only a test package needs others.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Package,
     [string]$OutputDir,
-    [string]$IdentityName = 'IceLolly.Mojibox.Test',
-    [string]$Publisher = 'CN=Mojibox Test',
+    [string]$IdentityName = 'IceLolly.Mojibox',
+    [string]$Publisher = 'CN=EF4D2003-FD8E-4B7D-A934-DE52B3145B6B',
     [string]$PublisherDisplayName = 'IceLolly'
 )
 $ErrorActionPreference = 'Stop'
