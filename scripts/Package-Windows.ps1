@@ -184,6 +184,13 @@ try {
         ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } |
         Set-Content -LiteralPath "$package.zip.sha256" -Encoding utf8
     Write-Output "Package: $package.zip"
+    if ($Configuration -eq 'Release') {
+        if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Inno Setup 7/ISCC.exe')) {
+            & (Join-Path $PSScriptRoot 'Build-Installer.ps1') -Package $package
+        } else {
+            Write-Warning 'Inno Setup 7 is not installed: no installer was built, only the ZIP.'
+        }
+    }
 
     if ($SkipArchive) {
         Write-Output 'Skipped retention; older builds were left in dist/.'

@@ -34,6 +34,8 @@ function Prepare([string]$Name, [bool]$BadDigest) {
         Compress-Archive -LiteralPath $directory -DestinationPath "$directory.zip"
         $hash = (Get-FileHash -LiteralPath "$directory.zip" -Algorithm SHA256).Hash
         "$hash  $name.zip" | Set-Content -LiteralPath "$directory.zip.sha256" -Encoding utf8
+        # Only the newest builds have an installer, and one old enough to go.
+        if ($index -in 2, 5) { foreach ($end in '', '.sha256') { Set-Content -LiteralPath "$directory-setup.exe$end" -Value 'setup' -Encoding utf8 } }
     }
     @{ body = '<!-- toolbox-dist-archive:v1 -->'; html_url = 'https://example.invalid/archive'; assets = @(); badDigest = $BadDigest } |
         ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $testRoot 'remote.json') -Encoding utf8
@@ -42,25 +44,25 @@ function Prepare([string]$Name, [bool]$BadDigest) {
 $root = Prepare 'success' $false
 & (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -GhPath $mockPath
 $left = @(Get-ChildItem -LiteralPath (Join-Path $root 'dist'))
-if ($left.Count -ne 9 -or @($left | Where-Object { $_.Name -match '00000[12](\.zip(\.sha256)?)?$' }).Count) { throw 'Newest-three retention failed' }
+if ($left.Count -ne 11 -or @($left | Where-Object { $_.Name -match '00000[12](\.zip|-setup\.exe|$)' }).Count) { throw 'Newest-three retention failed' }
 $state = Get-Content -LiteralPath (Join-Path $testRoot 'remote.json') -Raw | ConvertFrom-Json
 if ($state.assets.Count -ne 4) { throw 'Expected two ZIP/checksum pairs remotely' }
 $root = Prepare 'wrong-digest' $true
 $rejected = $false
 try { & (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -GhPath $mockPath }
 catch { if ($_.Exception.Message -notlike '*Remote digest mismatch*') { throw }; $rejected = $true }
-if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 15) { throw 'Digest mismatch did not preserve local builds' }
+if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 19) { throw 'Digest mismatch did not preserve local builds' }
 $root = Prepare 'wrong-checksum' $false
 Set-Content -LiteralPath (Join-Path $root 'dist/Toolbox-0.2.0-windows-x64-20261001-000001.zip.sha256') -Value 'invalid'
 $rejected = $false
 try { & (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -GhPath $mockPath }
 catch { if ($_.Exception.Message -notlike '*Invalid local checksum*') { throw }; $rejected = $true }
-if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 15) { throw 'Bad checksum did not preserve local builds' }
+if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 19) { throw 'Bad checksum did not preserve local builds' }
 $state = Get-Content -LiteralPath (Join-Path $testRoot 'remote.json') -Raw | ConvertFrom-Json
 if ($state.assets.Count -ne 0) { throw 'Uploaded before validating all checksums' }
 $root = Prepare 'local-only' $false
 & (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -LocalOnly
-if (@(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 9) { throw 'Local retention failed' }
+if (@(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 11) { throw 'Local retention failed' }
 $state = Get-Content -LiteralPath (Join-Path $testRoot 'remote.json') -Raw | ConvertFrom-Json
 if ($state.assets.Count -ne 0) { throw 'Local retention uploaded files' }
 $root = Prepare 'local-only-wrong-checksum' $false
@@ -68,5 +70,5 @@ Set-Content -LiteralPath (Join-Path $root 'dist/Toolbox-0.2.0-windows-x64-202610
 $rejected = $false
 try { & (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -LocalOnly }
 catch { if ($_.Exception.Message -notlike '*Invalid local checksum*') { throw }; $rejected = $true }
-if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 15) { throw 'Local retention pruned unverified files' }
+if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 19) { throw 'Local retention pruned unverified files' }
 Write-Output 'PASS: newest-three retention; remote digest mismatch; local checksum failure; explicit local retention.'

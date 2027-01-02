@@ -16,3 +16,9 @@ target_compile_definitions(ToolboxAppLib PRIVATE TOOLBOX_VERSION="${PROJECT_VERS
 add_executable(Toolbox WIN32 main.cpp)
 set_target_properties(Toolbox PROPERTIES OUTPUT_NAME Mojibox)
 target_link_libraries(Toolbox PRIVATE ToolboxAppLib)
+if(WIN32)
+    configure_file(Mojibox.rc.in Mojibox.rc @ONLY)
+    target_sources(Toolbox PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/Mojibox.rc")
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/Mojibox.rc" PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Mojibox.ico")
+endif()

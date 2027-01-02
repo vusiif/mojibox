@@ -91,6 +91,10 @@ function Remove-VerifiedBuild($Build) {
         Remove-Item -LiteralPath $directory -Recurse -Force
     }
     Remove-Item -LiteralPath $zip, $checksum -Force
+    # The installer holds the same files as the ZIP, so it is not archived.
+    foreach ($setup in "$($Build.Directory)-setup.exe", "$($Build.Directory)-setup.exe.sha256") {
+        if (Test-Path -LiteralPath $setup) { Remove-Item -LiteralPath (Assert-LocalPath $setup) -Force }
+    }
 }
 if ($LocalOnly) {
     foreach ($build in $verified) {
