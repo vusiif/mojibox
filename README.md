@@ -24,7 +24,7 @@ A portable Windows toolbox for broken text, files, file names and ZIP archives,<
 - **Works offline.** Repair runs on your PC. AI help is optional, uses your own API key and only runs when you click it.
 - **Safe with your files.** Repaired files are written as new copies; the originals are never overwritten.
 
-Unzip and run `Mojibox.exe`: about 26 MiB, no installer. The program is not code-signed, so Windows SmartScreen may ask before the first start.
+Unzip and run `Mojibox.exe`: about 28 MiB, no installer. The program is not code-signed, so Windows SmartScreen may ask before the first start.
 
 ---
 
