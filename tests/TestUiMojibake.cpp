@@ -1074,7 +1074,7 @@ void TestUi::lossyRecoveryWorkflow()
         const auto measured = QString::fromUtf8("8–55%");
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::WholeSection).contains(measured));
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::MarkedUnits).contains(QString::fromUtf8("整段语义对齐")));
-        QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", false, Mode::WholeSection).contains(QString::fromUtf8("关闭思考")));
+        QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", false, Mode::WholeSection).contains(QString::fromUtf8("3–46%")));
         QVERIFY(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-flash", true, Mode::WholeSection).contains(QString::fromUtf8("1–32%")));
         QVERIFY(expect("https://api.moonshot.cn/v1", "kimi-k3.2-flash", false, Mode::WholeSection).contains(QString::fromUtf8("9–58%")));
         QVERIFY(expect("https://api.moonshot.cn/v1", "kimi-k3.2-flash", false, Mode::WholeSection, "max").contains(QString::fromUtf8("尚未")));
@@ -1090,7 +1090,7 @@ void TestUi::lossyRecoveryWorkflow()
     {
         const auto hintFor = [](const char* model, const char* effort) { return MojibakeAi::reasoningHint({.baseUrl = "https://api.deepseek.com", .model = model, .thinking = true, .reasoningEffort = effort}); };
         QVERIFY(hintFor("deepseek-flash", "low").contains(QString::fromUtf8("推荐")));
-        for (const auto* effort : {"high", "max"}) QVERIFY(hintFor("deepseek-flash", effort).contains(QString::fromUtf8("改为「低」")));
+        for (const auto* effort : {"high", "max"}) QVERIFY(hintFor("deepseek-flash", effort).contains(QString::fromUtf8("几乎不比「低」修得多")));
         QVERIFY(!hintFor("deepseek-other", "high").contains(QString::fromUtf8("推荐")) && !hintFor("deepseek-other", "high").contains(QString::fromUtf8("建议")));
     }
     // The advice on models: from the AI options, or from the bar before anything is set up.

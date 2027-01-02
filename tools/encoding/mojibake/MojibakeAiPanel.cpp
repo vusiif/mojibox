@@ -174,17 +174,17 @@ void MojibakeAiPanel::showModelAdvice(QWidget* parent) {
     };
     for (const auto& line : {
              tr("Stronger models usually restore more. Models of the ChatGPT, Claude or Gemini class usually do better than the ones below, at a higher price."),
-             tr("Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more. Qwen flash did better without reasoning, so the app turns it off there."),
+             tr("Start with low reasoning. It did better than none on deepseek-flash. On DeepSeek and Kimi, higher levels restored hardly more than low, but took longer and cost more. Qwen flash did better without reasoning, so the app turns it off there."),
              tr("Some lightweight models think without ever answering. Turn reasoning down or off then, or use another model."),
              tr("A character that lost all its bytes is a guess with any model. Check those yourself; how confident the model says it is does not tell you much.")})
         add(QStringLiteral("•  ") + line, ui::kBodySize, ui::Tone::Primary)->setTextFormat(Qt::PlainText);
     add(tr("Low-cost models we compared"), ui::kSectionSize, ui::Tone::Primary);
     const QList<QStringList> rows{
         {tr("Model"), tr("Correct"), tr("Lost, now correct"), tr("Time"), tr("Cost"), tr("Verdict")},
-        {QStringLiteral("kimi-k3.2-flash"), "58%", "23%", tr("%1 s").arg(19), "¥0.02", tr("First choice")},
-        {QStringLiteral("deepseek-flash"), "57%", "22%", tr("%1 min").arg(3), "¥0.15", tr("As good, but slower")},
-        {QStringLiteral("qwen3.8-flash"), "56%", "19%", tr("%1 s").arg(32), "¥0.01", tr("Good, and cheap")},
-        {QStringLiteral("mimo-v2.6-flash"), "48%", "9%", tr("%1 s").arg(86), "¥0.01", tr("Not recommended")},
+        {QStringLiteral("kimi-k3.2-flash"), "59%", "24%", tr("%1 s").arg(19), "¥0.02", tr("First choice")},
+        {QStringLiteral("deepseek-flash"), "58%", "23%", tr("%1 min").arg(3), "¥0.15", tr("As good, but slower")},
+        {QStringLiteral("qwen3.8-flash"), "56%", "20%", tr("%1 s").arg(32), "¥0.01", tr("Good, and cheap")},
+        {QStringLiteral("mimo-v2.6-flash"), "49%", "10%", tr("%1 s").arg(86), "¥0.01", tr("Not recommended")},
         {tr("Without AI"), "43%", "0%", "–", "–", {}}};
     QString html = QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"5\">");
     for (qsizetype r = 0; r < rows.size(); ++r) {
@@ -228,7 +228,7 @@ QString MojibakeAiPanel::hint(const State& state, const int chunks, const QStrin
         ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
         : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target()));
     if (m_ai->attempts() > 1)
-        lines << MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least %2 replies agree; otherwise it stays □. The stronger the green, the more replies agree. In our December 2026 tests with kimi-k3.2-flash, asking 1, 3, 5 and 10 times got about 57%, 58%, 61% and 62% of all characters right, and filled about 51%, 10%, 20% and 18% of the lost ones wrongly. More votes do not make a weak model a good one.").arg(m_ai->attempts()).arg(mojibake::votesForLost(m_ai->attempts()));
+        lines << MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least %2 replies agree; otherwise it stays □. The stronger the green, the more replies agree. In our tests with kimi-k3.2-flash, asking 1, 3, 5 and 10 times got about 59%, 60%, 63% and 65% of all characters right, and filled about 52%, 10%, 20% and 18% of the lost ones wrongly. More votes do not make a weak model a good one.").arg(m_ai->attempts()).arg(mojibake::votesForLost(m_ai->attempts()));
     lines << m_ai->consumptionEstimate(state.lossy);
     if (!reasoningNote.isEmpty()) lines << reasoningNote;
     if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())

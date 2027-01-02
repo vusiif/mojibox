@@ -1777,12 +1777,12 @@
             <translation>目前思考強度：%1。強度越高，等待越久、token 消耗越多；是否更準尚未測過。</translation>
         </message>
         <message>
-            <source>“%1” is recommended instead of “%2”: in our tests each section took about 2–6 minutes with it. “%2” may use up the output limit without finishing an answer; the section is then split and sent again, which is slower and costs more. Whether it restores more has not been measured.</source>
-            <translation>建議把思考強度從「%2」改為「%1」：用「%1」時實測每段約 2～6 分鐘。「%2」可能寫滿長度上限而得不到答案，還會自動拆段重送，更慢、更貴；是否更準尚未測過。</translation>
+            <source>“%1” is recommended instead of “%2”. In our tests high and maximum reasoning restored hardly more than low, but high cost about twice as much and maximum almost four times. Maximum may also use up the output limit without an answer; the section is then split and sent again.</source>
+            <translation>建議把思考強度從「%2」改為「%1」。實測「高」和「最高」幾乎不比「低」修得多，花費卻約為「低」的 2 倍和近 4 倍。「最高」還可能寫滿長度上限而得不到答案，隨後會自動拆段重送。</translation>
         </message>
         <message>
-            <source>Reasoning effort: %1 (recommended). In our tests each section took about 2–6 minutes.</source>
-            <translation>目前思考強度：%1（建議）。實測每段約 2～6 分鐘。</translation>
+            <source>Reasoning effort: %1 (recommended). In our tests each section took about 1–3 minutes, and higher levels restored hardly more.</source>
+            <translation>目前思考強度：%1（建議）。實測每段約 1～3 分鐘，更高的強度幾乎沒有修得更多。</translation>
         </message>
     <message>
         <source>The AI returned the damaged text instead of a repair.</source>
@@ -1949,8 +1949,8 @@
             <translation>損壞嚴重：%1% 的字元已遺失全部位元組。這些字無法由位元組證實，AI 補上的只是猜測，不是核實過的原文。</translation>
         </message>
         <message>
-            <source>Expected result: in our December 2026 tests with reasoning off, this model restored about 3–36% of fully lost characters, depending on the text. Low reasoning did better on every text, but is slower and uses far more tokens.</source>
-            <translation>效果預期：2026 年 12 月實測中，該模型關閉思考時補對約 3–36% 的全遺失字，視文字而定。低思考強度在每篇文字上都更好，但更慢，token 消耗也多得多。</translation>
+            <source>Expected result: in our tests with reasoning off, this model restored about 3–46% of fully lost characters, depending on the text. Low reasoning did better on every text, but took about 11 times as long and cost about 14 times as much.</source>
+            <translation>效果預期：實測中，該模型關閉思考時補對約 3–46% 的全遺失字，視文字而定。低思考強度在每篇文字上都更好，但用時約為 11 倍，花費約為 14 倍。</translation>
         </message>
         <message>
             <source>Expected result: the current version of this model has only been measured with whole-section alignment.</source>
@@ -2272,8 +2272,8 @@
         <translation>請求 %1 次並投票</translation>
     </message>
         <message>
-        <source>Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least %2 replies agree; otherwise it stays □. The stronger the green, the more replies agree. In our December 2026 tests with kimi-k3.2-flash, asking 1, 3, 5 and 10 times got about 57%, 58%, 61% and 62% of all characters right, and filled about 51%, 10%, 20% and 18% of the lost ones wrongly. More votes do not make a weak model a good one.</source>
-        <translation>投票會把每段請求 %1 次，請求數和 token 用量約為 %1 倍。位元組全部遺失的字，至少 %2 次回覆一致才填入，否則保留 □；綠色越濃，一致的回覆越多。2026 年 12 月用 kimi-k3.2-flash 實測，請求 1、3、5、10 次，整體正確率約為 57%、58%、61%、62%，遺失的字裡填錯的約佔 51%、10%、20%、18%。多投幾次不會讓弱模型變成好模型。</translation>
+        <source>Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least %2 replies agree; otherwise it stays □. The stronger the green, the more replies agree. In our tests with kimi-k3.2-flash, asking 1, 3, 5 and 10 times got about 59%, 60%, 63% and 65% of all characters right, and filled about 52%, 10%, 20% and 18% of the lost ones wrongly. More votes do not make a weak model a good one.</source>
+        <translation>投票會把每段請求 %1 次，請求數和 token 用量約為 %1 倍。位元組全部遺失的字，至少 %2 次回覆一致才填入，否則保留 □；綠色越濃，一致的回覆越多。用 kimi-k3.2-flash 實測，請求 1、3、5、10 次，整體正確率約為 59%、60%、63%、65%，遺失的字裡填錯的約佔 52%、10%、20%、18%。多投幾次不會讓弱模型變成好模型。</translation>
     </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="53" />
@@ -4203,8 +4203,8 @@ Uses the voice API saved in Settings and may incur charges.</source>
             <translation>模型越強，通常修得越好。ChatGPT、Claude、Gemini 這一檔的模型一般比下表幾款更好，但也更貴。</translation>
         </message>
         <message>
-            <source>Start with low reasoning. It did better than none on deepseek-flash. On Kimi, higher levels restored no more than low, but took longer and cost more. Qwen flash did better without reasoning, so the app turns it off there.</source>
-            <translation>思考強度先選「低」。在 deepseek-flash 上，開「低」比不思考修得好；在 Kimi 上，更高的強度並沒有修得更多，反而更慢、更貴。千問 flash 反而是不思考修得更好，所以軟體會自動替它關掉思考。</translation>
+            <source>Start with low reasoning. It did better than none on deepseek-flash. On DeepSeek and Kimi, higher levels restored hardly more than low, but took longer and cost more. Qwen flash did better without reasoning, so the app turns it off there.</source>
+            <translation>思考強度先選「低」。在 deepseek-flash 上，開「低」比不思考修得好；在 DeepSeek 和 Kimi 上，更高的強度幾乎沒有修得更多，反而更慢、更貴。千問 flash 反而是不思考修得更好，所以軟體會自動替它關掉思考。</translation>
         </message>
         <message>
             <source>Some lightweight models think without ever answering. Turn reasoning down or off then, or use another model.</source>

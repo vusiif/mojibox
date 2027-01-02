@@ -591,7 +591,7 @@ QString MojibakeAi::modelExpectation(const ai::Configuration& config, const Refi
     const auto reasoning = ai::AiService::effectiveReasoningOption(config);
     if (model == QLatin1String("deepseek-flash") && !reasoning.isEmpty()) {
         if (reasoning == QLatin1String("off"))
-            return tr("Expected result: in our December 2026 tests with reasoning off, this model restored about 3–36% of fully lost characters, depending on the text. Low reasoning did better on every text, but is slower and uses far more tokens.");
+            return tr("Expected result: in our tests with reasoning off, this model restored about 3–46% of fully lost characters, depending on the text. Low reasoning did better on every text, but took about 11 times as long and cost about 14 times as much.");
         if (mode != RefinementMode::WholeSection)
             return tr("Expected result: the current version of this model has only been measured with whole-section alignment.");
         return tr("Expected result: in our December 2026 tests with low reasoning, this model restored about 8–55% of fully lost characters, depending on the text: most on modern essays and technical writing, least on classical Chinese.");
@@ -632,8 +632,8 @@ QString MojibakeAi::reasoningHint(const ai::Configuration& config) {
         return tr("Reasoning effort: %1. In our tests it restored no more than low, which is faster and cheaper.").arg(label);
     }
     if (const auto best = recommendedReasoning(config); !best.isEmpty()) {
-        if (option == best) return tr("Reasoning effort: %1 (recommended). In our tests each section took about 2–6 minutes.").arg(ai::AiService::reasoningOptionLabel(option));
-        return tr("“%1” is recommended instead of “%2”: in our tests each section took about 2–6 minutes with it. “%2” may use up the output limit without finishing an answer; the section is then split and sent again, which is slower and costs more. Whether it restores more has not been measured.")
+        if (option == best) return tr("Reasoning effort: %1 (recommended). In our tests each section took about 1–3 minutes, and higher levels restored hardly more.").arg(ai::AiService::reasoningOptionLabel(option));
+        return tr("“%1” is recommended instead of “%2”. In our tests high and maximum reasoning restored hardly more than low, but high cost about twice as much and maximum almost four times. Maximum may also use up the output limit without an answer; the section is then split and sent again.")
             .arg(ai::AiService::reasoningOptionLabel(best), ai::AiService::reasoningOptionLabel(option));
     }
     return tr("Reasoning effort: %1. More reasoning takes longer and uses more tokens; whether it restores more has not been measured.")
