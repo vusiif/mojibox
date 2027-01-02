@@ -1,8 +1,10 @@
-"""Draw app/Mojibox.ico, the icon of Mojibox.exe and its shortcuts: the mark of ui::appIcon() in the default blue.
+"""Draw app/Mojibox.ico (Mojibox.exe and its shortcuts) and installer/msix/Assets (the Store package).
+
+The mark is that of ui::appIcon() in the default blue.
 
     python scripts/Build-App-Icon.py
 
-Needs Pillow. The result is committed, so the build itself does not run this.
+Needs Pillow. The results are committed, so the build itself does not run this.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -35,3 +37,23 @@ pictures = [draw(size) for size in SIZES]
 target = Path(__file__).resolve().parent.parent / "app" / "Mojibox.ico"
 pictures[-1].save(target, sizes=[(s, s) for s in SIZES], append_images=pictures[:-1])
 print(target, target.stat().st_size)
+
+assets = target.parent.parent / "installer" / "msix" / "Assets"
+assets.mkdir(parents=True, exist_ok=True)
+
+
+def save(name: str, side: int, mark: int) -> None:
+    """A transparent square with the mark in the middle."""
+    image = Image.new("RGBA", (side, side), BLUE[:3] + (0,))
+    image.paste(draw(mark), ((side - mark) // 2,) * 2)
+    image.save(assets / name, optimize=True)
+
+
+for scale in (100, 200, 400):
+    for name, side, share in (("StoreLogo", 50, 1), ("Square44x44Logo", 44, 1), ("Square150x150Logo", 150, 0.5)):
+        side = side * scale // 100
+        save(f"{name}.scale-{scale}.png", side, round(side * share / 2) * 2)
+for side in (16, 24, 32, 48, 256):  # taskbar and Start list, without a plate behind them
+    for form in ("", "_altform-unplated", "_altform-lightunplated"):
+        save(f"Square44x44Logo.targetsize-{side}{form}.png", side, side)
+print(assets, len(list(assets.iterdir())))
