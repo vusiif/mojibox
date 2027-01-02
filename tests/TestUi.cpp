@@ -64,6 +64,21 @@ void TestUi::everyIconIsInTheFont() {
         if (icons.value(i)) QVERIFY2(font.supportsCharacter(static_cast<char32_t>(icons.value(i))), icons.key(i));
 }
 
+void TestUi::appIconFollowsTheThemeMode()
+{
+    const auto restore = qScopeGuard([before = eTheme->getThemeMode()] { eTheme->setThemeMode(before); });
+    for (const bool dark : {false, true}) {
+        eTheme->setThemeMode(dark ? ElaThemeType::Dark : ElaThemeType::Light);
+        for (const int size : {16, 32, 48, 256}) {
+            const QImage icon = ui::appIcon().pixmap(QSize(size, size), 1.0).toImage();
+            QCOMPARE(icon.size(), QSize(size, size));
+            QCOMPARE(icon.pixelColor(0, 0).alpha(), 0);
+            // On the plate, below the box: cream or indigo.
+            QCOMPARE(icon.pixelColor(size / 2, size * 7 / 8).lightness() < 128, dark);
+        }
+    }
+}
+
 void TestUi::translationsFromSeveralThreads()
 {
     // Background work reports its errors translated while the interface translates its own texts.

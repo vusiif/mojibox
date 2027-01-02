@@ -50,6 +50,7 @@ class TestUi : public QObject {
 
 private slots:
     void everyIconIsInTheFont();
+    void appIconFollowsTheThemeMode();
     void systemDefaults();
     void translationsFromSeveralThreads();
     void settingsPersistence();

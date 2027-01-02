@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D3759"/><stop offset="1" stop-color="#191F33"/></linearGradient><linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F5EFE6"/><stop offset="1" stop-color="#F5EFE6"/></linearGradient><linearGradient id="gem" gradientUnits="userSpaceOnUse" x1="338" y1="350" x2="610" y2="622"><stop offset=".15" stop-color="#4ADE80"/><stop offset=".85" stop-color="#10B981"/></linearGradient></defs>
+<rect x="62" y="62" width="900" height="900" rx="210" fill="url(#bg)"/>
+<path d="M 204 492 C 204 468, 224 448, 248 448 L 264 448 C 288 448, 308 468, 308 492 L 308 648 C 308 674, 329 695, 355 695 L 593 695 C 619 695, 640 674, 640 648 L 640 492 C 640 468, 660 448, 684 448 L 700 448 C 724 448, 744 468, 744 492 L 744 708 C 744 758, 704 798, 654 798 L 294 798 C 244 798, 204 758, 204 708 Z" fill="url(#ink)"/>
+<g transform="rotate(-11 560 245)"><rect x="285" y="190" width="540" height="112" rx="56" fill="url(#ink)"/></g>
+<rect x="370.7" y="382.7" width="206.7" height="206.7" rx="28.3" transform="rotate(45 474 486)" fill="url(#gem)"/>
+<path d="M440.8 451.5A33.2 33.2 0 1 1 490.1 480.0Q474.0 489.5 474.0 505.6" fill="none" stroke="#191F33" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/><circle cx="474" cy="542.7" r="16.2" fill="#191F33"/>
+</svg>

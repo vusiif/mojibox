@@ -39,7 +39,8 @@ theme::ThemePalette activePalette();
 theme::ThemeMetrics activeMetrics();
 QFont headingFont(int pointSize, bool bold = false);
 QFont monoFont(int pointSize, bool bold = false);
-QIcon appIcon(const QColor& accent = {});
+/// The icon for the current mode: light by default, dark in a dark theme.
+QIcon appIcon();
 void refreshTheme();
 void onThemeChanged(QObject* receiver, std::function<void()> callback);
 QString progressBarStyle();

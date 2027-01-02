@@ -633,46 +633,12 @@ QFont ui::monoFont(const int pointSize, const bool bold)
     return f;
 }
 
-QIcon ui::appIcon(const QColor& accent)
+QIcon ui::appIcon()
 {
-    const theme::ThemePalette p = activePalette();
-    const QColor bg = accent.isValid() ? accent : p.primary;
-    const QColor fg = p.primaryText.isValid() ? p.primaryText : QColor(Qt::white);
-    const QColor fgSoft(fg.red(), fg.green(), fg.blue(), 190);
-
+    const bool dark = eTheme->getThemeMode() == ElaThemeType::Dark;
+    const QString file = (dark ? QStringLiteral(":/icons/app/dark-%1.png") : QStringLiteral(":/icons/app/light-%1.png"));
     QIcon icon;
-    for (const int sz : {16, 24, 32, 48, 64}) {
-        QPixmap pm(sz, sz);
-        pm.fill(Qt::transparent);
-        QPainter painter(&pm);
-        painter.setRenderHint(QPainter::Antialiasing, true);
-
-        const qreal s = static_cast<qreal>(sz);
-        const qreal pad = s * 0.06;
-        const qreal box = s - pad * 2.0;
-        const qreal radius = s * 0.22;
-
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(bg);
-        painter.drawRoundedRect(QRectF(pad, pad, box, box), radius, radius);
-
-        // 2x2 precision geometric toolbox mark (top-right block slightly offset)
-        const qreal cell = box * 0.28;
-        const qreal gap = box * 0.11;
-        const qreal origin = pad + (box - (cell * 2.0 + gap)) * 0.5;
-        const qreal cellR = std::max(1.0, s * 0.055);
-
-        painter.setBrush(fg);
-        painter.drawRoundedRect(QRectF(origin, origin, cell, cell), cellR, cellR);
-        painter.drawRoundedRect(QRectF(origin, origin + cell + gap, cell, cell), cellR, cellR);
-        painter.drawRoundedRect(QRectF(origin + cell + gap, origin + cell + gap, cell, cell), cellR, cellR);
-
-        painter.setBrush(fgSoft);
-        const qreal shift = box * 0.04;
-        painter.drawRoundedRect(QRectF(origin + cell + gap + shift, origin - shift, cell, cell), cellR, cellR);
-        painter.end();
-        icon.addPixmap(pm);
-    }
+    for (const int size : {16, 20, 24, 32, 40, 48, 64, 128, 256}) icon.addFile(file.arg(size), QSize(size, size));
     return icon;
 }
 
